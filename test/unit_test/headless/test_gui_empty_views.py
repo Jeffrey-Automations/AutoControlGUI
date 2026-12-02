@@ -106,3 +106,29 @@ def test_the_workspace_gives_its_pages_empty_states():
         assert table.viewport().findChild(EmptyState, "EmptyViewState") is not None
     finally:
         shell.deleteLater()
+
+
+
+@pytest.mark.parametrize("release", ["drop_reference", "delete_later"])
+def test_deleting_the_page_raises_nothing(monkeypatch, release):
+    """Closing a tab destroys its page; the viewport's last events called into the deleted view."""
+    import gc
+    import sys
+
+    from PySide6.QtWidgets import QListWidget
+
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *info: errors.append(info[1]))
+    widget = QWidget()
+    widget.resize(400, 300)
+    QVBoxLayout(widget).addWidget(QListWidget())
+    show_empty_states(widget)
+    widget.show()
+    _APP.processEvents()
+    if release == "delete_later":
+        widget.deleteLater()
+        _APP.sendPostedEvents(None, 0)
+    del widget
+    gc.collect()
+    _APP.processEvents()
+    assert errors == []
