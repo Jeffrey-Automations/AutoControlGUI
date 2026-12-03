@@ -138,13 +138,23 @@ class ScrollableTabs(QTabWidget):
         self._install_close_button(result, widget)
         return result
 
-    def _install_close_button(self, index: int, widget: QWidget) -> None:
+    def insert_pinned_tab(self, index: int, widget: QWidget, title: str) -> int:
+        """Insert a scrollable page that has no close button, so it can only be closed in code."""
+        result = self.insertTab(index, widget, title)
+        self._remove_tab_buttons(result)
+        return result
+
+    def _remove_tab_buttons(self, index: int) -> None:
         tab_bar = self.tabBar()
         for side in (QTabBar.ButtonPosition.LeftSide, QTabBar.ButtonPosition.RightSide):
             old_button = tab_bar.tabButton(index, side)
             if old_button is not None:
                 tab_bar.setTabButton(index, side, None)
                 old_button.deleteLater()
+
+    def _install_close_button(self, index: int, widget: QWidget) -> None:
+        tab_bar = self.tabBar()
+        self._remove_tab_buttons(index)
         button = _CloseButton(tab_bar)
         button.clicked.connect(lambda: self.tabCloseRequested.emit(self.indexOf(widget)))
         tab_bar.setTabButton(index, QTabBar.ButtonPosition.RightSide, button)
@@ -206,6 +216,10 @@ class WorkspaceShell(TranslatableMixin, QWidget):
     each of the others shows an empty stand-in until it is selected or its
     widget is asked for, and is built in that tab's place at that moment.
     Remote Desktop alone took about 0.9 s of the start-up.
+
+    A window may also pin a home page in front of every tab
+    (:meth:`set_home_page`); it has no close button, is not a registered tab,
+    and stays when every feature tab is closed.
     """
 
     tabs_changed = Signal()
@@ -217,6 +231,8 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         self._tr_init()
         self.tab_registry = registry
         self._unbuilt: dict[str, _UnbuiltPage] = {}
+        self._home: QWidget | None = None
+        self._home_title_key = ""
         self.tabs = ScrollableTabs()
         self.tabs.setObjectName("WorkspaceTabs")
         self.tabs.setDocumentMode(True)
@@ -252,6 +268,39 @@ class WorkspaceShell(TranslatableMixin, QWidget):
             if entry.default_visible:
                 self.show_tab(entry.key)
         self._bind_details()
+
+    # --- the home page ---------------------------------------------------------
+
+    @property
+    def home_page(self) -> QWidget | None:
+        """The pinned page in front of every tab, or ``None`` when no window gave one."""
+        return self._home
+
+    def set_home_page(self, page: QWidget, title_key: str) -> None:
+        """Pin ``page`` as the first tab, titled ``title_key``, and select it.
+
+        A home page set before is unpinned and kept, like a closed tab's page.
+        """
+        if self._home is not None and self._home is not page:
+            index = self.tabs.indexOf(self._home)
+            if index != -1:
+                self.tabs.removeTab(index)
+        elif self._home is page:
+            return
+        self._home, self._home_title_key = page, title_key
+        self.tabs.insert_pinned_tab(0, page, language_wrapper.translate(title_key, title_key))
+        self.tabs.setCurrentWidget(page)
+        self.tabs_changed.emit()
+
+    def show_home(self) -> bool:
+        """Select the home page; ``False`` when there is none."""
+        if self._home is None:
+            return False
+        self.tabs.setCurrentWidget(self._home)
+        return True
+
+    def _pinned_count(self) -> int:
+        return int(self._home is not None and self.tabs.indexOf(self._home) != -1)
 
     def set_details_visible(self, visible: bool) -> None:
         """Expand or collapse execution details without starting any work."""
@@ -487,7 +536,7 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         entry = self._find_entry(key)
         if entry is None or self._is_open(entry):
             return
-        target_index = 0
+        target_index = self._pinned_count()
         for candidate in self.tab_registry.entries:
             if candidate.key == key:
                 break
@@ -556,6 +605,10 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         """Relabel tab titles and propagate into every child tab."""
         self.tabs.retranslate()
         self.details.retranslate()
+        if self._home is not None:
+            index = self.tabs.indexOf(self._home)
+            if index != -1:
+                self.tabs.setTabText(index, language_wrapper.translate(self._home_title_key, self._home_title_key))
         for entry in self.tab_registry.entries:
             stand_in = self._unbuilt.get(entry.key)
             if stand_in is None and not self._is_built(entry):

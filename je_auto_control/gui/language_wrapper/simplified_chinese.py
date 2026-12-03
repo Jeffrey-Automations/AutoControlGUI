@@ -1516,7 +1516,7 @@ simplified_chinese_word_dict = {
     "menu_view_text_xlarge": "特大 (16pt)",
     "menu_view_text_xxlarge": "超大 (20pt)",
     "menu_view_search": "搜索功能...",
-    "menu_view_sidebar": "导航面板",
+    "home_tab": "首页",
     "menu_view_theme": "主题",
     "menu_view_theme_dark": "深色",
     "menu_view_theme_light": "浅色",

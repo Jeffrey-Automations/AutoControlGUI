@@ -144,7 +144,7 @@ def test_loopback_sync_does_not_apply_preferences_until_explicit_reviewed_action
             assert view._status_key == 'applied', view._status.text()
             assert window._theme_name == 'light'
             assert window._user_font_pt == 16
-            assert window._navigation_dock.isHidden()
+            assert window._navigation_visible is False
             assert window._navigation_width == 440
             assert settings.value('private/token') == 'keep-local'
             assert settings.value('workspace/theme') is None

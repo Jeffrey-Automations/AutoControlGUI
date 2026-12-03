@@ -1,19 +1,20 @@
-"""Top-level window: menu bar, feature navigation, tabbed workspace, themes, live language switching."""
+"""Top-level window: menu bar, feature home page, tabbed workspace, themes, live language switching."""
 import sys
 from typing import Any, cast
 
-from PySide6.QtCore import QEvent, QObject, QSettings, Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QDockWidget, QFileDialog, QMainWindow, QMenu, QMessageBox, QWidget,
+    QApplication, QFileDialog, QMainWindow, QMenu, QMessageBox, QToolButton,
 )
 
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
     language_wrapper,
 )
+from je_auto_control.gui.adaptive.glyphs import glyph_icon
 from je_auto_control.gui.adaptive_window import AdaptiveWindowLayout
 from je_auto_control.gui.main_widget import AutoControlGUIWidget
-from je_auto_control.gui.navigation import NavigationPanel
+from je_auto_control.gui.navigation import FeatureHome
 from je_auto_control.gui.theme import (
     THEMES, apply_theme, font_rule, prepare_application, theme_named, type_scale_rules,
 )
@@ -52,12 +53,15 @@ _THEME_LABELS = {
 
 
 class AutoControlGUIUI(QMainWindow):
-    """Main window: menu bar, navigation panel and AutoControlGUIWidget (which owns the tabs)."""
+    """Main window: menu bar and AutoControlGUIWidget (which owns the tabs), led by the feature home page."""
 
     def __init__(self, *, settings: QSettings | None = None) -> None:
         super().__init__()
         self._settings = settings if settings is not None else default_settings()
         preferences = WorkspacePreferences.load(self._settings)
+        # Kept and saved back unchanged: the docked feature list they sized is
+        # gone, but they are still part of the synced preference set.
+        self._navigation_visible = preferences.navigation_visible
         self._navigation_width = preferences.navigation_width
         self.app_id = _t("application_name", "AutoControlGUI")
         if sys.platform in ["win32", "cygwin", "msys"]:
@@ -76,16 +80,14 @@ class AutoControlGUIUI(QMainWindow):
 
         self.auto_control_gui_widget = AutoControlGUIWidget(parent=self)
         self.setCentralWidget(self.auto_control_gui_widget)
-        self._build_navigation(preferences.navigation_visible)
-        self.resizeDocks([self._navigation_dock], [preferences.navigation_width], Qt.Orientation.Horizontal)
-        self._navigation_dock.installEventFilter(self)
+        self._build_home()
 
         self._view_menu: QMenu | None = None
         self._actions_menu: QMenu | None = None
         self._tab_actions: list[QAction] = []
         self._build_menu_bar()
         self.auto_control_gui_widget.tabs_changed.connect(self._rebuild_tabs_menu)
-        self.auto_control_gui_widget.tabs_changed.connect(self._refresh_navigation)
+        self.auto_control_gui_widget.tabs_changed.connect(self._refresh_home)
         self.auto_control_gui_widget.tabs_changed.connect(self._rebuild_actions_menu)
         self.auto_control_gui_widget.current_tab_changed.connect(
             self._rebuild_actions_menu,
@@ -102,42 +104,21 @@ class AutoControlGUIUI(QMainWindow):
         if event.isAccepted():
             for key, value in (
                 ("theme", self._theme_name), ("font_pt", self._user_font_pt),
-                # The preference, not the dock: a narrow window hides the dock without the user asking.
-                ("navigation_visible", self._adaptive.navigation_preferred),
+                ("navigation_visible", self._navigation_visible),
                 ("navigation_width", self._navigation_width),
             ):
                 self._settings.setValue(f"workspace/{key}", value)
             self._settings.sync()
 
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
-        """Remember laid-out dock widths, keeping the saved width while hidden."""
-        if watched is self._navigation_dock and event.type() == QEvent.Type.Resize:
-            if not self._navigation_dock.isHidden():
-                self._navigation_width = self._navigation_dock.width()
-        return super().eventFilter(watched, event)
+    # --- home page -------------------------------------------------------------
 
-    # --- navigation ----------------------------------------------------------
-
-    def _build_navigation(self, navigation_preferred: bool) -> None:
-        """Dock the searchable feature list on the left; narrow windows get a rail and a drawer instead."""
-        self.navigation = NavigationPanel(self)
-        self.navigation.feature_activated.connect(self.auto_control_gui_widget.activate_tab)
-        self._navigation_dock = QDockWidget(self)
-        self._navigation_dock.setObjectName("NavigationDock")
-        # The empty title bar keeps the navigation panel fixed and button-free;
-        # showing and hiding it belongs to the adaptive layout, so Qt's own
-        # toggle (offered in the dock area's context menu) is hidden.
-        self._navigation_dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
-        self._navigation_dock.setTitleBarWidget(QWidget(self._navigation_dock))
-        self._navigation_dock.setWidget(self.navigation)
-        self._navigation_dock.toggleViewAction().setVisible(False)
-        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self._navigation_dock)
-        self.resizeDocks([self._navigation_dock], [260], Qt.Orientation.Horizontal)
-        self._navigation_dock.setVisible(navigation_preferred)
-        self._adaptive = AdaptiveWindowLayout(self, self._navigation_dock, self.auto_control_gui_widget,
-                                              lambda: NavigationPanel(), navigation_preferred=navigation_preferred)
-        self._adaptive.panel.feature_activated.connect(self.auto_control_gui_widget.activate_tab)
-        self._adaptive.set_glyph_colour(theme_named(self._theme_name).text)
+    def _build_home(self) -> None:
+        """Pin the feature home page in front of the tabs and own the window-wide shortcuts."""
+        workspace = self.auto_control_gui_widget
+        self.feature_home = FeatureHome()
+        self.feature_home.feature_activated.connect(workspace.activate_tab)
+        workspace.set_home_page(self.feature_home, "home_tab")
+        self._adaptive = AdaptiveWindowLayout(self, workspace)
         # Owned by the window, not by a menu: the menu bar is rebuilt on every
         # language switch, and a shortcut on a per-menu action would be
         # registered once more each time.
@@ -145,29 +126,36 @@ class AutoControlGUIUI(QMainWindow):
         self._search_action.setShortcut(QKeySequence("Ctrl+K"))
         self._search_action.triggered.connect(self._focus_feature_search)
         self.addAction(self._search_action)
-        self._sidebar_action = QAction(self)
-        self._sidebar_action.setCheckable(True)
-        self._sidebar_action.setChecked(self._adaptive.navigation_shown())
-        self._sidebar_action.setShortcut(QKeySequence("Ctrl+B"))
-        self._sidebar_action.triggered.connect(self._adaptive.toggle_navigation)
-        self._adaptive.navigation_shown_changed.connect(self._sidebar_action.setChecked)
-        self.addAction(self._sidebar_action)
+        self._home_action = QAction(self)
+        self._home_action.setShortcut(QKeySequence("Alt+Home"))
+        self._home_action.triggered.connect(workspace.show_home)
+        self.addAction(self._home_action)
         self._details_action = QAction(self)
         self._details_action.setCheckable(True)
         self._details_action.setShortcut(QKeySequence("Ctrl+Shift+D"))
-        self._details_action.toggled.connect(self.auto_control_gui_widget.set_details_visible)
-        self.auto_control_gui_widget.details_visibility_changed.connect(self._details_action.setChecked)
+        self._details_action.toggled.connect(workspace.set_details_visible)
+        workspace.details_visibility_changed.connect(self._details_action.setChecked)
         self.addAction(self._details_action)
-        self._refresh_navigation()
+        # The details toggle sits at the end of the tab bar at every width.
+        self._details_button = QToolButton(workspace.tabs)
+        self._details_button.setObjectName("WorkspaceCornerButton")
+        self._details_button.setAutoRaise(True)
+        self._details_button.setDefaultAction(self._details_action)
+        workspace.tabs.setCornerWidget(self._details_button, Qt.Corner.TopRightCorner)
+        self._set_glyph_colour(theme_named(self._theme_name).text)
+        self._refresh_home()
 
-    def _refresh_navigation(self) -> None:
-        entries = self.auto_control_gui_widget.list_registered_tabs()
-        for panel in (self.navigation, self._adaptive.panel):
-            panel.set_entries(entries, _TAB_CATEGORIES)
+    def _refresh_home(self) -> None:
+        self.feature_home.set_entries(self.auto_control_gui_widget.list_registered_tabs(), _TAB_CATEGORIES)
 
     def _focus_feature_search(self) -> None:
-        """Show the feature list (docked, or as a drawer when narrow) and focus its search box (Ctrl+K)."""
-        self._adaptive.reveal_search()
+        """Bring the home page forward and focus its search box (Ctrl+K)."""
+        self.auto_control_gui_widget.show_home()
+        self.feature_home.focus_search()
+
+    def _set_glyph_colour(self, colour: str) -> None:
+        self._details_action.setIcon(glyph_icon("details", colour))
+        self.feature_home.set_glyph_colour(colour)
 
     # --- menu construction ---------------------------------------------------
 
@@ -216,11 +204,12 @@ class AutoControlGUIUI(QMainWindow):
 
     def _build_view_menu(self) -> QMenu:
         menu = QMenu(_t("menu_view", "View"), self)
+        self._home_action.setText(_t("home_tab", "Home"))
+        menu.addAction(self._home_action)
         self._search_action.setText(_t("menu_view_search", "Search Features..."))
         menu.addAction(self._search_action)
-        self._sidebar_action.setText(_t("menu_view_sidebar", "Navigation Panel"))
-        menu.addAction(self._sidebar_action)
         self._details_action.setText(_t("workspace_details_title", "Execution details"))
+        self._details_action.setToolTip(self._details_action.text())
         menu.addAction(self._details_action)
         tabs_menu = menu.addMenu(_t("menu_view_tabs", "Tabs"))
         self._view_menu = tabs_menu
@@ -257,7 +246,7 @@ class AutoControlGUIUI(QMainWindow):
         # and then the font restyled every widget on every open page twice.
         point_size = self._user_font_pt if self._user_font_pt > 0 else self._detect_auto_font_pt()
         self._theme_stylesheet = apply_theme(self, tokens, point_size=point_size)
-        self._adaptive.set_glyph_colour(tokens.text)
+        self._set_glyph_colour(tokens.text)
 
     def apply_workspace_preferences(self, values: dict[str, object]) -> None:
         """Explicitly apply all four canonical preferences on the GUI thread; persist through normal window close."""
@@ -267,9 +256,8 @@ class AutoControlGUIUI(QMainWindow):
             _validate_workspace_record(key, {'value': value})
         self._user_font_pt = cast(int, values['font_pt'])
         self.set_theme(cast(str, values['theme']))
-        self.resizeDocks([self._navigation_dock], [cast(int, values['navigation_width'])], Qt.Orientation.Horizontal)
         self._navigation_width = cast(int, values['navigation_width'])
-        self._adaptive.set_navigation_preferred(cast(bool, values['navigation_visible']))
+        self._navigation_visible = cast(bool, values['navigation_visible'])
         for action in self.findChildren(QAction):
             data = action.data()
             if not action.isCheckable():
@@ -425,9 +413,8 @@ class AutoControlGUIUI(QMainWindow):
     def _on_language_changed(self, _language: str) -> None:
         self.setWindowTitle(_t("application_name", "AutoControlGUI"))
         self.auto_control_gui_widget.retranslate()
-        self.navigation.retranslate()
-        self._adaptive.retranslate()
-        self._refresh_navigation()
+        self.feature_home.retranslate()
+        self._refresh_home()
         self._build_menu_bar()
 
     def _on_about(self) -> None:

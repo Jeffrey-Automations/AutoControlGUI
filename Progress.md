@@ -126,6 +126,9 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 - **把 Python 建的 widget 放進分頁列在結束時崩潰**：已查明觸發條件——分頁列按鈕上接了 Python callable、又有排隊中的 `deleteLater()`、而行程經 `os._exit` 離開；
   先把 deferred delete 沖掉就不會。機制（Qt 在行程結束時釋放那個 slot）是推論，沒有 C 堆疊可看。`_tab_close_icon.py` 沒有改回自訂按鈕。
 - 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」；`SO_SNDTIMEO` 的 POSIX 包法與經 TLS socket 的行為沒在這台機器上驗過。
+- **首頁卡片取代側邊欄後的導覽偏好**（`DECIDE`）：`workspace/navigation_visible`、`navigation_width` 已不影響畫面，但仍在 `utils/config_sync/workspace_preferences.py`（`_DEFAULTS`、同步契約要求四個鍵齊全）與 `gui/workspace_settings.py` 中讀取、驗證、同步並原樣存回，以免舊版機器收到缺鍵的設定。待維護者決定是否從同步契約移除（需處理與舊版互通），或改作首頁用途。
+- **首頁卡片未在真實桌面審閱**（`WIP`，桌面驗收）：只看過 offscreen 截圖（1280×800 與 700 寬、深淺主題）；高 DPI、日文／中文長標題的換行與鍵盤 Tab 順序未在真實螢幕確認。
+- **啟動時標題字階未套用**（`TODO`）：視窗剛開啟時 `type_scale_rules` 對頁首標題、卡片標題與首頁品牌字沒有作用（offscreen 量到 9pt），換主題或字級後才變成應有大小（例如 16pt）；改版前的 Record 頁首也一樣，不是首頁引入的。位置：`gui/main_window.py` 的 `_apply_font_pt` 與 `gui/theme.py`。
 - 沒在 macOS／Linux 上看過新的關閉鈕、捲動與重設樣式；沒在真的多螢幕桌面試過視窗位置還原；PyBreeze 沒有對這一版跑過；各語系新增的字串（日文、簡體中文）沒有母語者看過。
 
 ---
