@@ -1524,7 +1524,7 @@ traditional_chinese_word_dict = {
     "menu_view_text_xlarge": "特大 (16pt)",
     "menu_view_text_xxlarge": "超大 (20pt)",
     "menu_view_search": "搜尋功能...",
-    "menu_view_sidebar": "導覽面板",
+    "home_tab": "首頁",
     "menu_view_theme": "佈景主題",
     "menu_view_theme_dark": "深色",
     "menu_view_theme_light": "淺色",

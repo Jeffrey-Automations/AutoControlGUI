@@ -24,6 +24,11 @@ height, so pages with a table scrolled in windows they fitted.)
 The window adapts to its width
 ------------------------------
 
+.. note::
+   The docked navigation, the rail and ``Ctrl+B`` described here were later
+   replaced by the Home tab's category cards; see :doc:`v225_features_doc`.
+   The execution details still move as the table shows.
+
 ============  ==================  =========================================
 Window width  Navigation          Execution details
 ============  ==================  =========================================

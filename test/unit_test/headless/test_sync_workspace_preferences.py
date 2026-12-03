@@ -136,7 +136,7 @@ def test_materialized_ini_loads_in_a_fresh_real_gui_without_changing_the_current
     try:
         assert window._theme_name == 'light'
         assert window._user_font_pt == 16
-        assert window._navigation_dock.isHidden()
+        assert window._navigation_visible is False
         assert window._navigation_width == 480
         assert not (tmp_path / 'laptop.ini').exists()
     finally:

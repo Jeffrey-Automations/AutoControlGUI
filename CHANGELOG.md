@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- GUI: the left-hand navigation panel, its narrow-window icon rail and `Ctrl+B` (View → Navigation
+  Panel) are replaced by a pinned **Home** tab listing every feature on a card per category, with
+  the same search (`Ctrl+K` now goes to Home and focuses it; `Alt+Home` / View → Home goes back).
+  The execution-details toggle moved to the right end of the tab bar. `gui.navigation.NavigationPanel`
+  is now `FeatureHome`, `AdaptiveWindowLayout(window, workspace)` lost its dock and panel arguments,
+  and `workspace/navigation_visible` / `navigation_width` are kept and synced but no longer used.
+
 - `record` / `record_to_json` exit 1 and leave the target file unchanged when the recorder cannot stop,
   instead of writing `[]`. With mandatory signing, the Record tab's load and the generated
   `executor_one_file.py` / `executor_bad_file.py` refuse unsigned or tampered files. Shell output that

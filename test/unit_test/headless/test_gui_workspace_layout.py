@@ -78,35 +78,26 @@ def test_narrow_content_scrolls_without_changing_the_tab_widget_contract(qapp):
         tabs.deleteLater()
 
 
-def test_theme_font_navigation_visibility_and_width_persist(window_factory, qapp):
-    from PySide6.QtCore import Qt
+def test_theme_font_and_the_synced_navigation_values_persist(window_factory, qapp):
     from PySide6.QtWidgets import QMenu
 
     build, settings = window_factory
+    settings.setValue("workspace/navigation_visible", False)
+    settings.setValue("workspace/navigation_width", 310)
     first = build()
     first.set_theme("light")
     size_action = next(action for menu in first.findChildren(QMenu) for action in menu.actions()
                        if action.isCheckable() and action.data() == 16)
     size_action.trigger()
-    first.resizeDocks([first._navigation_dock], [310], Qt.Orientation.Horizontal)
-    qapp.processEvents()
-    width = first._navigation_dock.width()
-    assert first._sidebar_action.isEnabled()
-    first._sidebar_action.trigger()
-    assert first._navigation_dock.isHidden()
     first.close()
-    assert str(settings.value("workspace/navigation_visible")).lower() == "false"
     second = build()
     assert second._theme_name == "light"
     assert second._user_font_pt == 16
-    assert second._navigation_dock.isHidden()
-    # Closing a window while the restored panel stays hidden must not replace
-    # its saved width with the dock's not-yet-laid-out default geometry.
+    # Nothing on screen uses them since the home page replaced the docked list,
+    # but they are part of the synced set and must survive a session unchanged.
     second.close()
-    third = build()
-    third._sidebar_action.trigger()
-    qapp.processEvents()
-    assert abs(third._navigation_dock.width() - width) <= 2
+    assert str(settings.value("workspace/navigation_visible")).lower() == "false"
+    assert int(settings.value("workspace/navigation_width")) == 310
     assert settings.fileName().endswith("workspace.ini")
 
 
@@ -119,8 +110,8 @@ def test_invalid_preferences_fall_back_to_defaults(window_factory):
     window = build()
     assert window._theme_name == "dark"
     assert window._user_font_pt == 0
-    assert not window._navigation_dock.isHidden()
-    assert window._navigation_dock.width() >= 200
+    assert window._navigation_visible is True
+    assert window._navigation_width == 260
 
 
 def test_default_settings_follow_the_current_home(qapp, monkeypatch, tmp_path):

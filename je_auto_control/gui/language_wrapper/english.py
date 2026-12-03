@@ -1665,7 +1665,7 @@ english_word_dict = {
     "menu_view_text_xlarge": "Extra Large (16pt)",
     "menu_view_text_xxlarge": "Huge (20pt)",
     "menu_view_search": "Search Features...",
-    "menu_view_sidebar": "Navigation Panel",
+    "home_tab": "Home",
     "menu_view_theme": "Theme",
     "menu_view_theme_dark": "Dark",
     "menu_view_theme_light": "Light",

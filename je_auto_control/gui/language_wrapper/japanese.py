@@ -1559,7 +1559,7 @@ japanese_word_dict = {
     "menu_view_text_xlarge": "特大 (16pt)",
     "menu_view_text_xxlarge": "超大 (20pt)",
     "menu_view_search": "機能を検索...",
-    "menu_view_sidebar": "ナビゲーションパネル",
+    "home_tab": "ホーム",
     "menu_view_theme": "テーマ",
     "menu_view_theme_dark": "ダーク",
     "menu_view_theme_light": "ライト",
