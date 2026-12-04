@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- A plain Direct3D 9 program runs on a hidden desktop (and in a locked session): it is given
+  Direct3DCreate9Ex objects there, whose 9Ex devices are not lost to a desktop that is not on show;
+  managed resources are made in the default pool (textures dynamic, so still lockable) and
+  `S_PRESENT_OCCLUDED` is answered `S_OK`. `Direct3DCreate9` is wrapped in the loader's notification as
+  d3d9.dll loads. A 32-bit program now gets the frame hook while still suspended too: its process is
+  started by a thread run at its 32-bit ntdll's `RtlExitUserThread` (found among its image mappings),
+  then the library loads before its own thread runs. A native ARM64 program is recognised
+  (`GetProcessInformation`) and pictured as before instead of being given an x64 library. The docs no
+  longer say Qt Widgets capture blank on a hidden desktop: GDI painting, Qt Widgets included, is
+  pictured there as it is (measured).
+
 - Frames from inside a program now cover Direct3D 9 (`Present`, `PresentEx`, swap chain `Present`;
   multisampled back buffers resolved), 32-bit programs (`ac_frame_hook_x86.dll` and
   `ac_vk_layer_x86.dll`, loaded through the program's own 32-bit `LoadLibraryW` found in its kernel32's

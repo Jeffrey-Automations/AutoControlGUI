@@ -101,6 +101,7 @@ find = { namespaces = false }
     "native/ac_frame_hook.c",
     "native/ac_frame_hook.h",
     "native/ac_frame_d3d9.c",
+    "native/ac_frame_d3d9ex.c",
     "native/ac_frame_convert.c",
     "native/ac_frame_convert.h",
     "native/ac_vk_layer.c",

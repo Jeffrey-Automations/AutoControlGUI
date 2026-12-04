@@ -56,8 +56,8 @@ def _blank_hint(screen: Any) -> str:
     """Why a capture came back blank, and what to do: from the session's screen state when it has one."""
     if not screen:
         return (" -- the window did not paint for the capture. On a hidden desktop a program drawing through "
-                "OpenGL, Direct3D 9Ex to 12 or Vulkan is pictured from inside itself, so this one paints some other "
-                "way (Qt Widgets' painting); a plain Direct3D 9 program cannot start there at all. Read "
+                "OpenGL, Direct3D 9 to 12 or Vulkan is pictured from inside itself, and GDI painting as it is, so "
+                "this one paints some other way (or is a native ARM64 program). Read "
                 "ac_background_desktop_controls, or open the desktop with mode=offscreen.")
     if screen.get("session_locked"):
         return (" -- the user's session is locked, and a window created while locked is not composed. A program "
@@ -111,12 +111,11 @@ def background_desktop_tools() -> List[MCPTool]:
                          "user's screen, cursor or keyboard focus. Returns {session}. Windows, or Linux with "
                          "Xvfb (there every window, GPU-drawn ones included, draws on the session's own Xvfb "
                          "display, and mode must be hidden). "
-                         "mode=hidden (default): a desktop of its own; OpenGL, Direct3D 9Ex to 12 and Vulkan "
+                         "mode=hidden (default): a desktop of its own; OpenGL, Direct3D 9 to 12 and Vulkan "
                          "programs, 64-bit or 32-bit, HDR included, are pictured from inside themselves there. "
-                         "mode=offscreen: for Qt Widgets and plain Direct3D 9 apps, which capture blank (or cannot "
-                         "start) when hidden; their windows run on the user's desktop "
-                         "parked past the screens' edge, off the taskbar, and focus is handed back if they take "
-                         "it. Off-screen pictures need the user's display on; wake_display=true turns a display "
+                         "mode=offscreen: for a window that still captures blank when hidden; programs run on the "
+                         "user's desktop parked past the screens' edge, off the taskbar, and focus is handed back "
+                         "if they take it. Off-screen pictures need the user's display on; wake_display=true turns a display "
                          "that is off back on (the user's desktop is then on show)."),
             input_schema=schema({"name": {"type": "string"},
                                  "mode": {"type": "string", "enum": ["hidden", "offscreen"]},

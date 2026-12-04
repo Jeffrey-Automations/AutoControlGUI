@@ -882,7 +882,9 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     _vk_layer.py, which also lists it under HKLM while an elevated session holds it)
   → launch: the frame hook (x64 or x86, _inject.py) is loaded into a 64-bit program while it is still
     suspended and into a 32-bit one as soon as its kernel32 is loaded, so it sees the swap chains'
-    colour spaces from the start; Direct3D 9 is ac_frame_d3d9.c, HDR conversion ac_frame_convert.c
+    colour spaces from the start (a 32-bit one after a thread at its ntdll's RtlExitUserThread has started
+    its process); Direct3D 9 is ac_frame_d3d9.c, plain Direct3D 9 given 9Ex devices where its desktop is not
+    on show ac_frame_d3d9ex.c, HDR conversion ac_frame_convert.c
 ```
 
 Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window

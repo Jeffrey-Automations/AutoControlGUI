@@ -353,14 +353,18 @@ _GPU_CASES = [  # label, architecture, program, arguments after the title and th
     ("vulkan fp16", "x64", "vk_clear", ["3"]),
     ("gl 32-bit", "x86", "gl_clear", []),
     ("d3d9 32-bit", "x86", "d3d9_clear", ["0"]),
+    ("d3d9 multisampled 32-bit", "x86", "d3d9_clear", ["0", "1"]),
     ("d3d11 32-bit", "x86", "d3d11_clear", ["1", "0"]),
+    ("d3d11 hdr10 32-bit", "x86", "d3d11_clear", ["1", "0", "2"]),
     ("d3d12 32-bit", "x86", "d3d12_clear", []),
     ("vulkan 32-bit", "x86", "vk_clear", []),
 ]
-#: The exit codes a test program ends with when the machine cannot run it: no device or instance (2 to 5;
-#: plain Direct3D 9 makes no device on a hidden desktop, Windows' refusal), or no such format or colour
-#: space on this display (6).
+#: The exit codes a test program ends with when the machine cannot run it: no device or instance (2 to 5),
+#: or no such format or colour space on this display (6).
 _CANNOT_RUN = {2, 3, 4, 5, 6}
+#: Programs that must run wherever the machine has Direct3D 9 at all: plain Direct3D 9 is given 9Ex devices
+#: on a hidden desktop, where its own would be refused.
+_MUST_RUN = {"d3d9", "d3d9 multisampled", "d3d9 32-bit", "d3d9 multisampled 32-bit"}
 
 
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
@@ -373,7 +377,7 @@ def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
                                        *extra])["pid"]
                 for label, arch, program, extra in _GPU_CASES}
         time.sleep(3.0)
-        missed, ran = [], 0
+        missed, ran, ran_labels = [], 0, set()
         for label, _arch, _program, _extra in _GPU_CASES:
             seen = _cleared_colour(session, f"ac-gpu-{label}")
             code = _exit_code(session, pids[label])
@@ -381,10 +385,13 @@ def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
                 continue                         # this machine cannot run it (it may have shown a window first)
             assert code == _STILL_ACTIVE, f"{label} ended with {code}"
             ran += 1
+            ran_labels.add(label)
             if seen is not None:
                 missed.append((label, seen))
         assert not missed, missed
         assert ran >= len(_GPU_CASES) // 2, "most of the GPU test programs could not run here"
+        if "d3d9ex" in ran_labels:               # the machine has Direct3D 9: plain programs must run as well
+            assert _MUST_RUN <= ran_labels, sorted(_MUST_RUN - ran_labels)
 
 
 _STILL_ACTIVE = 259
@@ -420,3 +427,13 @@ def _cleared_colour(session, title, tries: int = 4):
             seen = ("no client area in the picture", picture.rect, picture.client_rect)
         time.sleep(1.0)
     return seen
+
+
+def test_each_architecture_gets_its_own_library_and_arm64_none(framehook):
+    from je_auto_control.utils.background_desktop import _inject
+    from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+    assert framehook.library_for(0) == framehook.LIBRARY
+    if framehook.LIBRARY_32.is_file():
+        assert framehook.library_for(_inject.MACHINE_I386) == framehook.LIBRARY_32
+    with pytest.raises(BackgroundDesktopError, match="ARM64"):
+        framehook.library_for(_inject.MACHINE_ARM64)

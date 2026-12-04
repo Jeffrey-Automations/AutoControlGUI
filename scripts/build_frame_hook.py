@@ -21,7 +21,8 @@ VSWHERE = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) /
     "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
 MINHOOK = NATIVE / "minhook" / "src"
 VULKAN_HEADERS = NATIVE / "vulkan" / "include"
-HOOK_SOURCES = [NATIVE / "ac_frame_hook.c", NATIVE / "ac_frame_d3d9.c", NATIVE / "ac_frame_convert.c"]
+HOOK_SOURCES = [NATIVE / "ac_frame_hook.c", NATIVE / "ac_frame_d3d9.c", NATIVE / "ac_frame_d3d9ex.c",
+                NATIVE / "ac_frame_convert.c"]
 LAYER_SOURCES = [NATIVE / "ac_vk_layer.c", NATIVE / "ac_frame_convert.c"]
 #: No GPU library is linked: the frame hook loads into every program a session launches and must bring
 #: none of them; it takes their functions from the program's own modules.
