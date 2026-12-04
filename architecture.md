@@ -873,12 +873,19 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
                  (park past the screens, hand the focus back, off the taskbar, display kept on)
   → one thread per session (attached to the hidden desktop; per-monitor DPI aware): window list,
     PrintWindow capture, posted mouse / WM_CHAR / key messages, UI Automation controls and actions
+  → a capture Windows did not compose (hidden desktop, window made while locked):
+    _framehook.InsideFrames loads native/ac_frame_hook_x64.dll into the job's 64-bit program
+    (MinHook on SwapBuffers / wglSwapBuffers / IDXGISwapChain::Present[1]) and reads one frame
+    through the section Local\AutoControlFrameHook_<pid>
 ```
 
 Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window
 DC (on a hidden desktop that reads the real screen), and a window handle is only accepted when it
 belongs to the session (its desktop, or off-screen a process of its job). The off-screen mode exists
-because Windows composes only the desktop on screen: GPU-drawn windows have no picture elsewhere.
+because Windows composes only the desktop on screen: GPU-drawn windows have no picture elsewhere,
+except what the frame hook reads from inside an OpenGL or Direct3D 11 program. The frame hook is the
+one native library this path loads into another process; it is only ever loaded into a process of the
+session's own job, never one the user runs, and `AUTOCONTROL_NO_FRAME_HOOK=1` turns it off.
 Chromium browsers launched with `chromium=True` are driven through DevTools (`_chromium.py`) instead.
 
 On Linux `BackgroundDesktop()` makes an `XvfbDesktop` (`_xvfb.py`): its own Xvfb (`-displayfd`, a

@@ -6,12 +6,15 @@ bitmap. A Win32, WinForms or Tk window does. Qt, Chromium and other windows
 that paint through their own surface leave the bitmap blank there, which the
 capture reports (``blank``) so the caller reads the window's controls instead.
 The window's DC is never copied with ``BitBlt``: on a desktop that is not shown
-it reads the user's real screen at that spot.
+it reads the user's real screen at that spot. A program Windows scales (one that
+is not per-monitor DPI aware) paints at its own, logical size: it is asked to in
+its own DPI awareness and the picture is scaled to the pixels it covers, so every
+picture is in the same physical pixels as the rest of the session.
 """
 import ctypes
 import sys
 from ctypes import wintypes
-from typing import Tuple
+from typing import Any, Tuple
 
 from je_auto_control.utils.background_desktop import _win32
 from je_auto_control.utils.background_desktop._picture import DesktopCapture, is_blank
@@ -65,16 +68,29 @@ def _client_rect(hwnd: int, left: int, top: int) -> Tuple[int, int, int, int]:
     return corner.x - left, corner.y - top, rect.right, rect.bottom
 
 
+def _painted(hwnd: int, width: int, height: int) -> Any:
+    """The window painted at its own size, as an image of ``width`` x ``height`` physical pixels."""
+    from PIL import Image
+    rect = wintypes.RECT()
+    with _win32.window_dpi(hwnd):
+        _win32.api().user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        own_width, own_height = rect.right - rect.left, rect.bottom - rect.top
+        if not (0 < own_width <= MAX_SIDE and 0 < own_height <= MAX_SIDE):
+            own_width, own_height = width, height
+        pixels = _bgra_pixels(hwnd, own_width, own_height)
+    image = Image.frombytes("RGB", (own_width, own_height), pixels, "raw", "BGRX")
+    return image if image.size == (width, height) else image.resize((width, height), Image.Resampling.BILINEAR)
+
+
 def capture_window(hwnd: int) -> DesktopCapture:
     """Capture one window of the desktop this thread is attached to."""
-    from PIL import Image
     rect = wintypes.RECT()
     if not _win32.api().user32.GetWindowRect(hwnd, ctypes.byref(rect)):
         raise BackgroundDesktopError(f"window {hwnd} is gone")
     width, height = rect.right - rect.left, rect.bottom - rect.top
     if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE):
         raise BackgroundDesktopError(f"window {hwnd} is {width}x{height}, which cannot be captured")
-    image = Image.frombytes("RGB", (width, height), _bgra_pixels(hwnd, width, height), "raw", "BGRX")
+    image = _painted(hwnd, width, height)
     client = _client_rect(hwnd, rect.left, rect.top)
     return DesktopCapture(window=hwnd, image=image, rect=(rect.left, rect.top, width, height),
                           client_rect=client, blank=is_blank(image, client))

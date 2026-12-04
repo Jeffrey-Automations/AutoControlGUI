@@ -17,20 +17,22 @@ Two modes
                ``hidden`` (default)                            ``offscreen``
 =============  ==============================================  ==============================================
 Where          A Windows desktop of its own                    The user's desktop, past the screens' edge
-Pictures       Win32, WinForms, Tk; GPU-drawn windows          Everything, GPU-drawn windows included
-               (Qt, Chromium, Electron, games) are blank
+Pictures       Win32, WinForms, Tk; OpenGL and Direct3D 11     Everything, GPU-drawn windows included
+               programs from inside them; other GPU-drawn
+               windows (Qt Widgets, Vulkan) are blank
 User's screen  Never touched                                   Never drawn on (see below)
 Focus          Never taken                                     Taken back if a program takes it
-Needs          Nothing                                         The display on (and, for new GPU frames,
-                                                               the session unlocked)
+Needs          Nothing                                         The display on
 =============  ==============================================  ==============================================
 
 **hidden.** ``CreateDesktopW`` makes a second desktop in the interactive window
 station, and programs start on it through ``STARTUPINFO.lpDesktop``. Nobody
 looks at it, so nothing there can reach the user. But Windows composes only the
 desktop on screen: a window that draws through its own GPU surface leaves no
-picture there, and its capture is blank. Read its controls instead, which these
-toolkits do answer, or use ``offscreen``.
+picture there. A program drawing through OpenGL or Direct3D 11 is then pictured
+from inside itself (see `Frames from inside a program`_); any other leaves a blank
+capture: read its controls instead, which these toolkits do answer, or use
+``offscreen``.
 
 **offscreen.** For GPU-drawn applications. The program runs on the user's own
 desktop, where its pictures exist, and its windows are kept out of the way:
@@ -51,12 +53,13 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   display that is off back on with a mouse event that moves nothing; the
   user's desktop is then on show, so it is off unless asked for.
 * While the user's session is locked (measured by locking this machine):
-  a window keeps the picture it had before the lock, but frames a GPU-drawn
-  program draws while locked never reach it (an animated OpenGL window
-  captured black, the display on). Everything else still works: typing,
-  clicks, keys, controls, ``set_text`` and ``invoke`` reached the program in
-  both modes, and a browser or an Electron app driven through DevTools was
-  pictured as usual.
+  programs keep drawing (an OpenGL loop read back every frame it drew while
+  locked), and a window that existed before the lock keeps being pictured.
+  A window created while locked is never composed and captures blank; an
+  OpenGL or Direct3D 11 program is then pictured from inside itself (below).
+  Typing, clicks, keys, controls, ``set_text`` and ``invoke`` reached the
+  program in both modes, and a browser or an Electron app driven through
+  DevTools was pictured as usual.
 
 Measured on Windows 11 with a separate process watching: a Qt window with an
 OpenGL area was never drawn on a screen and never held the foreground. Edge,
@@ -72,7 +75,12 @@ Seeing and driving
 
 * **Pictures** come from ``PrintWindow``. The window's device context is never
   copied with ``BitBlt``: on a desktop that is not shown it reads the user's
-  real screen. ``blank`` says the client area is one colour.
+  real screen. ``blank`` says the client area is one colour. A program Windows
+  scales (one that is not per-monitor DPI aware, on a display above 100 %)
+  paints at its own, smaller size: it is asked to paint in its own DPI
+  awareness and the picture is scaled to the pixels it covers, and a click is
+  posted in its own units, so pictures and clicks are in physical pixels for
+  every program.
 * **Controls** are read through UI Automation: role, name, value, enabled, and
   a rectangle and centre in the picture's coordinates.
 * **Clicks, text and keys** are posted to the windows as messages: mouse moves
@@ -170,16 +178,57 @@ typing and ``ctrl+s``; a client without the cookie refused; ``glxgears``
 captured with its OpenGL drawing; zenity (GTK 4) read, its entry set and its OK
 button invoked through AT-SPI.
 
+Frames from inside a program
+----------------------------
+
+A window Windows does not compose (any window on a hidden desktop, one created
+while the session is locked) has no picture to copy, although the program goes
+on drawing. AutoControl then loads a small library of its own,
+``native/ac_frame_hook_x64.dll``, into the program and reads the frame there,
+just before the program hands it to Windows:
+
+* **OpenGL**: ``SwapBuffers`` and ``wglSwapBuffers`` are wrapped and the back
+  buffer is read with ``glReadPixels``; the program's read framebuffer, pixel
+  pack buffer and pack state are put back after.
+* **Direct3D 11**: the DXGI swap chain's ``Present`` and ``Present1`` are
+  wrapped and the back buffer is copied through a staging texture (flip and
+  blit swap chains, 8-bit BGRA or RGBA).
+
+The wrappers are inline hooks (MinHook, vendored unmodified with its BSD
+licence), so a program that looked the function up with ``GetProcAddress`` is
+caught as well. A frame is copied only when asked for, so a program pays
+nothing otherwise; the window is asked to paint again while the frame is
+awaited (a program that draws only when asked, as Qt does, would otherwise
+never swap). The request and the frame pass through a section only this
+user's processes can open (``Local\AutoControlFrameHook_<pid>``).
+
+When it is used: a capture came back blank, or, on a hidden desktop, the
+program has OpenGL or Direct3D 11 loaded (Windows pictures such a window white
+there). A window that drew no frame within a second is pictured as before from
+then on. Only a 64-bit program held in the session's own job (one it launched,
+or a child of one) is ever loaded into, never one the user runs.
+``AUTOCONTROL_NO_FRAME_HOOK=1`` turns it off.
+
+Measured: an OpenGL loop drawing through ``ctypes`` (no import to rewrite), a
+Qt window with an OpenGL area, and Direct3D 11 programs with flip and blit swap
+chains (``Present`` and ``Present1``) were pictured with their current frame on
+a hidden desktop and off-screen, in 0.1 to 0.2 seconds a capture.
+
+The library is built from ``native/ac_frame_hook.c`` with MSVC by
+``python scripts/build_frame_hook.py`` and shipped in the package.
+
 Limits
 ------
 
 * **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
   Automation's invoke alike: move the focus with ``tab`` and press ``space``,
   or use the shortcut it is bound to.
-* **A locked session** delivers no new frames of a GPU-drawn program (other
-  than a browser or Electron app through DevTools) until the user unlocks;
-  input and controls keep working. Only code injected into the program could
-  read its frames then, which this library does not do.
+* **Frames from inside a program** come from 64-bit OpenGL and Direct3D 11
+  programs only. A window that Windows does not compose and that draws through
+  Direct3D 9 or 12 or Vulkan, a 32-bit program, or Qt Widgets' raster painting
+  on a hidden desktop captures blank; read its controls. Security software may
+  object to a library being loaded into another process: turn it off with
+  ``AUTOCONTROL_NO_FRAME_HOOK=1`` if it does.
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
 * macOS has no background desktop.

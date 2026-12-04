@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Background desktops picture OpenGL and Direct3D 11 programs from inside themselves where Windows
+  composes nothing: on a hidden desktop and for a window created while the session is locked (programs
+  keep drawing while locked; only the composition is missing). `native/ac_frame_hook_x64.dll`, built
+  from `native/ac_frame_hook.c` by `scripts/build_frame_hook.py` with MinHook (BSD-2-Clause) vendored,
+  is loaded into a 64-bit program of the session's own job and copies one frame when asked, before
+  `SwapBuffers` / `wglSwapBuffers` or the swap chain's `Present` / `Present1`; the program's GL read
+  state is put back. `AUTOCONTROL_NO_FRAME_HOOK=1` turns it off. Programs Windows scales for DPI are
+  now captured at their own size and scaled up, and clicks reach them in their own units: before, their
+  picture filled only the top-left of the capture and clicks landed off by the display's scale.
+
 - Background desktops read the session's lock from its WTS flag: the lock screen of Windows 10 and later
   is a window of the user's own desktop, so the input-desktop check never saw a lock. While locked, a
   window keeps its last picture but new GPU frames do not arrive; input, controls and DevTools-driven
