@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Frames from inside a program now cover Direct3D 12 and Vulkan too. Direct3D 12: the frame hook
+  wraps `ExecuteCommandLists` to know the program's direct queue and copies the current back buffer
+  into a readback buffer on it at `Present`. Vulkan: a layer of the project's own
+  (`native/ac_vk_layer_x64.dll`, `VK_LAYER_AUTOCONTROL_frame_hook`, Khronos headers vendored) is
+  enabled in every program a background desktop launches through `VK_ADD_LAYER_PATH` and
+  `VK_LOADER_LAYERS_ENABLE` (nothing is registered on the machine) and copies the presented image at
+  `vkQueuePresentKHR`. Both answer through the same section, one presenter claiming each request.
+  Frames read from inside also arrive with the display off.
+
 - Background desktops picture OpenGL and Direct3D 11 programs from inside themselves where Windows
   composes nothing: on a hidden desktop and for a window created while the session is locked (programs
   keep drawing while locked; only the composition is missing). `native/ac_frame_hook_x64.dll`, built

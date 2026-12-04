@@ -40,6 +40,7 @@ and the OCR engine's `pytesseract is required` error message).
 
 | Component | Version | License | Purpose |
 |---|---|---|---|
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | 1.4.335 | Apache-2.0 OR MIT | Vulkan declarations the background desktop's Vulkan layer is compiled against (`je_auto_control/utils/background_desktop/native/vulkan/`, headers only) |
 | [MinHook](https://github.com/TsudaKageyu/minhook) | 1.3.4 | BSD-2-Clause (includes Hacker Disassembler Engine, BSD-2-Clause) | Inline hooks of the background desktop's frame hook (`je_auto_control/utils/background_desktop/native/minhook/`, compiled into `ac_frame_hook_x64.dll`, Windows only) |
 
 ---
@@ -87,6 +88,7 @@ Local copies of upstream license texts are kept under `LICENSEs/` for:
 - `Numpy/` — NumPy (transitive via OpenCV)
 - `OpenCV/` — OpenCV (transitive via `je_open_cv`)
 - `Pillow/` — Pillow
+- `VulkanHeaders/` — the Khronos Vulkan headers (also beside them, `native/vulkan/LICENSE.md`)
 - `MinHook/` — MinHook and the Hacker Disassembler Engine (also beside its source, `native/minhook/LICENSE.txt`)
 - `python_xlib/` — python-Xlib
 

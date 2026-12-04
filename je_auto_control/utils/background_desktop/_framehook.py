@@ -5,8 +5,10 @@ A window created while the user's session is locked, or one on a hidden desktop,
 drawing (measured: an OpenGL loop's ``glReadPixels`` read every frame right while the session was
 locked). ``native/ac_frame_hook_x64.dll`` (built from ``ac_frame_hook.c`` by
 ``scripts/build_frame_hook.py``) is then loaded into that program and copies one frame when asked,
-just before the program hands it to Windows: OpenGL through ``SwapBuffers``, Direct3D 11 through the
-swap chain's ``Present``.
+just before the program hands it to Windows: OpenGL through ``SwapBuffers``, Direct3D 11 and 12
+through the swap chain's ``Present``. A Vulkan program calls its driver through pointers no wrapper
+reaches, so the Vulkan layer ``native/ac_vk_layer_x64.dll`` is enabled for every program the session
+launches (:func:`launch_environment`) and answers the same requests from ``vkQueuePresentKHR``.
 
 Only a 64-bit program held in the session's own job is ever loaded into: once a picture came back
 blank, or at once on a hidden desktop for a program that has OpenGL or Direct3D 11 loaded (there Windows
@@ -20,7 +22,7 @@ import sys
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Set, Tuple
 
 from je_auto_control.utils.background_desktop._picture import DesktopCapture
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
@@ -29,7 +31,12 @@ from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 if sys.platform != "win32":
     raise ImportError("the frame hook is Windows'")
 
-LIBRARY = Path(__file__).resolve().parent / "native" / "ac_frame_hook_x64.dll"
+NATIVE = Path(__file__).resolve().parent / "native"
+LIBRARY = NATIVE / "ac_frame_hook_x64.dll"
+#: The Vulkan layer, its manifest (found through VK_ADD_LAYER_PATH, which names the folder) and its name.
+LAYER = NATIVE / "ac_vk_layer_x64.dll"
+LAYER_MANIFEST = NATIVE / "ac_vk_layer_x64.json"
+LAYER_NAME = "VK_LAYER_AUTOCONTROL_frame_hook"
 #: The section's layout, as ``ac_frame_hook.c`` writes it.
 HEADER_BYTES = 64
 MAX_PIXEL_BYTES = 4096 * 4096 * 4
@@ -47,7 +54,7 @@ REPAINT_EVERY_S = 0.25
 _POLL_S = 0.01
 _RDW_INVALIDATE, _RDW_ALLCHILDREN = 0x0001, 0x0080
 #: Modules whose presence makes a program draw through the GPU in a way the hook reads.
-GPU_MODULES = frozenset({"opengl32.dll", "d3d11.dll"})
+GPU_MODULES = frozenset({"opengl32.dll", "d3d11.dll", "d3d12.dll", "vulkan-1.dll"})
 _ACCESS = 0x0002 | 0x0008 | 0x0010 | 0x0020 | 0x0400 | 0x00100000   # create thread, VM op/read/write, query, sync
 _QUERY_AND_READ = 0x0400 | 0x0010   # PROCESS_QUERY_INFORMATION, PROCESS_VM_READ
 _LIST_MODULES_ALL = 0x03
@@ -229,6 +236,36 @@ def environment_allows() -> bool:
     return os.environ.get("AUTOCONTROL_NO_FRAME_HOOK", "") != "1"
 
 
+def _joined(base: Mapping[str, str], name: str, value: str, separator: str) -> str:
+    present = base.get(name, "")
+    return f"{present}{separator}{value}" if present else value
+
+
+def launch_environment(base: Mapping[str, str]) -> Optional[Dict[str, str]]:
+    """The environment a launched program gets so the Vulkan loader enables the layer in it, or ``None``
+    (inherit as it is) when the layer is not shipped or frames from inside programs are turned off.
+
+    The loader takes the layer's folder from ``VK_ADD_LAYER_PATH`` and enables it by name through
+    ``VK_LOADER_LAYERS_ENABLE`` (and ``VK_INSTANCE_LAYERS`` for loaders older than 1.3.234). Nothing is
+    registered on the machine: only programs started with this environment load it.
+    """
+    if not (available() and LAYER.is_file() and LAYER_MANIFEST.is_file() and environment_allows()):
+        return None
+    environment = dict(base)
+    environment["VK_ADD_LAYER_PATH"] = _joined(base, "VK_ADD_LAYER_PATH", str(NATIVE), os.pathsep)
+    environment["VK_LOADER_LAYERS_ENABLE"] = _joined(base, "VK_LOADER_LAYERS_ENABLE", LAYER_NAME, ",")
+    environment["VK_INSTANCE_LAYERS"] = _joined(base, "VK_INSTANCE_LAYERS", LAYER_NAME, os.pathsep)
+    return environment
+
+
+def environment_block(environment: Mapping[str, str]) -> Any:
+    """A Unicode environment block for ``CreateProcessW``: sorted ``name=value`` strings, each ended by a
+    NUL, and one more NUL after the last."""
+    entries = sorted(environment.items(), key=lambda item: item[0].upper())
+    text = "".join(f"{name}={value}\0" for name, value in entries if name and "=" not in name) + "\0"
+    return ctypes.create_unicode_buffer(text, len(text))
+
+
 class InsideFrames:
     """The frame hooks one session loaded, by process, and the windows that drew no frame when tried."""
 
@@ -243,6 +280,8 @@ class InsideFrames:
         (which Windows pictures white) has not already failed to draw one."""
         if not (available() and environment_allows()) or not self._in_job(pid) or _minimized(window):
             return False                # a minimized program draws nothing to read
+        if picture.client_rect[2] <= 0 or picture.client_rect[3] <= 0:
+            return False                # no client area (yet) to put a frame in
         if picture.blank:
             return True
         return hidden and window not in self._no_frames and draws_on_gpu(pid)

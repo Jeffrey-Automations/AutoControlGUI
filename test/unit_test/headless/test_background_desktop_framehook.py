@@ -1,9 +1,12 @@
 """Frames read from inside a program the background desktop launched (Windows only)."""
 import ctypes
+import os
 import struct
+import subprocess  # nosec B404  # reason: compiles the test targets with MSVC from fixed arguments
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +28,8 @@ class WndClass(ctypes.Structure):
                 ("brush", wintypes.HBRUSH), ("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR)]
 u.RegisterClassW(ctypes.byref(WndClass(0x20, proc, 0, 0, None, None, None, None, None, "acFrameHookTest")))
 u.CreateWindowExW.restype = wintypes.HWND
-u.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD] + [ctypes.c_int] * 4 \\
+u.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                              wintypes.DWORD] + [ctypes.c_int] * 4 \\
     + [wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p]
 hwnd = u.CreateWindowExW(0, "acFrameHookTest", "ac-frame-hook-test", 0x10CF0000, 100, 100, 320, 240,
                          None, None, None, None)
@@ -36,7 +40,8 @@ class Pfd(ctypes.Structure):
                 ("pixel_type", ctypes.c_ubyte), ("colour_bits", ctypes.c_ubyte)] \\
         + [(f"r{i}", ctypes.c_ubyte) for i in range(13)] \\
         + [("depth", ctypes.c_ubyte), ("stencil", ctypes.c_ubyte), ("aux", ctypes.c_ubyte), ("layer", ctypes.c_ubyte),
-           ("reserved", ctypes.c_ubyte), ("mask", wintypes.DWORD), ("visible", wintypes.DWORD), ("damage", wintypes.DWORD)]
+           ("reserved", ctypes.c_ubyte),
+           ("mask", wintypes.DWORD), ("visible", wintypes.DWORD), ("damage", wintypes.DWORD)]
 pfd = Pfd(); pfd.size = ctypes.sizeof(pfd); pfd.version = 1; pfd.flags = 0x4 | 0x20 | 0x1; pfd.colour_bits = 32
 g.ChoosePixelFormat.argtypes = [wintypes.HDC, ctypes.c_void_p]
 g.SetPixelFormat.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_void_p]
@@ -169,3 +174,124 @@ def test_a_gpu_program_on_a_hidden_desktop_is_pictured_from_inside(tmp_path):
         red, green, blue = picture.image.getpixel((x + width // 2, y + height // 2))
         assert not picture.blank
         assert abs(red - 25) <= 2 and abs(green - _GREEN) <= 2 and abs(blue - 153) <= 2
+
+
+def test_launched_programs_get_the_vulkan_layer_through_their_environment(framehook, monkeypatch):
+    monkeypatch.setattr(framehook, "available", lambda: True)
+    monkeypatch.delenv("AUTOCONTROL_NO_FRAME_HOOK", raising=False)
+    if not framehook.LAYER.is_file():
+        pytest.skip("the Vulkan layer is not built (scripts/build_frame_hook.py)")
+    environment = framehook.launch_environment({"PATH": "p", "VK_INSTANCE_LAYERS": "VK_LAYER_other"})
+    assert environment["PATH"] == "p"
+    assert environment["VK_ADD_LAYER_PATH"] == str(framehook.NATIVE)
+    assert environment["VK_LOADER_LAYERS_ENABLE"] == framehook.LAYER_NAME
+    assert environment["VK_INSTANCE_LAYERS"] == f"VK_LAYER_other{os.pathsep}{framehook.LAYER_NAME}"
+    monkeypatch.setenv("AUTOCONTROL_NO_FRAME_HOOK", "1")
+    assert framehook.launch_environment({"PATH": "p"}) is None
+
+
+def test_an_environment_block_is_sorted_and_ends_with_two_nuls(framehook):
+    block = framehook.environment_block({"b": "2", "A": "1", "=C:": "hidden"})
+    assert block[:] == "A=1\0b=2\0\0"
+
+
+def test_the_vulkan_layer_exports_what_the_loader_asks_for(framehook):
+    import json
+    if not framehook.LAYER.is_file():
+        pytest.skip("the Vulkan layer is not built (scripts/build_frame_hook.py)")
+    layer = ctypes.WinDLL(str(framehook.LAYER))
+    for name in ("vkNegotiateLoaderLayerInterfaceVersion", "vkGetInstanceProcAddr", "vkGetDeviceProcAddr"):
+        assert getattr(layer, name)
+    manifest = json.loads(framehook.LAYER_MANIFEST.read_text(encoding="utf-8"))["layer"]
+    assert manifest["name"] == framehook.LAYER_NAME
+    assert (framehook.NATIVE / manifest["library_path"]).resolve() == framehook.LAYER.resolve()
+
+
+_TARGETS = Path(__file__).resolve().parent / "gpu_targets"
+_TARGET_BUILDS = {
+    "d3d11_clear": "user32.lib d3d11.lib dxgi.lib dxguid.lib shell32.lib",
+    "d3d12_clear": "user32.lib d3d12.lib dxgi.lib dxguid.lib shell32.lib",
+    "vk_clear": "user32.lib shell32.lib",
+}
+
+
+@pytest.fixture(scope="module")
+def gpu_targets(tmp_path_factory):
+    """The GPU test programs, compiled with MSVC; skipped where there is none."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+    try:
+        import build_frame_hook as build
+    finally:
+        sys.path.pop(0)
+    if not build.VSWHERE.exists():
+        pytest.skip("MSVC is not installed")
+    out = tmp_path_factory.mktemp("gpu_targets")
+    steps = [f'call "{build._vcvars()}" >nul']
+    for name, libraries in _TARGET_BUILDS.items():
+        steps.append(f'cl /nologo /O2 /W3 /I"{build.VULKAN_HEADERS}" "{_TARGETS / name}.c" /Fo"{out.as_posix()}/"'
+                     f' /Fe"{out / name}.exe" /link {libraries} /SUBSYSTEM:WINDOWS')
+    batch = out / "build.cmd"
+    batch.write_text("@echo off\r\n" + " && ".join(steps) + "\r\n", encoding="utf-8")
+    environment = {**os.environ, "PATH": f"{os.environ.get('PATH', '')};{build.VSWHERE.parent}"}
+    result = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True,  # nosec B603 B607
+                            errors="replace", env=environment, timeout=300, check=False)
+    if result.returncode != 0:
+        pytest.skip(f"the GPU test programs did not compile: {result.stdout[-300:]}")
+    return out
+
+
+_GPU_CASES = [
+    ("d3d11 flip Present", "d3d11_clear", ["1", "0"]),
+    ("d3d11 flip Present1", "d3d11_clear", ["1", "1"]),
+    ("d3d11 blit", "d3d11_clear", ["0", "0"]),
+    ("d3d12", "d3d12_clear", []),
+    ("vulkan", "vk_clear", []),
+]
+#: The exit codes a test program ends with when the machine has no such API (no device, no instance).
+_NO_API = {2, 3, 4, 5}
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_direct3d_and_vulkan_programs_are_pictured_from_inside(gpu_targets, mode):
+    from je_auto_control.utils.background_desktop import _framehook, desktop
+    if not (_framehook.available() and _framehook.LAYER.is_file()):
+        pytest.skip("the frame hook libraries are not built (scripts/build_frame_hook.py)")
+    with desktop.BackgroundDesktop(mode=mode) as session:
+        pids = {label: session.launch([str(gpu_targets / f"{program}.exe"), f"ac-gpu-{label}", "40", *extra])["pid"]
+                for label, program, extra in _GPU_CASES}
+        found, deadline = {}, time.monotonic() + 20
+        while len(found) < len(_GPU_CASES) and time.monotonic() < deadline:
+            found = {w["title"]: w for w in session.windows() if w["title"].startswith("ac-gpu-")}
+            time.sleep(0.2)
+        time.sleep(1.0)
+        missed = []
+        for label, _program, _extra in _GPU_CASES:
+            window = found.get(f"ac-gpu-{label}")
+            if window is None:
+                code = ctypes.c_ulong()
+                ctypes.windll.kernel32.GetExitCodeProcess(session._processes[pids[label]], ctypes.byref(code))
+                assert code.value in _NO_API, f"{label} ended with {code.value} and showed no window"
+                continue                                     # this machine has no such API
+            seen = _cleared_colour(session, window["window"])
+            if seen is not None:
+                missed.append((label, seen))
+        assert not missed, missed
+
+
+def _cleared_colour(session, window, tries: int = 4):
+    """``None`` once the window is pictured in its program's clear colour, else what was seen last
+    (an off-screen window may still be on its way out of its minimized start)."""
+    seen = None
+    for _ in range(tries):
+        picture = session.capture(window)
+        x, y, width, height = picture.client_rect
+        centre = (x + width // 2, y + height // 2)
+        if width > 0 and height > 0 and 0 <= centre[0] < picture.image.width and 0 <= centre[1] < picture.image.height:
+            red, _green, blue = picture.image.getpixel(centre)
+            if not picture.blank and abs(red - 25) <= 2 and abs(blue - 153) <= 2:
+                return None
+            seen = (picture.blank, red, blue)
+        else:
+            seen = ("no client area in the picture", picture.rect, picture.client_rect)
+        time.sleep(1.0)
+    return seen

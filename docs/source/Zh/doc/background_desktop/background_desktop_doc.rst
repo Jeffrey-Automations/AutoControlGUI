@@ -14,8 +14,8 @@
 ``STARTUPINFO.lpDesktop`` 在上面啟動。沒有人在看它，所以那裡的任何東西都碰不到使用者：
 完全不碰使用者的畫面，也不會拿走焦點。但 Windows 只合成螢幕上的那個桌面：
 Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪製的視窗在那裡沒有畫面。
-以 OpenGL 或 Direct3D 11 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
-其他的（Qt Widgets、Vulkan 等）擷取結果是空白，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+以 OpenGL、Direct3D 11、12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
+其他的（Qt Widgets 等）擷取結果是空白，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
 
 **offscreen。** 給以 GPU 繪製的應用程式，所有視窗都擷取得到。程式跑在使用者自己的桌面上，
 畫面因此存在，而它的視窗被移到看不到的地方：
@@ -25,13 +25,13 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   或移進螢幕的任何視窗移出去，每秒五次的巡檢會抓到沒有事件通知的視窗。
 * 它的視窗若拿走前景，前景會立刻還給使用者原本的視窗，之後兩秒內持續檢查。
 * 它的視窗不會出現在工作列上。
-* session 開著時，螢幕不會自動關閉。螢幕關閉時 Windows 不合成任何東西，以 GPU 繪製的視窗擷取會是空白。
+* session 開著時，螢幕不會自動關閉。螢幕關閉時 Windows 不合成任何東西，以 GPU 繪製的視窗擷取會是空白，除非是從程式內部取得畫面（見下文）。
   ``screen_state()`` 會說明原因（``display``：on、off 或 dimmed；``session_locked`` 取自工作階段自己的鎖定旗標），
   offscreen 的擷取結果也以 ``screen`` 附上。以 ``wake_display=True`` 開啟時，會用一個不移動游標的滑鼠事件
   把關閉的螢幕打開；使用者的桌面會因此顯示出來，所以預設不開。
 * 使用者的工作階段鎖定時（實際鎖定這台電腦量測）：程式照常繪製（OpenGL 迴圈在鎖定期間畫的每一格都讀回得到），
   鎖定前就存在的視窗也持續擷取得到新畫面。鎖定期間才建立的視窗不會被合成，擷取為空白；
-  若它以 OpenGL 或 Direct3D 11 繪製，就改從程式內部取得畫面（見下文）。兩種模式下輸入文字、點擊、按鍵、
+  若它以 OpenGL、Direct3D 11、12 或 Vulkan 繪製，就改從程式內部取得畫面（見下文）。兩種模式下輸入文字、點擊、按鍵、
   控制項、``set_text`` 與 ``invoke`` 都送到了程式，透過 DevTools 操作的瀏覽器與 Electron App 畫面也照常。
 
 在 Windows 11 上用另一個行程監看的實測：有 OpenGL 區域的 Qt 視窗從未畫到螢幕上、也從未拿著前景。
@@ -121,29 +121,40 @@ Windows 不合成的視窗（隱藏桌面上的所有視窗、鎖定期間才建
   讀完後還原程式原本的讀取 framebuffer、pixel pack buffer 與 pack 狀態。
 * **Direct3D 11**：包住 DXGI swap chain 的 ``Present`` 與 ``Present1``，經由 staging texture 複製後緩衝區
   （flip 與 blit 兩種 swap chain，8 位元 BGRA 或 RGBA）。
+* **Direct3D 12**：同樣的包裝把當下的後緩衝區複製到 readback buffer。複製在程式自己的 direct queue 上執行
+  （最近一次執行 ``ExecuteCommandLists`` 的那條，這個函式也被包住），所以排在程式畫完之後；以 fence 等待完成。
+* **Vulkan**：程式透過向 loader 要來的函式指標呼叫驅動程式，包裝攔不到，所以改用 AutoControl 自己的 Vulkan layer
+  （``native/ac_vk_layer_x64.dll``，``VK_LAYER_AUTOCONTROL_frame_hook``）在 ``vkQueuePresentKHR`` 回應同樣的請求。
+  它只在 session 啟動的程式裡啟用，經由這些程式的環境變數（``VK_ADD_LAYER_PATH`` 指向它的資料夾，
+  ``VK_LOADER_LAYERS_ENABLE`` 與 ``VK_INSTANCE_LAYERS`` 指定它），不在電腦上註冊任何東西。
+  它在 surface 允許時為 swap chain 的影像加上 ``TRANSFER_SRC`` 用途，在程式 present 所等的 semaphore 之後，
+  於同一條 queue 把要 present 的影像複製到主機可讀的緩衝區，再改用複製完成時發出的 semaphore 去 present。
 
 包裝方式是 inline hook（MinHook，原封不動收錄，附 BSD 授權），所以用 ``GetProcAddress`` 查函式位址的程式也攔得到。
 只有被要求時才複製一格畫面，其他時候程式沒有額外負擔；等待畫面期間會請視窗重畫
 （只在被要求時才繪製的程式，例如 Qt，否則永遠不會交換緩衝區）。
 請求與畫面經由只有這位使用者的程序能開啟的 section（``Local\AutoControlFrameHook_<pid>``）傳遞。
 
-使用時機：擷取結果是空白，或在隱藏桌面上、程式已載入 OpenGL 或 Direct3D 11（Windows 在那裡把這類視窗畫成白色）。
+使用時機：擷取結果是空白，或在隱藏桌面上、程式已載入 OpenGL、Direct3D 11、12 或 Vulkan（Windows 在那裡把這類視窗畫成白色）。
 一秒內沒有畫出新畫面的視窗，之後就照原本方式擷取。只會載入 session 自己 job 裡的 64 位元程式
 （它啟動的程式或其子程序），絕不載入使用者自己執行的程式。``AUTOCONTROL_NO_FRAME_HOOK=1`` 可關閉此功能。
 
-實測：透過 ``ctypes`` 繪製的 OpenGL 迴圈（沒有可改寫的匯入表）、有 OpenGL 區域的 Qt 視窗，
-以及使用 flip 與 blit swap chain（``Present`` 與 ``Present1``）的 Direct3D 11 程式，
-在隱藏桌面與 offscreen 模式下都擷取到當下的畫面，每次 0.1 到 0.2 秒。
+實測：透過 ``ctypes`` 繪製的 OpenGL 迴圈（沒有可改寫的匯入表）、有 OpenGL 區域的 Qt 視窗、
+使用 flip 與 blit swap chain（``Present`` 與 ``Present1``）的 Direct3D 11 程式、Direct3D 12 程式，
+以及從 ``vkGetDeviceProcAddr`` 取得函式的 Vulkan 程式，在隱藏桌面、offscreen 模式與螢幕關閉時都擷取到當下的畫面。
+擷取要等程式 present 下一格：螢幕開著時每次 0.1 到 0.2 秒；螢幕關閉時 Windows 把測試程式的 present 放慢到約 0.7 秒一次。
 
-程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 從 ``native/ac_frame_hook.c`` 編譯，隨套件發佈。
+程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 從 ``native/ac_frame_hook.c`` 與 ``native/ac_vk_layer.c``
+編譯，隨套件發佈；所需的 Vulkan 標頭檔（Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
 
 限制
 ----
 
 * **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
-* **從程式內部取得畫面**\ 只支援 64 位元的 OpenGL 與 Direct3D 11 程式。Windows 不合成、且以 Direct3D 9、12
-  或 Vulkan 繪製的視窗，32 位元程式，以及隱藏桌面上 Qt Widgets 的軟體繪製，擷取都是空白，請讀控制項。
+* **從程式內部取得畫面**\ 支援 64 位元的 OpenGL、Direct3D 11、12 與 Vulkan 程式，且只讀 8 位元色彩
+  （HDR swap chain 不讀）。Windows 不合成、且以 Direct3D 9 繪製的視窗，32 位元程式，以系統管理員身分執行的
+  Vulkan 程式（loader 這時會忽略環境變數指定的 layer），以及隱藏桌面上 Qt Widgets 的軟體繪製，擷取都是空白，請讀控制項。
   防毒軟體可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 * macOS 沒有背景桌面。
