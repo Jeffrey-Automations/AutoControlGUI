@@ -57,7 +57,7 @@ def _blank_hint(screen: Any) -> str:
     if not screen:
         return (" -- the window did not paint for the capture. On a hidden desktop a program drawing through "
                 "OpenGL, Direct3D 9 to 12 or Vulkan is pictured from inside itself, and GDI painting as it is, so "
-                "this one paints some other way (or is a native ARM64 program). Read "
+                "this one paints some other way. Read "
                 "ac_background_desktop_controls, or open the desktop with mode=offscreen.")
     if screen.get("session_locked"):
         return (" -- the user's session is locked, and a window created while locked is not composed. A program "

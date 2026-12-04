@@ -163,7 +163,19 @@ Vulkan 取 ``imageColorSpace``），沒有的話，Direct3D 取它所在螢幕�
 manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``（32 位元的登錄在 32 位元檢視），
 這個程序最後一個 session 關閉時，移除它自己加上的項目。
 
-包裝方式是 inline hook（MinHook，原封不動收錄，附 BSD 授權），所以用 ``GetProcAddress`` 查函式位址的程式也攔得到。
+**函式的包裝方式**\ （``native/ac_hook.h``）。x86 與 x64 使用 inline hook（MinHook，原封不動收錄，附 BSD 授權），
+所以用 ``GetProcAddress`` 查函式位址的程式也攔得到。MinHook 不支援 ARM64，所以 ARM64 程式庫建立在不修改程式碼的
+可攜後端上（``ac_hook_portable.c``）：替換虛擬函式表的欄位（程式建立的每一類裝置、swap chain、queue 的表），
+並在每個模組的匯入表（模組載入時再補）以及 ``GetProcAddress`` 的回傳值中換成包裝函式。原生 ARM64 程式取得
+``ac_frame_hook_arm64.dll``，以及 ``native/arm64/`` 裡的 ARM64 Vulkan layer（x64 與 ARM64 程式的 loader 都讀
+``library_arch`` 為 "64" 的 manifest，所以 session 依程式執行檔的架構指定資料夾）。在 ARM64 版 Windows 上由 x64 的
+Python 載入時，程式的 ``LoadLibraryW`` 與 ``RtlExitUserThread`` 從 System32 的 kernel32 與 ntdll 找出，
+方式和 32 位元程式從 SysWOW64 找出相同。
+
+**以最小化啟動的視窗**\ （offscreen 模式讓每個程式以最小化啟動，避免閃現在螢幕上）在 OpenGL 為它建立繪圖表面前，
+先還原到停放位置：包住 ``SetPixelFormat`` 與 ``wglCreateContext``，停放位置由 session 告訴程式庫。
+有些 OpenGL 驅動（實測：AMD）以當下的視窗大小建立繪圖表面，最小化視窗的 0 × 0 就一直不變；
+這類程式之前在 offscreen 模式下什麼都畫不出來。
 只有被要求時才複製一格畫面，其他時候程式沒有額外負擔；等待畫面期間會請視窗重畫
 （只在被要求時才繪製的程式，例如 Qt，否則永遠不會交換緩衝區）。
 請求與畫面經由只有這位使用者的程序能開啟的 section（``Local\AutoControlFrameHook_<pid>``）傳遞；
@@ -178,11 +190,17 @@ section 只保留位址，寫入畫面時才提交所需的分頁。
 ``Present`` 與 ``Present1``、10 位元、HDR10 與 16 位元浮點後緩衝區；Direct3D 12；Vulkan，含 10 位元，
 函式取自 ``vkGetDeviceProcAddr``。每一個都擷取到程式畫的顏色，螢幕開著時每次 0.1 到 0.2 秒
 （擷取要等程式 present 下一格；螢幕關閉時 Windows 把測試程式放慢到約 0.7 秒 present 一次）。
-這台電腦的螢幕沒有提供 Vulkan 任何 HDR 格式，所以 Vulkan 的 HDR10 與 16 位元浮點路徑共用 Direct3D 測過的轉換，
-但本身沒有實際執行過。
+Vulkan 的 HDR10 與 16 位元浮點 swap chain 是在測試時暫時開啟 Windows HDR 後實測的（否則 surface 不提供 HDR 格式）。
+也以系統管理員身分實際跑過：session 開著時 layer 登錄在 HKLM（兩種檢視），關閉後移除，
+提權的 64 與 32 位元 Vulkan 程式都經由它擷取到畫面。
+
+可攜後端也在這台電腦上實測過，用它的 x64 版本（``python scripts/build_frame_hook.py --portable-x64 DIR``，
+``AUTOCONTROL_FRAME_HOOK_DIR`` 指向 DIR 時優先使用）：上述所有 64 位元情況在兩種模式下都擷取到正確顏色。
+ARM64 程式庫就是這個後端編譯成 ARM64 的版本；已建置（映像確為 ARM64），但沒有 ARM64 電腦可以執行。
 
 程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
-``ac_frame_d3d9ex.c``、``ac_frame_convert.c`` 與 ``ac_vk_layer.c``，64 與 32 位元），隨套件發佈；所需的 Vulkan 標頭檔
+``ac_frame_d3d9ex.c``、``ac_frame_convert.c``、``ac_hook_minhook.c`` 或 ``ac_hook_portable.c`` 與 ``ac_vk_layer.c``；
+x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨套件發佈；所需的 Vulkan 標頭檔
 （Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
 
 限制
@@ -190,9 +208,10 @@ section 只保留位址，寫入畫面時才提交所需的分頁。
 
 * **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
-* **原生 ARM64 程式**\ （ARM64 版 Windows 上）無法從內部取得畫面：MinHook 只能攔 x86 與 x64 程式碼，
-  也沒有建置 ARM64 程式庫（建置的電腦沒有 ARM64 工具組）。AutoControl 會辨認這類程式，照原本方式擷取。
-  ARM64 版 Windows 上的 x64 與 x86 程式使用相同的程式庫；兩者都沒有在 ARM64 硬體上實測過。
+* **沒有 ARM64 硬體**\ ：ARM64 程式庫已建置，它的後端也在 x64 上實測過，但沒有在 ARM64 電腦上執行過。
+  在 ARM64 上，可攜後端攔不到在程式庫載入前就保存了函式位址的呼叫者；session 啟動的程式會在執行前就載入程式庫。
+  以系統管理員身分同時執行 x64 與 ARM64 Vulkan 程式的 session，會把兩份 manifest 登錄在同一個登錄檢視，
+  loader 可能取到另一份。
 * **防毒軟體**\ 可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 * macOS 沒有背景桌面。

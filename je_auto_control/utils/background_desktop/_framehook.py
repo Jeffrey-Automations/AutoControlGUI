@@ -40,12 +40,16 @@ NATIVE = Path(__file__).resolve().parent / "native"
 LIBRARY = NATIVE / "ac_frame_hook_x64.dll"
 #: The frame hook a 32-bit program gets.
 LIBRARY_32 = NATIVE / "ac_frame_hook_x86.dll"
+#: The frame hook a native ARM64 program gets (hooks by virtual and import tables: ac_hook_portable.c).
+LIBRARY_ARM64 = NATIVE / "ac_frame_hook_arm64.dll"
 #: The section's layout, as ``ac_frame_hook.c`` writes it.
 HEADER_BYTES = 64
 MAX_PIXEL_BYTES = 4096 * 4096 * 4
 _MAGIC = 0x4B484641
 _FIELDS = struct.Struct("<10i")                      # magic, request, served, window, width, height, stride,
 _FORMAT_BGRA, _FORMAT_RGBA = 1, 2                    # format, bottom_up, status
+#: Header fields AutoControl writes for a program it started minimized (off-screen mode).
+_PARKED_START, _PARK_X, _PARK_Y = 11, 12, 13
 #: How long loading may take, and how long a frame may take to come (the program draws it).
 LOAD_WAIT_S = 10.0
 FRAME_WAIT_S = 3.0
@@ -128,17 +132,16 @@ def available() -> bool:
 
 
 def library_for(machine: int) -> Path:
-    """The frame hook a program of this machine (``_inject.machine_of``) loads."""
-    if machine == _inject.MACHINE_I386:
-        if not LIBRARY_32.is_file():
-            raise BackgroundDesktopError("the 32-bit frame hook library is not built")
-        return LIBRARY_32
-    if machine == _inject.MACHINE_ARM64:
-        raise BackgroundDesktopError("a native ARM64 program has no frame hook (MinHook hooks x86 and x64 code "
-                                     "only); its controls are read as usual")
-    if machine != 0:
+    """The frame hook a program of this machine (``_inject.machine_of``) loads. ``AUTOCONTROL_FRAME_HOOK_DIR``
+    names a folder whose libraries are taken first (for tests: the x64 build of the ARM64 backend)."""
+    names = {0: LIBRARY.name, _inject.MACHINE_I386: LIBRARY_32.name, _inject.MACHINE_ARM64: LIBRARY_ARM64.name}
+    if machine not in names:
         raise BackgroundDesktopError(f"no frame hook for a program of machine {machine:#x}")
-    return LIBRARY
+    override = os.environ.get("AUTOCONTROL_FRAME_HOOK_DIR", "")
+    for folder in ([Path(override)] if override else []) + [NATIVE]:
+        if (folder / names[machine]).is_file():
+            return folder / names[machine]
+    raise BackgroundDesktopError(f"the frame hook library {names[machine]} is not built")
 
 
 class FrameHook:
@@ -191,6 +194,13 @@ class FrameHook:
 
     def _header(self) -> Tuple[int, ...]:
         return _FIELDS.unpack(ctypes.string_at(self._view, _FIELDS.size))
+
+    def park_start(self, x: int, y: int) -> None:
+        """Tell the hook the session started this program minimized, to be restored at (x, y) past the
+        screens' edge; it does so before OpenGL makes a surface for a window still minimized."""
+        self._set(_PARK_X, x)
+        self._set(_PARK_Y, y)
+        self._set(_PARKED_START, 1)
 
     def _set(self, index: int, value: int) -> None:
         ctypes.c_int32.from_address(self._view + 4 * index).value = value
@@ -271,12 +281,13 @@ class InsideFrames:
             return True
         return hidden and window not in self._no_frames and draws_on_gpu(pid)
 
-    def launching(self, pid: int) -> None:
+    def launching(self, pid: int, park: Optional[Tuple[int, int]] = None) -> None:
         """A program the session is launching, still suspended: make its section, and load the hook into
         a 64-bit program now. The thread that loads it is the program's first to run, so it starts the
         process (its static imports, GPU modules among them, load) and the hook is set up before the
-        program's own thread runs a line; the caller resumes the program after this returns. A 32-bit
-        program's process is started first by a thread of its own (``_inject.start_process``)."""
+        program's own thread runs a line; the caller resumes the program after this returns. A program of
+        another architecture (32-bit, ARM64) has its process started first by a thread of its own
+        (``_inject.start_process``)."""
         if not (available() and environment_allows()) or pid in self._hooks:
             return
         try:
@@ -284,10 +295,11 @@ class InsideFrames:
         except BackgroundDesktopError as error:
             autocontrol_logger.info("no frame section for process %s: %s", pid, error)
             return
+        if park is not None:
+            hook.park_start(*park)
         machine = _inject.machine_of(pid)
         try:
-            if machine == _inject.MACHINE_I386:
-                _inject.start_process(pid)     # its kernel32 loads; its own thread stays suspended
+            _inject.start_process(pid, machine)   # another architecture: its kernel32 loads, it stays suspended
             hook.load()
             hook._wait_ready(EARLY_READY_S)
         except BackgroundDesktopError as error:

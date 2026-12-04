@@ -17,7 +17,7 @@
  *
  * HDR back buffers (10-bit, 16-bit float) are converted to 8 bits (ac_frame_convert.c); the colour
  * space a program gives its swap chain is remembered by wrapping SetColorSpace1. Vulkan has a layer of
- * its own (ac_vk_layer.c). The wrappers are inline hooks (MinHook, vendored unmodified in minhook/,
+ * its own (ac_vk_layer.c). The wrappers are made through ac_hook.h: inline hooks (MinHook, vendored unmodified in minhook/,
  * BSD 2-clause), so every caller is caught: one that found the function through GetProcAddress as much
  * as one that imports it.
  *
@@ -36,7 +36,7 @@
 #include <d3d11.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
-#include "minhook/include/MinHook.h"
+#include "ac_hook.h"
 #include "ac_frame_hook.h"
 
 #define GL_BGRA_EXT_VALUE 0x80E1
@@ -59,6 +59,10 @@ typedef void (APIENTRY *PixelStoreFn)(GLenum, GLint);
 typedef void (APIENTRY *ReadPixelsFn)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
 typedef PROC (WINAPI *GetProcFn)(LPCSTR);
 typedef HGLRC (WINAPI *CurrentContextFn)(void);
+typedef BOOL (WINAPI *SetPixelFormatFn)(HDC, int, const PIXELFORMATDESCRIPTOR *);
+typedef HGLRC (WINAPI *CreateContextFn)(HDC);
+static SetPixelFormatFn g_set_pixel_format;
+static CreateContextFn g_create_context;
 static GetIntegerFn gl_get_integer;
 static ReadBufferFn gl_read_buffer;
 static PixelStoreFn gl_pixel_store;
@@ -212,11 +216,60 @@ static BOOL WINAPI hooked_wgl_swap(HDC dc)
     return g_wgl_swap(dc);
 }
 
-/* A hook on one exported function of a module the program has loaded; FALSE when it has none. */
-static BOOL hook_export(HMODULE module, const char *function, void *detour, void **original)
+/* A window the session started minimized (off-screen mode) restored, without activating it, to its parking
+   place: some OpenGL drivers make a window's surface the size the window has when its pixel format is set
+   or its context made, and keep a minimized window's 0 x 0 for good. For the moment it is moved it has an
+   empty region, so it draws nothing on a screen on the way (as the session's own parker does). */
+static void restore_parked(HDC dc)
 {
-    void *target = module != NULL ? (void *)GetProcAddress(module, function) : NULL;
-    return target != NULL && MH_CreateHook(target, detour, original) == MH_OK;
+    HWND window = WindowFromDC(dc);
+    HWND root = window != NULL ? GetAncestor(window, GA_ROOT) : NULL;
+    WINDOWPLACEMENT placement;
+    DPI_AWARENESS_CONTEXT previous;
+    LONG width, height;
+    if (g_header == NULL || !g_header->parked_start || root == NULL || !IsIconic(root)) {
+        return;
+    }
+    previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    placement.length = sizeof(placement);
+    if (GetWindowPlacement(root, &placement)) {
+        width = placement.rcNormalPosition.right - placement.rcNormalPosition.left;
+        height = placement.rcNormalPosition.bottom - placement.rcNormalPosition.top;
+        placement.rcNormalPosition.left = g_header->park_x;
+        placement.rcNormalPosition.top = g_header->park_y;
+        placement.rcNormalPosition.right = g_header->park_x + width;
+        placement.rcNormalPosition.bottom = g_header->park_y + height;
+        placement.showCmd = SW_SHOWNOACTIVATE;
+        SetWindowRgn(root, CreateRectRgn(0, 0, 0, 0), FALSE);
+        SetWindowPlacement(root, &placement);
+        SetWindowPos(root, NULL, g_header->park_x, g_header->park_y, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        SetWindowRgn(root, NULL, TRUE);
+    }
+    if (previous != NULL) {
+        SetThreadDpiAwarenessContext(previous);
+    }
+}
+
+static BOOL WINAPI hooked_set_pixel_format(HDC dc, int format, const PIXELFORMATDESCRIPTOR *descriptor)
+{
+    restore_parked(dc);
+    return g_set_pixel_format(dc, format, descriptor);
+}
+
+static HGLRC WINAPI hooked_create_context(HDC dc)
+{
+    restore_parked(dc);
+    return g_create_context(dc);
+}
+
+/* SetPixelFormat is wrapped from the start: gdi32 is there with user32, before any OpenGL is loaded. */
+static void hook_pixel_format(void)
+{
+    if (g_set_pixel_format == NULL) {
+        ac_hook_export(GetModuleHandleW(L"gdi32.dll"), "SetPixelFormat", (void *)hooked_set_pixel_format,
+                       (void **)&g_set_pixel_format);
+    }
 }
 
 /* gdi32's SwapBuffers calls opengl32's wglSwapBuffers: a frame is served once, by whichever runs first. */
@@ -236,8 +289,9 @@ static void hook_gl(void)
         || gl_get_proc == NULL || gl_current_context == NULL) {
         return;
     }
-    hook_export(GetModuleHandleW(L"gdi32.dll"), "SwapBuffers", (void *)hooked_gdi_swap, (void **)&g_gdi_swap);
-    hook_export(opengl, "wglSwapBuffers", (void *)hooked_wgl_swap, (void **)&g_wgl_swap);
+    ac_hook_export(GetModuleHandleW(L"gdi32.dll"), "SwapBuffers", (void *)hooked_gdi_swap, (void **)&g_gdi_swap);
+    ac_hook_export(opengl, "wglSwapBuffers", (void *)hooked_wgl_swap, (void **)&g_wgl_swap);
+    ac_hook_export(opengl, "wglCreateContext", (void *)hooked_create_context, (void **)&g_create_context);
 }
 
 /* ---- DXGI formats and colour spaces -------------------------------------------------------- */
@@ -660,14 +714,13 @@ static void hook_dxgi(void)
     description.Windowed = TRUE;
     if (SUCCEEDED(create(NULL, D3D_DRIVER_TYPE_WARP, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &description, &chain,
                          &device, NULL, &context))) {
-        MH_CreateHook((*(void ***)chain)[PRESENT_SLOT], (void *)hooked_present, (void **)&g_present);
+        ac_hook_slot(chain, PRESENT_SLOT, (void *)hooked_present, (void **)&g_present);
         if (SUCCEEDED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain1, (void **)&chain1))) {
-            MH_CreateHook((*(void ***)chain1)[PRESENT1_SLOT], (void *)hooked_present1, (void **)&g_present1);
+            ac_hook_slot(chain1, PRESENT1_SLOT, (void *)hooked_present1, (void **)&g_present1);
             IDXGISwapChain1_Release(chain1);
         }
         if (SUCCEEDED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain3, (void **)&chain3))) {
-            MH_CreateHook((*(void ***)chain3)[SET_COLOR_SPACE_SLOT], (void *)hooked_set_color_space,
-                          (void **)&g_set_color_space);
+            ac_hook_slot(chain3, SET_COLOR_SPACE_SLOT, (void *)hooked_set_color_space, (void **)&g_set_color_space);
             IDXGISwapChain3_Release(chain3);
         }
         IDXGISwapChain_Release(chain);
@@ -692,7 +745,7 @@ static void hook_d3d12(void)
     ZeroMemory(&description, sizeof(description));
     description.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     if (SUCCEEDED(ID3D12Device_CreateCommandQueue(device, &description, &IID_ID3D12CommandQueue, (void **)&queue))) {
-        MH_CreateHook((*(void ***)queue)[EXECUTE_SLOT], (void *)hooked_execute, (void **)&g_execute);
+        ac_hook_slot(queue, EXECUTE_SLOT, (void *)hooked_execute, (void **)&g_execute);
         ID3D12CommandQueue_Release(queue);
     }
     ID3D12Device_Release(device);
@@ -700,15 +753,16 @@ static void hook_d3d12(void)
 
 /* ---- set up -------------------------------------------------------------------------------- */
 
-static HANDLE g_module_loaded;              /* set when a GPU module loads: hook it outside the loader lock */
+static HANDLE g_module_loaded;              /* set when a module loads: hook it outside the loader lock */
 
 static void hook_all(void)
 {
+    ac_hooks_module_loaded(NULL);               /* the portable backend: imports of modules loaded since */
+    hook_pixel_format();
     hook_gl();
     hook_d3d9();
     hook_dxgi();
     hook_d3d12();
-    MH_EnableHook(MH_ALL_HOOKS);
 }
 
 static BOOL gpu_module(const LoaderString *name)
@@ -729,7 +783,11 @@ static BOOL gpu_module(const LoaderString *name)
 static VOID CALLBACK on_module(ULONG reason, const LoadedModule *module, PVOID context)
 {
     (void)context;
-    if (reason != LDR_DLL_LOADED || module == NULL || module->base_name == NULL || !gpu_module(module->base_name)) {
+    if (reason != LDR_DLL_LOADED || module == NULL || module->base_name == NULL) {
+        return;
+    }
+    if (!gpu_module(module->base_name)) {
+        SetEvent(g_module_loaded);              /* it may import a wrapped export (portable backend) */
         return;
     }
     if (CompareStringOrdinal(module->base_name->buffer, module->base_name->length / sizeof(wchar_t), L"d3d9.dll", -1,
@@ -747,7 +805,7 @@ static DWORD WINAPI start(LPVOID unused)
     PVOID cookie = NULL;
     (void)unused;
     g_header = ac_open_section();
-    if (g_header == NULL || MH_Initialize() != MH_OK) {
+    if (g_header == NULL || !ac_hooks_start()) {
         return 1;                               /* AutoControl makes the section before loading us */
     }
     g_module_loaded = CreateEventW(NULL, FALSE, FALSE, NULL);

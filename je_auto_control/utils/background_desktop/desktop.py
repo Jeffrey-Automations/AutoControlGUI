@@ -58,10 +58,16 @@ def background_desktop_support() -> Dict[str, Any]:
             "reason": "background desktops need Windows, or Linux with Xvfb"}
 
 
-def _launch_environment() -> Any:
+def _program_machine(program: str) -> int:
+    """The machine a program's executable is built for (found as CreateProcessW would: a path, or on PATH)."""
+    from je_auto_control.utils.background_desktop import _inject
+    return _inject.image_machine(program if os.path.dirname(program) else shutil.which(program))
+
+
+def _launch_environment(machine: int) -> Any:
     """The environment block a launched program gets (the Vulkan layer enabled), or ``None`` to inherit."""
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer
-    environment = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows())
+    environment = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows(), machine)
     return None if environment is None else _vk_layer.environment_block(environment)
 
 
@@ -109,7 +115,7 @@ class BackgroundDesktop:
     _parker: Any
     _chromium: Any
     _inside: Any
-    _holds_layer: bool
+    _held_layers: Dict[bool, int]
     _handle: Any
     _job: Any
     _thread: Any
@@ -141,7 +147,7 @@ class BackgroundDesktop:
         self._profiles: List[str] = []
         from je_auto_control.utils.background_desktop._framehook import InsideFrames
         self._inside = InsideFrames(self._in_job)
-        self._holds_layer = False
+        self._held_layers: Dict[bool, int] = {}
         from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
         self._chromium = ChromiumRoutes()
         self._closed = False
@@ -233,16 +239,27 @@ class BackgroundDesktop:
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
         flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW
-        environment = _launch_environment()
+        machine = _program_machine(cleaned[0])
+        environment = _launch_environment(machine)
         if environment is not None:
             flags |= _win32.CREATE_UNICODE_ENVIRONMENT
-            if not self._holds_layer:
+            family = machine == 0xAA64
+            if family not in self._held_layers:
                 from je_auto_control.utils.background_desktop import _vk_layer
-                self._holds_layer = _vk_layer.hold()      # an elevated program needs the layer listed
+                if _vk_layer.hold(machine):           # an elevated program needs the layer listed
+                    self._held_layers[family] = machine
         if not self._api.kernel32.CreateProcessW(None, command_line, None, None, False, flags, environment, cwd,
                                                  ctypes.byref(startup), ctypes.byref(info)):
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r} (error {_win32.last_error()})")
         return info
+
+    def _park_point(self) -> Optional[Tuple[int, int]]:
+        """Where the off-screen mode parks windows, in physical pixels; None in the hidden mode."""
+        if self._parker is None:
+            return None
+        from je_auto_control.utils.background_desktop._offscreen import park_point
+        point = park_point()
+        return int(point.x), int(point.y)
 
     def _start(self, program: str, info: Any, pictured_inside: bool) -> None:
         """Hold a program made suspended in the session's job, set it up and let it run."""
@@ -256,7 +273,7 @@ class BackgroundDesktop:
             if self._parker is not None:
                 self._parker.watch(pid)
             if pictured_inside:                # a browser or Electron app is pictured through DevTools
-                self._inside.launching(pid)
+                self._inside.launching(pid, self._park_point())
             kernel32.ResumeThread(info.hThread)
             if pictured_inside:
                 self._inside.launched(pid)
@@ -469,10 +486,11 @@ class BackgroundDesktop:
         if self._parker is not None:
             self._parker.stop()
         self._inside.close()
-        if self._holds_layer:
+        if self._held_layers:
             from je_auto_control.utils.background_desktop import _vk_layer
-            _vk_layer.release()
-            self._holds_layer = False
+            for machine in self._held_layers.values():
+                _vk_layer.release(machine)
+            self._held_layers = {}
         self._release_handles()
         self._remove_profiles()
         autocontrol_logger.info("background desktop %s closed", self.name)

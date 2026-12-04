@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261204-12 | 2026-12-04 | ARM64 libraries, OpenGL in a parked start, Vulkan HDR and elevation measured | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-11 | 2026-12-04 | Plain Direct3D 9 on a hidden desktop, 32-bit programs loaded while suspended | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-10 | 2026-12-04 | Direct3D 9, 32-bit programs, HDR and elevated Vulkan from inside the program | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-09 | 2026-12-04 | Direct3D 12 and Vulkan frames from inside the program | #decision #agent #windows | [2026-12](2026-12.md) |

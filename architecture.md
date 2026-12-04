@@ -884,7 +884,8 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     suspended and into a 32-bit one as soon as its kernel32 is loaded, so it sees the swap chains'
     colour spaces from the start (a 32-bit one after a thread at its ntdll's RtlExitUserThread has started
     its process); Direct3D 9 is ac_frame_d3d9.c, plain Direct3D 9 given 9Ex devices where its desktop is not
-    on show ac_frame_d3d9ex.c, HDR conversion ac_frame_convert.c
+    on show ac_frame_d3d9ex.c, HDR conversion ac_frame_convert.c; hooks through ac_hook.h (MinHook on
+    x86/x64, ac_hook_portable.c's virtual/import tables on ARM64, whose layer is in native/arm64/)
 ```
 
 Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window

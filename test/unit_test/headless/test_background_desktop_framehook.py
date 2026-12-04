@@ -185,8 +185,8 @@ def test_a_gpu_program_on_a_hidden_desktop_is_pictured_from_inside(tmp_path):
 @pytest.fixture
 def vk_layer(monkeypatch):
     from je_auto_control.utils.background_desktop import _vk_layer
-    monkeypatch.setattr(_vk_layer, "_holders", 0)
-    monkeypatch.setattr(_vk_layer, "_added", [])
+    monkeypatch.setattr(_vk_layer, "_holders", {})
+    monkeypatch.setattr(_vk_layer, "_added", {})
     return _vk_layer
 
 
@@ -281,6 +281,42 @@ def test_the_vulkan_layers_export_what_the_loader_asks_for(vk_layer):
     assert arches == {"64", "32"}
 
 
+def test_each_library_is_built_for_its_machine(vk_layer):
+    import json
+    from je_auto_control.utils.background_desktop import _framehook, _inject
+    expected = {_framehook.LIBRARY: 0, _framehook.LIBRARY_32: _inject.MACHINE_I386,
+                _framehook.LIBRARY_ARM64: _inject.MACHINE_ARM64, vk_layer.LAYER: 0,
+                vk_layer.NATIVE / "ac_vk_layer_x86.dll": _inject.MACHINE_I386,
+                vk_layer.ARM64_FOLDER / "ac_vk_layer_arm64.dll": _inject.MACHINE_ARM64}
+    built = {library: machine for library, machine in expected.items() if library.is_file()}
+    if len(built) < len(expected):
+        pytest.skip("not every library is built (scripts/build_frame_hook.py, ARM64 build tools)")
+    for library, machine in built.items():
+        assert _inject.image_machine(str(library)) == machine, library
+    manifest = json.loads(vk_layer.ARM64_MANIFESTS[0][0].read_text(encoding="utf-8"))["layer"]
+    assert manifest["library_arch"] == "64"
+    assert (vk_layer.ARM64_FOLDER / manifest["library_path"]).is_file()
+
+
+def test_an_arm64_program_is_given_the_arm64_layer_folder(vk_layer, monkeypatch):
+    monkeypatch.setattr(vk_layer, "shipped", lambda: True)
+    if not vk_layer.ARM64_MANIFESTS[0][0].is_file():
+        pytest.skip("the ARM64 layer manifest is not there")
+    arm64 = vk_layer.environment_for_launch({}, True, 0xAA64)
+    x64 = vk_layer.environment_for_launch({}, True, 0)
+    assert arm64["VK_ADD_LAYER_PATH"] == str(vk_layer.ARM64_FOLDER)
+    assert x64["VK_ADD_LAYER_PATH"] == str(vk_layer.NATIVE)
+
+
+def test_an_executable_says_its_machine(tmp_path):
+    from je_auto_control.utils.background_desktop import _inject
+    assert _inject.image_machine(sys.executable) == 0
+    assert _inject.image_machine(str(tmp_path / "missing.exe")) == 0
+    not_pe = tmp_path / "text.exe"
+    not_pe.write_bytes(b"MZ" + b"\0" * 100)
+    assert _inject.image_machine(str(not_pe)) == 0
+
+
 def test_load_library_is_found_in_a_kernel32_by_its_export_table():
     from je_auto_control.utils.background_desktop import _inject
     kernel32 = ctypes.WinDLL("kernel32")
@@ -322,7 +358,7 @@ def gpu_targets(tmp_path_factory):
     for arch in ("x64", "x86"):
         folder = out / arch
         folder.mkdir()
-        steps = [f'call "{build._vcvars(arch)}" >nul']
+        steps = [f'call {build._vcvars(arch)} >nul']
         for name, libraries in _TARGET_BUILDS.items():
             steps.append(f'cl /nologo /O2 /W3 /I"{build.VULKAN_HEADERS}" "{_TARGETS / name}.c"'
                          f' /Fo"{folder.as_posix()}/" /Fe"{folder / name}.exe" /link {libraries} /SUBSYSTEM:WINDOWS')
@@ -367,18 +403,47 @@ _CANNOT_RUN = {2, 3, 4, 5, 6}
 _MUST_RUN = {"d3d9", "d3d9 multisampled", "d3d9 32-bit", "d3d9 multisampled 32-bit"}
 
 
+@pytest.fixture(scope="module")
+def portable_hook(tmp_path_factory):
+    """The x64 frame hook built on the portable backend ARM64 uses (virtual and import tables)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+    try:
+        import build_frame_hook as build
+    finally:
+        sys.path.pop(0)
+    if not build.VSWHERE.exists():
+        pytest.skip("MSVC is not installed")
+    folder = tmp_path_factory.mktemp("portable_hook")
+    try:
+        build.build_portable_x64(folder)
+    except RuntimeError as error:
+        pytest.skip(str(error))
+    return folder
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_the_portable_backend_pictures_gpu_programs(gpu_targets, portable_hook, mode, monkeypatch):
+    """What ARM64 relies on, run here on x64: every 64-bit case through virtual and import tables."""
+    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(portable_hook))
+    _picture_cases(gpu_targets, mode, [case for case in _GPU_CASES if case[1] == "x64"])
+
+
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
 def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
+    _picture_cases(gpu_targets, mode, _GPU_CASES)
+
+
+def _picture_cases(gpu_targets, mode, cases):
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer, desktop
     if not (_framehook.available() and _framehook.LIBRARY_32.is_file() and _vk_layer.shipped()):
         pytest.skip("the frame hook libraries are not built (scripts/build_frame_hook.py)")
     with desktop.BackgroundDesktop(mode=mode) as session:
         pids = {label: session.launch([str(gpu_targets / arch / f"{program}.exe"), f"ac-gpu-{label}", "90",
                                        *extra])["pid"]
-                for label, arch, program, extra in _GPU_CASES}
+                for label, arch, program, extra in cases}
         time.sleep(3.0)
         missed, ran, ran_labels = [], 0, set()
-        for label, _arch, _program, _extra in _GPU_CASES:
+        for label, _arch, _program, _extra in cases:
             seen = _cleared_colour(session, f"ac-gpu-{label}")
             code = _exit_code(session, pids[label])
             if code in _CANNOT_RUN:
@@ -389,9 +454,10 @@ def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
             if seen is not None:
                 missed.append((label, seen))
         assert not missed, missed
-        assert ran >= len(_GPU_CASES) // 2, "most of the GPU test programs could not run here"
+        assert ran >= len(cases) // 2, "most of the GPU test programs could not run here"
         if "d3d9ex" in ran_labels:               # the machine has Direct3D 9: plain programs must run as well
-            assert _MUST_RUN <= ran_labels, sorted(_MUST_RUN - ran_labels)
+            must = {label for label, *_rest in cases} & _MUST_RUN
+            assert must <= ran_labels, sorted(must - ran_labels)
 
 
 _STILL_ACTIVE = 259
@@ -429,11 +495,17 @@ def _cleared_colour(session, title, tries: int = 4):
     return seen
 
 
-def test_each_architecture_gets_its_own_library_and_arm64_none(framehook):
+def test_each_architecture_gets_its_own_library(framehook, monkeypatch, tmp_path):
     from je_auto_control.utils.background_desktop import _inject
     from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+    monkeypatch.delenv("AUTOCONTROL_FRAME_HOOK_DIR", raising=False)
     assert framehook.library_for(0) == framehook.LIBRARY
-    if framehook.LIBRARY_32.is_file():
-        assert framehook.library_for(_inject.MACHINE_I386) == framehook.LIBRARY_32
-    with pytest.raises(BackgroundDesktopError, match="ARM64"):
-        framehook.library_for(_inject.MACHINE_ARM64)
+    for machine, library in ((_inject.MACHINE_I386, framehook.LIBRARY_32),
+                             (_inject.MACHINE_ARM64, framehook.LIBRARY_ARM64)):
+        if library.is_file():
+            assert framehook.library_for(machine) == library
+    with pytest.raises(BackgroundDesktopError, match="machine"):
+        framehook.library_for(0x1C4)                       # ARM (32-bit): none
+    (tmp_path / framehook.LIBRARY.name).write_bytes(b"")
+    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(tmp_path))
+    assert framehook.library_for(0) == tmp_path / framehook.LIBRARY.name
