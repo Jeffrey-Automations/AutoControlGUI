@@ -862,6 +862,20 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
   → utils/codegen (pytest / python / robot)
 ```
 
+**D. Test an application on a background desktop (Windows)**
+
+```
+AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
+  → utils/background_desktop/sessions (desktops kept open by name; closed at exit)
+  → BackgroundDesktop: CreateDesktopW + a job object for what it launches
+  → the desktop's own thread (SetThreadDesktop): window list, PrintWindow capture,
+    posted mouse / WM_CHAR / key messages, UI Automation controls
+```
+
+Nothing on this path reaches the user's input desktop: no `SendInput`, no `BitBlt` of a window DC
+(on a hidden desktop that reads the real screen), and a window handle is only accepted when it is
+one of that desktop's windows.
+
 ## 5. Extension points
 
 **New feature or `AC_*` command**, in this order (CLAUDE.md › Feature Delivery Rules):

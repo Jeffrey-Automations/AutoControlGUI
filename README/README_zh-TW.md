@@ -63,6 +63,8 @@ Wayland NORMAL 輸入透過受管理的子程序執行 libei 與 portal 呼叫�
 
 受管理的 Agent 任務與跨主機傳輸包含實驗性功能；採用前請查看實作紀錄與專案進度中的驗收狀態。
 
+在 Windows 上，agent 可以手動測試應用程式而不碰你的畫面：`BackgroundDesktop`（`AC_background_desktop_*` 指令、`ac_background_desktop_*` MCP 工具與「背景桌面」分頁）會開一個隱藏桌面、把應用程式啟動在那裡，再用視窗訊息輸入文字、點擊與按鍵，你的游標、鍵盤焦點與前景視窗都維持原樣。畫面來自 `PrintWindow`；Qt、Chromium 等以 GPU 繪製的視窗在那裡擷取會是空白，所以改用 UI Automation 讀取它們的控制項。關閉桌面會結束在上面啟動的程式。請見[背景桌面](../docs/source/Zh/doc/background_desktop/background_desktop_doc.rst)。
+
 主機選定的語意 target 支援 `semantic` 完成條件，以新讀回核對已記錄的目標身分及期望欄位。此條件不授予記憶體存取權，也不啟用原生 target。詳見[語意完成驗證](../docs/process_memory_contract.md#semantic-completion)。
 
 ## 文件

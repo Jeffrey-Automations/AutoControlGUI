@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = 'a30d779009f1d0e1c496942ec466541732b4dc3dbfc7e6cf0736219e5e0f0120'
+PUBLIC_ORDER_SHA256 = '55461d7f206cc9ef1f6fecd2d2beba8679a4807f0ed9e919a204acc016c935f8'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -36,6 +36,7 @@ _UTILS_ASSETS = 'je_auto_control.utils.assets'
 _UTILS_AX_PROPS = 'je_auto_control.utils.ax_props'
 _UTILS_AX_TEXT = 'je_auto_control.utils.ax_text'
 _UTILS_AX_TREE_WALK = 'je_auto_control.utils.ax_tree_walk'
+_UTILS_BACKGROUND_DESKTOP = 'je_auto_control.utils.background_desktop'
 _UTILS_BAGGAGE = 'je_auto_control.utils.baggage'
 _UTILS_BIDI_CHECK = 'je_auto_control.utils.bidi_check'
 _UTILS_BULKHEAD = 'je_auto_control.utils.bulkhead'
@@ -1458,6 +1459,19 @@ EXPORTS: dict[str, ExportBinding] = {
     'lock_session': AttributeBinding(_UTILS_LOCK_SESSION, 'lock_session'),
     'plan_lock_session': AttributeBinding(_UTILS_LOCK_SESSION, 'plan_lock_session'),
     'wait_for_unlock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_unlock'),
+    'BackgroundDesktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktop'),
+    'BackgroundDesktopError': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopError'),
+    'background_capture': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_capture'),
+    'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
+    'background_controls': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_controls'),
+    'background_desktop_support': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_desktop_support'),
+    'background_launch': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_launch'),
+    'background_press_key': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_press_key'),
+    'background_type': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_type'),
+    'background_windows': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_windows'),
+    'close_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'close_background_desktop'),
+    'list_background_desktops': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'list_background_desktops'),
+    'open_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'open_background_desktop'),
     'wait_for_lock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_lock'),
     'classify_lock_transitions': AttributeBinding(_UTILS_LOCK_SESSION, 'classify_lock_transitions'),
     'ime_state': AttributeBinding(_UTILS_IME_STATE, 'ime_state'),

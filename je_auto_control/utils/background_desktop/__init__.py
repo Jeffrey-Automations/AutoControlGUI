@@ -1,0 +1,15 @@
+"""Hidden Windows desktops where agents launch, see and drive applications without touching the user's desktop."""
+from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop, background_desktop_support
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop.sessions import (
+    background_capture, background_click, background_controls, background_launch, background_press_key,
+    background_type, background_windows, close_all_background_desktops, close_background_desktop,
+    list_background_desktops, open_background_desktop,
+)
+
+__all__ = [
+    "BackgroundDesktop", "BackgroundDesktopError", "background_capture", "background_click",
+    "background_controls", "background_desktop_support", "background_launch", "background_press_key",
+    "background_type", "background_windows", "close_all_background_desktops", "close_background_desktop",
+    "list_background_desktops", "open_background_desktop",
+]

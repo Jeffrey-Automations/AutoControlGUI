@@ -1,0 +1,157 @@
+"""MCP tools for hidden Windows desktops an agent tests applications on without touching the user's."""
+from typing import Any, Dict, List
+
+from je_auto_control.utils.mcp_server.tools._base import (
+    DESTRUCTIVE, MCPContent, MCPTool, READ_ONLY, SIDE_EFFECT_ONLY, schema,
+)
+
+_SESSION = {"type": "string", "description": "The session ac_background_desktop_open returned."}
+_WINDOW = {"type": ["integer", "string"],
+           "description": "A window handle from ac_background_desktop_windows, text its title contains, "
+                          "or omitted for the frontmost titled window."}
+
+
+def _commands() -> Any:
+    from je_auto_control.utils.background_desktop import commands
+    return commands
+
+
+def open_desktop(name: Any = None) -> Dict[str, Any]:
+    """Open a background desktop."""
+    return _commands().ac_open(name)
+
+
+def close_desktop(session: str) -> Dict[str, Any]:
+    """Close a background desktop and kill what was launched on it."""
+    return _commands().ac_close(session)
+
+
+def list_desktops() -> Dict[str, Any]:
+    """The open background desktops."""
+    return _commands().ac_list()
+
+
+def launch(session: str, argv: List[str], working_directory: Any = None) -> Dict[str, Any]:
+    """Start a program on a background desktop."""
+    return _commands().ac_launch(session, argv, working_directory)
+
+
+def windows(session: str) -> Dict[str, Any]:
+    """The visible windows of a background desktop."""
+    return _commands().ac_windows(session)
+
+
+def capture(session: str, window: Any = None) -> List[MCPContent]:
+    """One window's picture as an image block, and its facts as text."""
+    result = _commands().ac_capture(session, window, None, True)
+    image = result.pop("png_base64")
+    facts = ", ".join(f"{key}={value}" for key, value in result.items())
+    if result.get("blank"):
+        facts += (" -- the window did not paint for the capture (Qt, Chromium and GPU windows do not on a "
+                  "background desktop): read it with ac_background_desktop_controls")
+    return [MCPContent.image_block(image), MCPContent.text_block(facts)]
+
+
+def click(session: str, x: int, y: int, window: Any = None, button: str = "left",
+          double: bool = False) -> Dict[str, Any]:
+    """Click at (x, y) of a window's picture."""
+    return _commands().ac_click(session, x, y, window, button, double)
+
+
+def type_text(session: str, text: str, window: Any = None) -> Dict[str, Any]:
+    """Type text into a window's focused control."""
+    return _commands().ac_type(session, text, window)
+
+
+def press_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
+    """Press one named key in a window's focused control."""
+    return _commands().ac_key(session, key, window)
+
+
+def controls(session: str, window: Any = None, max_depth: int = 8, max_nodes: int = 400) -> Dict[str, Any]:
+    """A window's controls through UI Automation."""
+    return _commands().ac_controls(session, window, max_depth, max_nodes)
+
+
+def background_desktop_tools() -> List[MCPTool]:
+    """Open a hidden desktop, launch an application there, and see and drive it by window messages."""
+    return [
+        MCPTool(
+            name="ac_background_desktop_open",
+            description=("Open a hidden Windows desktop for testing an application without touching the "
+                         "user's screen, cursor or keyboard focus. Returns {session}. Windows only."),
+            input_schema=schema({"name": {"type": "string"}}),
+            handler=open_desktop, annotations=SIDE_EFFECT_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_close",
+            description="Close a background desktop, killing every program launched on it.",
+            input_schema=schema({"session": _SESSION}, required=["session"]),
+            handler=close_desktop, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_list",
+            description="List the open background desktops and the programs launched on each.",
+            input_schema=schema({}), handler=list_desktops, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_launch",
+            description=("Start a program on a background desktop from an argv list (no shell); its windows "
+                         "open there. Returns {pid}."),
+            input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
+                                 "working_directory": {"type": "string", "format": "path"}},
+                                required=["session", "argv"]),
+            handler=launch, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_windows",
+            description=("List the visible windows of a background desktop, front to back: window handle, "
+                         "title, class, pid and rect."),
+            input_schema=schema({"session": _SESSION}, required=["session"]),
+            handler=windows, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_capture",
+            description=("Picture of one window of a background desktop. Click coordinates are in this "
+                         "picture. blank=true means the window does not paint for captures there: read "
+                         "ac_background_desktop_controls instead."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW}, required=["session"]),
+            handler=capture, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_click",
+            description=("Click at (x, y) of a window's captured picture (or a control's center from "
+                         "ac_background_desktop_controls), by posted window messages."),
+            input_schema=schema({"session": _SESSION, "x": {"type": "integer"}, "y": {"type": "integer"},
+                                 "window": _WINDOW,
+                                 "button": {"type": "string", "enum": ["left", "right", "middle"]},
+                                 "double": {"type": "boolean"}},
+                                required=["session", "x", "y"]),
+            handler=click, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_type",
+            description="Type text into the focused control of a background desktop's window.",
+            input_schema=schema({"session": _SESSION, "text": {"type": "string"}, "window": _WINDOW},
+                                required=["session", "text"]),
+            handler=type_text, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_key",
+            description=("Press one named key (enter, tab, escape, f5, left, space ...) in the focused control "
+                         "of a background desktop's window. Modifier chords are not supported."),
+            input_schema=schema({"session": _SESSION, "key": {"type": "string"}, "window": _WINDOW},
+                                required=["session", "key"]),
+            handler=press_key, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_controls",
+            description=("Read a window's controls through UI Automation: role, name, value, enabled, and "
+                         "rect/center in the window's picture coordinates."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW,
+                                 "max_depth": {"type": "integer", "minimum": 0, "maximum": 32},
+                                 "max_nodes": {"type": "integer", "minimum": 1, "maximum": 2000}},
+                                required=["session"]),
+            handler=controls, annotations=READ_ONLY,
+        ),
+    ]

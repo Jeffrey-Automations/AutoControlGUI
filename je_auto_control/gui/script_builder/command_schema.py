@@ -84,6 +84,7 @@ def _build_specs() -> List[CommandSpec]:
     _add_self_healing_specs(specs)
     _add_ocr_specs(specs)
     _add_window_specs(specs)
+    _add_background_desktop_specs(specs)
     _add_flow_specs(specs)
     _add_mobile_specs(specs)
     _add_run_control_specs(specs)
@@ -257,6 +258,68 @@ def _add_config_sync_specs(specs: List[CommandSpec]) -> None:
                             FieldSpec("operation_id", FieldType.STRING)),
                     description="Atomic revision comparison and retry receipt; stale or reused IDs conflict."),
     ])
+
+
+_BACKGROUND_DESKTOP = "Background Desktop"
+_SESSION_PLACEHOLDER = "autocontrol-..."
+_WINDOW_PLACEHOLDER = "handle, or text of its title"
+
+
+def _background_session(*fields: FieldSpec) -> Tuple[FieldSpec, ...]:
+    return (FieldSpec("session", FieldType.STRING, placeholder=_SESSION_PLACEHOLDER), *fields)
+
+
+def _background_window() -> FieldSpec:
+    return FieldSpec("window", FieldType.STRING, optional=True, placeholder=_WINDOW_PLACEHOLDER)
+
+
+def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
+    """Hidden Windows desktops: launch an application there and see and drive it without the user's screen."""
+    specs.extend((
+        CommandSpec("AC_background_desktop_open", _BACKGROUND_DESKTOP, "Open Background Desktop",
+                    fields=(FieldSpec("name", FieldType.STRING, optional=True),),
+                    description="Open a hidden desktop (Windows); returns the session the other commands name."),
+        CommandSpec("AC_background_desktop_close", _BACKGROUND_DESKTOP, "Close Background Desktop",
+                    fields=_background_session(),
+                    description="Close it, killing every program launched there."),
+        CommandSpec("AC_background_desktop_list", _BACKGROUND_DESKTOP, "List Background Desktops",
+                    description="The open background desktops and their programs."),
+        CommandSpec("AC_background_desktop_launch", _BACKGROUND_DESKTOP, "Launch on Background Desktop",
+                    fields=_background_session(
+                        FieldSpec("argv", FieldType.JSON, placeholder='["notepad.exe"]'),
+                        FieldSpec("working_directory", FieldType.FILE_PATH, optional=True)),
+                    description="Start a program there from an argv list (no shell)."),
+        CommandSpec("AC_background_desktop_windows", _BACKGROUND_DESKTOP, "Background Desktop Windows",
+                    fields=_background_session(),
+                    description="Its visible windows, front to back."),
+        CommandSpec("AC_background_desktop_capture", _BACKGROUND_DESKTOP, "Capture Background Window",
+                    fields=_background_session(
+                        _background_window(),
+                        FieldSpec("file_path", FieldType.FILE_PATH, optional=True),
+                        FieldSpec("include_image", FieldType.BOOL, optional=True, default=False)),
+                    description="A window's picture; blank when it does not paint for captures (read controls)."),
+        CommandSpec("AC_background_desktop_click", _BACKGROUND_DESKTOP, "Click in Background Window",
+                    fields=_background_session(
+                        FieldSpec("x", FieldType.INT), FieldSpec("y", FieldType.INT), _background_window(),
+                        FieldSpec("button", FieldType.ENUM, optional=True, default="left",
+                                  choices=("left", "right", "middle")),
+                        FieldSpec("double", FieldType.BOOL, optional=True, default=False)),
+                    description="Click at x, y of the window's captured picture."),
+        CommandSpec("AC_background_desktop_type", _BACKGROUND_DESKTOP, "Type in Background Window",
+                    fields=_background_session(FieldSpec("text", FieldType.STRING), _background_window()),
+                    description="Type text into the window's focused control."),
+        CommandSpec("AC_background_desktop_key", _BACKGROUND_DESKTOP, "Press Key in Background Window",
+                    fields=_background_session(FieldSpec("key", FieldType.STRING, placeholder="enter"),
+                                               _background_window()),
+                    description="Press one named key in the window's focused control."),
+        CommandSpec("AC_background_desktop_controls", _BACKGROUND_DESKTOP, "Background Window Controls",
+                    fields=_background_session(
+                        _background_window(),
+                        FieldSpec("max_depth", FieldType.INT, optional=True, default=8, min_value=0, max_value=32),
+                        FieldSpec("max_nodes", FieldType.INT, optional=True, default=400, min_value=1,
+                                  max_value=2000)),
+                    description="The window's controls through UI Automation, with picture coordinates."),
+    ))
 
 
 def _add_journal_specs(specs: List[CommandSpec]) -> None:
