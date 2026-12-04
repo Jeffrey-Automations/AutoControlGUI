@@ -18,10 +18,13 @@ _LIVE = sys.platform == "linux" and shutil.which("Xvfb") is not None
 
 
 def test_roles_and_characters_are_spelled_for_x():
-    assert role_name("push button") == "button" and role_name("entry") == "edit"
+    assert role_name("push button") == "button"
+    assert role_name("entry") == "edit"
     assert role_name("tree table") == "tree_table"
-    assert char_keysym("a") == ord("a") and char_keysym("é") == 0xE9
-    assert char_keysym("\n") == 0xFF0D and char_keysym("字") == 0x01000000 | ord("字")
+    assert char_keysym("a") == ord("a")
+    assert char_keysym("é") == 0xE9
+    assert char_keysym("\n") == 0xFF0D
+    assert char_keysym("字") == 0x01000000 | ord("字")
 
 
 def test_the_cookie_file_names_the_display_for_this_host_and_any_host():
@@ -95,7 +98,8 @@ def test_a_program_on_the_sessions_own_display_is_seen_clicked_and_typed_into(tm
         assert window, session.windows()
         picture = session.capture(window["window"])
         assert picture.image.getpixel((5, 5)) == (0xE0, 0x10, 0x20)
-        assert picture.image.getpixel((120, 120)) == (0x10, 0xE0, 0x20) and not picture.blank
+        assert picture.image.getpixel((120, 120)) == (0x10, 0xE0, 0x20)
+        assert not picture.blank
         session.click(window["window"], 10, 20)
         session.type_text(window["window"], "hi")
         session.press_key(window["window"], "ctrl+s")

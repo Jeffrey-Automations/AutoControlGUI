@@ -160,7 +160,7 @@ Vulkan 取 ``imageColorSpace``），沒有的話，Direct3D 取它所在螢幕�
 ``ac_vk_layer_x64.json`` 與 ``ac_vk_layer_x86.json`` 兩份 manifest 讓各個 loader 取用自己架構的程式庫
 （``library_arch``）。不在電腦上註冊任何東西，除非 session 以系統管理員身分執行：loader 在提權的程式裡會忽略
 環境變數指定的 layer 路徑（session 啟動的程式只有在它的 Python 提權時才會提權），這時 session 持有期間會把
-manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``（32 位元的登錄在 32 位元檢視），
+manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``\ （32 位元的登錄在 32 位元檢視），
 這個程序最後一個 session 關閉時，移除它自己加上的項目。
 
 **函式的包裝方式**\ （``native/ac_hook.h``）。x86 與 x64 使用 inline hook（MinHook，原封不動收錄，附 BSD 授權），
@@ -208,6 +208,8 @@ x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨�
 
 * **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
+* **Windows 內建的軟體 OpenGL**\ （``GDI Generic``：沒有 GPU 驅動的電腦，例如 CI 執行機）只畫視窗在螢幕上的部分，
+  所以停放在螢幕外的 OpenGL 視窗一直是黑的，從程式內部讀到的也是；這種情況請改用 hidden 模式，那裡擷取得到。
 * **沒有 ARM64 硬體**\ ：ARM64 程式庫已建置，它的後端也在 x64 上實測過，但沒有在 ARM64 電腦上執行過。
   在 ARM64 上，可攜後端攔不到在程式庫載入前就保存了函式位址的呼叫者；session 啟動的程式會在執行前就載入程式庫。
   以系統管理員身分同時執行 x64 與 ARM64 Vulkan 程式的 session，會把兩份 manifest 登錄在同一個登錄檢視，

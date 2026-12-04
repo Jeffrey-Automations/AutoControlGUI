@@ -117,6 +117,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         split.addWidget(self._controls)
         root.addWidget(split, stretch=1)
         hint = self._tr(QLabel(), "bgd_click_hint")
+        hint.setWordWrap(True)
         set_role(hint, "hint")
         root.addWidget(hint)
         self._status.setWordWrap(True)

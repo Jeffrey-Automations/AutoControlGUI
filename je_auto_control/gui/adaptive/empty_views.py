@@ -47,11 +47,11 @@ class _EmptyOverlay(QObject):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
         """Re-place the overlay when the viewport resizes; notice a replaced model when it paints."""
         if not self._alive():
-            return False
+            return False                    # nothing of the view is left to watch or pass on
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Paint):
             if event.type() != QEvent.Type.Paint or self._view.model() is not self._model:
                 self.refresh()
-        return False
+        return super().eventFilter(watched, event)
 
     def refresh(self) -> None:
         """Watch the view's current model and show the overlay only while it has no rows."""

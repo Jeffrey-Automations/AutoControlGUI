@@ -6,6 +6,7 @@ reaches the desktop the user is looking at, which is the point of not using it.
 A posted message changes neither the user's cursor nor their keyboard focus.
 """
 import ctypes
+import math
 import sys
 from ctypes import wintypes
 from typing import Any, Callable, Dict, List, Sequence, Tuple
@@ -125,7 +126,7 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     target = _deepest_child(top, screen_x, screen_y)
     point = _client_point(target, screen_x, screen_y)
     scale = _win32.logical_scale(top)
-    if scale != 1.0:            # a program Windows scales reads its messages in its own, logical units
+    if not math.isclose(scale, 1.0):    # a program Windows scales reads its messages in its own units
         point = wintypes.POINT(round(point.x * scale), round(point.y * scale))
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
