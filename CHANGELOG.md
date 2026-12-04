@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Added background desktops (Windows): `BackgroundDesktop` and the `open_background_desktop` /
+  `background_*` session functions, ten `AC_background_desktop_*` commands, the matching
+  `ac_background_desktop_*` MCP tools and a Background Desktop tab. Applications launched there are
+  driven by posted window messages without touching the user's desktop.
+- GUI: `SlowOp` no longer lets one call's late `finished` settle the next call an `on_done` started,
+  which dropped that call's result.
+
 - GUI: the left-hand navigation panel, its narrow-window icon rail and `Ctrl+B` (View → Navigation
   Panel) are replaced by a pinned **Home** tab listing every feature on a card per category, with
   the same search (`Ctrl+K` now goes to Home and focuses it; `Alt+Home` / View → Home goes back).

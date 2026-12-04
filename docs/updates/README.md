@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261204-01 | 2026-12-04 | Add background desktops for testing an application unseen | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261203-02 | 2026-12-03 | Replace the navigation sidebar with a Home tab of category cards | #decision #gui | [2026-12](2026-12.md) |
 | U-20261203-01 | 2026-12-03 | Stop empty-state overlays touching a destroyed view | #incident #gui #fix | [2026-12](2026-12.md) |
 | U-20261127-07 | 2026-11-27 | Fix the recording and trust findings of the code review | #done #fix #security #review | [2026-11-c](2026-11-c.md) |

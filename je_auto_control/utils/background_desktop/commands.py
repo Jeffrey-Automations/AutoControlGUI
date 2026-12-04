@@ -1,0 +1,81 @@
+"""The ``AC_background_desktop_*`` executor commands: JSON arguments in, JSON-friendly results out."""
+from typing import Any, Callable, Dict, List, Optional
+
+from je_auto_control.utils.background_desktop import sessions
+from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+
+
+def _argv(argv: Any) -> List[str]:
+    if isinstance(argv, str):
+        raise BackgroundDesktopError("argv is a list of strings, not one command line")
+    return [str(part) for part in argv or []]
+
+
+def ac_open(name: Optional[str] = None) -> Dict[str, Any]:
+    """``AC_background_desktop_open``: open a background desktop; returns its ``session``."""
+    return sessions.open_background_desktop(name)
+
+
+def ac_close(session: str) -> Dict[str, Any]:
+    """``AC_background_desktop_close``: close it, killing what was launched there."""
+    return sessions.close_background_desktop(session)
+
+
+def ac_list() -> Dict[str, Any]:
+    """``AC_background_desktop_list``: the open background desktops."""
+    return {"desktops": sessions.list_background_desktops()}
+
+
+def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None) -> Dict[str, Any]:
+    """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
+    return sessions.background_launch(session, _argv(argv), working_directory)
+
+
+def ac_windows(session: str) -> Dict[str, Any]:
+    """``AC_background_desktop_windows``: its visible windows, front to back."""
+    return {"windows": sessions.background_windows(session)}
+
+
+def ac_capture(session: str, window: Any = None, file_path: Optional[str] = None,
+               include_image: Any = False) -> Dict[str, Any]:
+    """``AC_background_desktop_capture``: one window's picture, saved and/or base64-encoded."""
+    return sessions.background_capture(session, window, file_path, bool(include_image))
+
+
+def ac_click(session: str, x: Any, y: Any, window: Any = None, button: str = "left",
+             double: Any = False) -> Dict[str, Any]:
+    """``AC_background_desktop_click``: click at (x, y) of a window's picture."""
+    return sessions.background_click(session, window, int(x), int(y), str(button), bool(double))
+
+
+def ac_type(session: str, text: str, window: Any = None) -> Dict[str, Any]:
+    """``AC_background_desktop_type``: type text into a window's focused control."""
+    return sessions.background_type(session, window, str(text))
+
+
+def ac_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
+    """``AC_background_desktop_key``: press one named key in a window's focused control."""
+    return sessions.background_press_key(session, window, str(key))
+
+
+def ac_controls(session: str, window: Any = None, max_depth: Any = DEFAULT_MAX_DEPTH,
+                max_nodes: Any = DEFAULT_MAX_NODES) -> Dict[str, Any]:
+    """``AC_background_desktop_controls``: a window's controls through UI Automation."""
+    return {"controls": sessions.background_controls(session, window, int(max_depth), int(max_nodes))}
+
+
+def executor_handlers() -> Dict[str, Callable[..., Any]]:
+    """Every ``AC_background_desktop_*`` command and its handler."""
+    return {
+        "AC_background_desktop_open": ac_open,
+        "AC_background_desktop_close": ac_close,
+        "AC_background_desktop_list": ac_list,
+        "AC_background_desktop_launch": ac_launch,
+        "AC_background_desktop_windows": ac_windows,
+        "AC_background_desktop_capture": ac_capture,
+        "AC_background_desktop_click": ac_click,
+        "AC_background_desktop_type": ac_type,
+        "AC_background_desktop_key": ac_key,
+        "AC_background_desktop_controls": ac_controls,
+    }

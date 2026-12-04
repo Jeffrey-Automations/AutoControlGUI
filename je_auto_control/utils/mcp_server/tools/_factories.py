@@ -7,6 +7,7 @@ MCP client surfaces to the model.
 """
 from typing import List
 from je_auto_control.utils.mcp_server.tools._agent_tasks import agent_task_tools
+from je_auto_control.utils.mcp_server.tools._background_desktop import background_desktop_tools
 from je_auto_control.utils.mcp_server.tools._capabilities import capability_tools
 from je_auto_control.utils.mcp_server.tools._diagnostics import diagnostic_tools
 from je_auto_control.utils.mcp_server.tools._discovery import discovery_tools
@@ -9390,7 +9391,7 @@ ALL_FACTORIES = (
     saga_tools, decision_table_tools, locator_repair_tools,
     pii_text_tools, sarif_tools,
     screen_record_tools,
-    process_and_shell_tools, remote_desktop_tools, gamepad_tools,
+    process_and_shell_tools, background_desktop_tools, remote_desktop_tools, gamepad_tools,
     usb_passthrough_tools, assertion_tools, data_source_tools,
     sql_tools, http_tools, email_tools, pdf_tools,
     visual_regression_tools, state_machine_tools, codegen_tools, config_sync_tools, causal_sync_tools,

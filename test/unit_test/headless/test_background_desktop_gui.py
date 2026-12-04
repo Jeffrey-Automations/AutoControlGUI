@@ -1,0 +1,85 @@
+"""The Background Desktop tab drives the headless sessions off the GUI thread and shows what they answer."""
+import base64
+import io
+import os
+import time
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+
+from PIL import Image  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from je_auto_control.utils.background_desktop import sessions  # noqa: E402
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def _pump(app, predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while not predicate() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+    return predicate()
+
+
+def _png(blank: bool) -> str:
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 40), (200, 200, 200) if blank else (0, 0, 0)).save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@pytest.fixture
+def fake_sessions(monkeypatch):
+    calls = []
+    windows = [{"window": 77, "title": "Target", "class_name": "X", "pid": 5, "rect": [0, 0, 60, 40]}]
+    monkeypatch.setattr(sessions, "open_background_desktop", lambda name=None: {"session": "s1"})
+    monkeypatch.setattr(sessions, "background_launch",
+                        lambda session, argv, directory=None: calls.append(("launch", argv)) or {"pid": 5})
+    monkeypatch.setattr(sessions, "background_windows", lambda session: windows)
+    monkeypatch.setattr(sessions, "background_capture",
+                        lambda session, window=None, file_path=None, include_image=False: {
+                            "window": 77, "blank": True, "png_base64": _png(True)})
+    monkeypatch.setattr(sessions, "background_controls", lambda session, window=None: [
+        {"depth": 0, "role": "window", "name": "Target", "value": None, "center": [30, 20]},
+        {"depth": 1, "role": "edit", "name": "", "value": "typed", "center": [10, 10]}])
+    monkeypatch.setattr(sessions, "background_click",
+                        lambda session, window, x, y: calls.append(("click", window, x, y)) or {})
+    monkeypatch.setattr(sessions, "close_background_desktop",
+                        lambda session: calls.append(("close", session)) or {"closed": True})
+    return calls
+
+
+def _act(tab, key):
+    return dict(tab.menu_actions())[key]
+
+
+def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(qapp, fake_sessions):
+    from je_auto_control.gui.background_desktop_tab import BackgroundDesktopTab, split_command_line
+    assert split_command_line('"C:\\Program Files\\App\\app.exe" --x C:\\data') == [
+        "C:\\Program Files\\App\\app.exe", "--x", "C:\\data"]
+    tab = BackgroundDesktopTab()
+    try:
+        _act(tab, "bgd_open_btn")()
+        assert _pump(qapp, lambda: tab._session == "s1")
+        tab._command.setText("notepad.exe notes.txt")
+        _act(tab, "bgd_launch_btn")()
+        assert _pump(qapp, lambda: tab._table.rowCount() == 1)
+        assert fake_sessions[0] == ("launch", ["notepad.exe", "notes.txt"])
+        _act(tab, "bgd_capture_btn")()
+        assert _pump(qapp, lambda: "typed" in tab._controls.toPlainText())   # blank picture -> controls read
+        tab._picture.clicked_at.emit(12, 8)
+        assert _pump(qapp, lambda: ("click", 77, 12, 8) in fake_sessions)
+        _pump(qapp, lambda: not tab._op.busy)
+        _act(tab, "bgd_close_btn")()
+        assert _pump(qapp, lambda: ("close", "s1") in fake_sessions and tab._table.rowCount() == 0)
+        assert tab._session is None
+    finally:
+        tab.dispose()
+        tab.deleteLater()

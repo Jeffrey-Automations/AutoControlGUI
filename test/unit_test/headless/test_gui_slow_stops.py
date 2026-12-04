@@ -411,6 +411,19 @@ def test_slow_op_reports_once_idle_again_and_passes_leading_arguments(owner):
     assert owner.seen[-1] == ("failed", False, error)
 
 
+def test_an_on_done_that_runs_the_next_call_still_hears_of_it(owner):
+    """The first call's ``finished`` arrives after its ``on_done`` started the second: it settled the
+    second call and dropped its callback, so a tab that refreshed after a launch never saw the refresh."""
+    def chain(value):
+        owner.seen.append(("first", value))
+        assert owner.op.run(lambda: 2, on_done=owner.done)
+
+    assert owner.op.run(lambda: 1, on_done=chain)
+    assert pump_until(lambda: ("done", False, 2) in owner.seen)
+    assert owner.seen == [("first", 1), ("done", False, 2)]
+    assert not owner.op.busy
+
+
 def test_work_that_holds_a_widget_is_refused(owner):
     with pytest.raises(TaskUsageError):
         owner.op.run(owner.close)
