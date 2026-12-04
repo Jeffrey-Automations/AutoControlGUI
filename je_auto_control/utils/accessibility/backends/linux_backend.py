@@ -63,6 +63,8 @@ _PROPERTIES = "org.freedesktop.DBus.Properties"
 #: ``GetExtents`` coordinate spaces. 0 is the screen, which is the only one
 #: whose numbers mean anything to a caller about to click them.
 _COORDS_SCREEN = 0
+#: Relative to the accessible's own top-level window: GTK 4 answers only this one (its screen answer is 0, 0).
+COORDS_WINDOW = 1
 
 #: Bit positions in the ``GetState`` bitfield that this backend reads.
 _STATE_ACTIVE = 1
@@ -176,11 +178,11 @@ class _AtspiConnection:
             bits |= int(word) << (32 * index)
         return bits
 
-    def extents(self, reference: Reference) -> Tuple[int, int, int, int]:
-        """``(left, top, width, height)`` in screen pixels, or zeroes."""
+    def extents(self, reference: Reference, coord_type: int = _COORDS_SCREEN) -> Tuple[int, int, int, int]:
+        """``(left, top, width, height)`` in screen pixels (or the ``coord_type`` asked for), or zeroes."""
         try:
             reply = self._call(reference, _COMPONENT, "GetExtents", "u",
-                               [_COORDS_SCREEN])
+                               [int(coord_type)])
         except DBusError:
             # Not every accessible implements Component — a plain text node
             # has no rectangle, and that is not an error.
@@ -201,8 +203,15 @@ class _AtspiConnection:
         return bool(reply and reply[0])
 
     def text(self, reference: Reference) -> Optional[str]:
+        """The accessible's whole text, or ``None`` when it has no Text interface.
+
+        Asked from 0 to its ``CharacterCount``: GTK 4 answers an end of -1 ("to the end", which GTK 3 and
+        Qt accept) with an empty string.
+        """
         try:
-            reply = self._call(reference, _TEXT, "GetText", "ii", [0, -1])
+            count = self.property(reference, "CharacterCount", _TEXT)
+            end = int(count) if isinstance(count, int) and count >= 0 else -1
+            reply = self._call(reference, _TEXT, "GetText", "ii", [0, end])
         except DBusError:
             return None
         return str(reply[0]) if reply else None
@@ -216,6 +225,15 @@ class _AtspiConnection:
     def grab_focus(self, reference: Reference) -> bool:
         reply = self._call(reference, _COMPONENT, "GrabFocus")
         return bool(reply and reply[0])
+
+    def process_id(self, sender: str) -> int:
+        """The process behind an application's bus name, as the bus itself knows it; 0 if it will not say."""
+        try:
+            reply = self._require_bus().call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                             "GetConnectionUnixProcessID", "s", [sender])
+        except DBusError:
+            return 0
+        return int(reply[0]) if reply else 0
 
 
 class LinuxAccessibilityBackend(AccessibilityBackend):

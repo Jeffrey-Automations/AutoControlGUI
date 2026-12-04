@@ -12,8 +12,9 @@ call site:
   item, and reports a cell that is missing as the bug it would be.
 * ``QImage.fromData(data, "JPEG")`` is what the binding accepts, but its stub
   types the format as bytes, which the binding rejects with ``ValueError``.
-  :func:`decoded_image` decodes through ``loadFromData``, whose stub and
-  binding agree on a ``str`` format.
+  :func:`decoded_image` decodes through ``loadFromData`` with a ``str`` format,
+  which the binding takes; PySide6 6.12's stub types that format as bytes too,
+  so the ``str`` is cast for the type checker only.
 * A table refilled while a row is selected keeps the row *number*, so the next
   command went to whichever record had moved there. :func:`kept_selection`
   keeps the record.
@@ -21,7 +22,7 @@ call site:
   that shows it. :func:`as_plain` does so only for text Qt would render.
 """
 from contextlib import contextmanager
-from typing import Iterator, Optional, Sequence, Tuple, cast
+from typing import Any, Iterator, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
 from PySide6.QtGui import QImage
@@ -47,7 +48,7 @@ def filled_item(table: QTableWidget, row: int, column: int) -> QTableWidgetItem:
 def decoded_image(data: bytes, image_format: str) -> QImage:
     """``data`` decoded as ``image_format`` (``"PNG"``, ``"JPEG"``); a null image when it does not decode."""
     image = QImage()
-    image.loadFromData(data, image_format)
+    image.loadFromData(data, cast(Any, image_format))
     return image
 
 

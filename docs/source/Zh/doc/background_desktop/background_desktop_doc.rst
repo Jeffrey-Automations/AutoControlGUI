@@ -1,0 +1,277 @@
+背景桌面（Windows 與 Linux）
+============================
+
+背景桌面讓 AI agent 手動測試應用程式，同時電腦前的人照常工作。AutoControl 在那裡啟動程式、
+看得到它的視窗，並用視窗訊息與 UI Automation 操作它們；不會用到使用者的游標與鍵盤焦點。
+
+不需要虛擬機、Windows 沙箱或第二個工作階段，Windows 家用版也能用；Linux 上透過 Xvfb 運作（見下方「在 Linux 上」）。
+其他平台上 ``background_desktop_support()`` 會說明為什麼不能用。
+
+兩種模式
+--------
+
+**hidden（預設）。** ``CreateDesktopW`` 在互動式視窗站裡建立第二個桌面，程式透過
+``STARTUPINFO.lpDesktop`` 在上面啟動。沒有人在看它，所以那裡的任何東西都碰不到使用者：
+完全不碰使用者的畫面，也不會拿走焦點。但 Windows 只合成螢幕上的那個桌面：
+Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪製的視窗在那裡沒有畫面。
+以 OpenGL、Direct3D 9 到 12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
+仍然擷取為空白的視窗，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+以 GDI 繪製的視窗（包括 Qt Widgets）照常擷取得到。
+
+**offscreen。** 給以 GPU 繪製的應用程式，所有視窗都擷取得到。程式跑在使用者自己的桌面上，
+畫面因此存在，而它的視窗被移到看不到的地方：
+
+* 程式以最小化、不啟用的狀態啟動，第一個視窗在移動期間套上空的視窗區域，
+  直接還原到所有螢幕右緣之外的位置：從來不會畫到螢幕上。視窗事件 hook 會把它在螢幕上建立、
+  或移進螢幕的任何視窗移出去，每秒五次的巡檢會抓到沒有事件通知的視窗。
+* 它的視窗若拿走前景，前景會立刻還給使用者原本的視窗，之後兩秒內持續檢查。
+* 它的視窗不會出現在工作列上。
+* session 開著時，螢幕不會自動關閉。螢幕關閉時 Windows 不合成任何東西，以 GPU 繪製的視窗擷取會是空白，除非是從程式內部取得畫面（見下文）。
+  ``screen_state()`` 會說明原因（``display``：on、off 或 dimmed；``session_locked`` 取自工作階段自己的鎖定旗標），
+  offscreen 的擷取結果也以 ``screen`` 附上。以 ``wake_display=True`` 開啟時，會用一個不移動游標的滑鼠事件
+  把關閉的螢幕打開；使用者的桌面會因此顯示出來，所以預設不開。
+* 使用者的工作階段鎖定時（實際鎖定這台電腦量測）：程式照常繪製（OpenGL 迴圈在鎖定期間畫的每一格都讀回得到），
+  鎖定前就存在的視窗也持續擷取得到新畫面。鎖定期間才建立的視窗不會被合成，擷取為空白；
+  若它以 GPU 繪製，就改從程式內部取得畫面（見下文）。兩種模式下輸入文字、點擊、按鍵、
+  控制項、``set_text`` 與 ``invoke`` 都送到了程式，透過 DevTools 操作的瀏覽器與 Electron App 畫面也照常。
+
+在 Windows 11 上用另一個行程監看的實測：有 OpenGL 區域的 Qt 視窗從未畫到螢幕上、也從未拿著前景。
+以 ``chromium=True`` 啟動、透過 DevTools（見下文）操作的 Edge，在兩種模式下都從未出現在螢幕上、也從未拿走前景。
+
+兩種模式中啟動的一切都收進 job object，關閉 session 會連同子程序一起結束；
+所有碰到視窗的呼叫都由同一條執行緒以實體像素執行。
+
+觀看與操作
+----------
+
+* **畫面**\ 來自 ``PrintWindow``。絕不以 ``BitBlt`` 複製視窗的 DC：在沒有顯示的桌面上，
+  那會讀到使用者真正的螢幕。``blank`` 表示客戶區只有一種顏色。Windows 會縮放的程式
+  （沒有宣告每台螢幕 DPI 感知、而螢幕縮放大於 100%）以自己較小的尺寸繪製：
+  擷取時以它自己的 DPI 感知請它繪製，再把畫面放大到它實際佔的像素，點擊也換算成它自己的座標投遞，
+  所以每個程式的畫面與點擊都是實體像素。
+* **控制項**\ 透過 UI Automation 讀取：角色、名稱、值、是否啟用，以及在畫面座標中的矩形與中心點。
+* **點擊、文字與按鍵**\ 以訊息投遞給視窗：點擊位置的滑鼠移動與按鍵、文字用 ``WM_CHAR``、
+  具名按鍵用 ``WM_KEYDOWN``／``WM_KEYUP``。絕不使用 ``SendInput``：它只會送到使用者正在看的桌面。
+  文字與按鍵送到持有鍵盤焦點的控制項；從未啟用過的視窗（offscreen）沒有焦點，
+  所以送到上一次點擊的位置，並先告訴它已取得焦點。
+* **組合鍵**\ （``ctrl+s``、``alt+f4``、``ctrl+shift+tab`` 等）把修飾鍵按在程式自己的鍵盤狀態裡：
+  這條執行緒的輸入狀態接到程式的輸入狀態上（``AttachThreadInput``），只在程式處理組合鍵時把鍵標成按下
+  （``SetKeyboardState``），不碰使用者實際打字的鍵盤。之前投遞給程式的訊息會先處理完，
+  所以剛輸入的文字不會被當成按著 Ctrl：送出與投遞數量相同的空訊息，因為程式每取一則訊息就會先處理一則送來的訊息。
+* **set_text** 與 **invoke** 改用 UI Automation：在畫面上的某一點設定輸入框的值，
+  或按下按鈕、切換核取方塊、選取項目。不輸入也不點擊，所以在輸入無效的地方也能用
+  （Chromium 網頁只在視窗有焦點時接受投遞的按鍵），點擊時會自己啟用的程式也會留在背景。
+* **Chromium 瀏覽器**\ （Chrome、Edge、Chromium）以 ``chromium=True`` 啟動時，透過它們的 DevTools
+  協定操作，不需要 offscreen 模式，也不需要使用者的螢幕：
+
+  - 未指定 ``--user-data-dir`` 時使用自己的設定檔（關閉時刪除）；否則使用者已開著的瀏覽器會接走請求，
+    在使用者的螢幕上顯示出來。
+  - 啟動時沒有視窗（``--no-startup-window``），給它的網頁之後透過 DevTools 在背景建立的視窗中開啟，
+    所以連啟動時都不會拿走鍵盤焦點。
+  - 在這些視窗裡，網頁範圍內的點擊、文字與按鍵透過 DevTools 直接送給網頁（網頁被告知它有焦點）：
+    沒有任何視窗被點擊、啟用或取得焦點。那裡的 ``set_text`` 與 ``invoke`` 會點擊該位置，
+    設定文字時再全選並插入新文字。點在瀏覽器自己的工具列上，仍是投遞的點擊。
+  - 擷取結果的網頁範圍是瀏覽器自己的合成器畫出的網頁，所以在隱藏桌面、螢幕關閉或工作階段鎖定時，
+    瀏覽器都有完整的畫面。
+  - DevTools 在 ``127.0.0.1`` 上以隨機埠聆聽，埠號寫在設定檔的 ``DevToolsActivePort``；
+    session 開著時，同一台電腦上的其他程式也可以連上它，就像任何除錯埠一樣。瀏覽器唯一的設定檔是這個
+    session 自己的。改用管道而不用埠行不通：瀏覽器啟動時會以新行程重新啟動自己，管道留在舊行程。
+  - 網頁也會開放給 UI Automation，沒有被顯示時仍持續繪製。
+
+* **Electron App**\ （VS Code、Discord、GitHub Desktop 等）以 ``electron=True`` 啟動時，同樣透過 DevTools 操作：
+  自己的 DevTools 埠與自己的設定檔（只允許單一執行個體的 App，否則會把這次啟動交給使用者已開著的那一個），
+  之後網頁的輸入與畫面都和上面一樣。App 會自己開視窗，所以不以無視窗方式啟動；請用 hidden 模式，
+  在那裡它從不出現在螢幕上：offscreen 模式下 Electron 視窗會自己決定位置並顯示，啟動時可能短暫被看到。
+  已用最小的 Electron 37 App 驗證：透過 DevTools 輸入文字、按 Enter 與 ``ctrl+s``，擷取到 WebGL 畫布，
+  兩種模式都沒有拿走焦點。
+
+在 Linux 上
+-----------
+
+Linux 上的 session 是一個專屬的 Xvfb 顯示器（在那裡 ``BackgroundDesktop()`` 會建立 ``XvfbDesktop``）。
+Xvfb 是把畫面畫在記憶體裡的 X 伺服器：
+
+* 在 session 中啟動的程式會拿到它的 ``DISPLAY``，即使在 Wayland 桌面上也被要求使用 X11
+  （``GDK_BACKEND``、``QT_QPA_PLATFORM``、``SDL_VIDEODRIVER``、Chromium 的 ``--ozone-platform``），
+  所以視窗開在那裡。每個程式都在自己的行程群組中啟動；關閉 session 會結束這些群組與伺服器。
+* 軟體 OpenGL 也畫在同一塊記憶體裡，所以以 GPU 繪製的程式也有畫面：Linux 沒有 offscreen 模式，
+  ``mode`` 必須是 ``hidden``。
+* 畫面來自 X 伺服器（``GetImage``；會先把視窗提到最上層，因為 X 不保留被遮住部分的畫面）。
+  點擊、文字與按鍵來自它的 XTEST 擴充：是這個顯示器自己的指標與鍵盤，從來不是使用者的。
+  鍵盤對照表沒有的字元，會暫時把一個空的鍵碼設成它的 keysym 來輸入（和 ``xdotool`` 的做法一樣）。
+  組合鍵在那裡按住真正的修飾鍵。
+* 這個顯示器只接受持有隨機 cookie 的用戶端，cookie 寫在只有使用者能讀的檔案裡（``-auth``），
+  也不聆聽任何 TCP 埠，所以同一台電腦上的其他程式看不到它、也無法對它輸入。
+* 控制項透過 AT-SPI 讀取與操作，而且只限行程屬於 session 所啟動之行程群組的應用程式；
+  矩形是畫面座標（每個控制項在視窗中的位置減去框架的位置，因為 GTK 4 不提供螢幕座標）。
+  GTK 程式由 ``GTK_MODULES`` 接上，Qt 由 ``QT_LINUX_ACCESSIBILITY_ALWAYS_ON`` 接上。
+  控制項需要無障礙匯流排（使用者 D-Bus session 上的 ``at-spi2-core``）；畫面與輸入不需要。
+* 需要 ``Xvfb`` 程式（Debian、Ubuntu：``xvfb``）與 python-Xlib。
+
+已在 Debian 容器中驗證：python-Xlib 程式的畫面、點擊、輸入與 ``ctrl+s``；沒有 cookie 的用戶端被拒絕；
+``glxgears`` 連同 OpenGL 畫面一起擷取；zenity（GTK 4）透過 AT-SPI 讀取、設定輸入框並觸發 OK 按鈕。
+
+從程式內部取得畫面
+------------------
+
+Windows 不合成的視窗（隱藏桌面上的所有視窗、鎖定期間才建立的視窗、螢幕關閉時的所有視窗）沒有畫面可以複製，
+但程式其實照常在繪製。這時 AutoControl 在程式把畫面交給 Windows 之前，從程式內部讀取：
+
+* **OpenGL**：包住 ``SwapBuffers`` 與 ``wglSwapBuffers``，以 ``glReadPixels`` 讀取後緩衝區；
+  讀完後還原程式原本的讀取 framebuffer、pixel pack buffer 與 pack 狀態。
+* **Direct3D 9**：包住 ``IDirect3DDevice9::Present``、``IDirect3DDevice9Ex::PresentEx`` 與
+  ``IDirect3DSwapChain9::Present``；多重取樣的後緩衝區先解析到一般的 render target（``StretchRect``），
+  再複製到系統記憶體（``GetRenderTargetData``）。一般的 Direct3D 9 裝置遵循舊的「裝置遺失」規則：
+  桌面沒有顯示時（隱藏桌面、工作階段鎖定），核心回報桌面已切換，``CreateDevice`` 失敗，每次 ``Present`` 都會遺失裝置。
+  這時 ``Direct3DCreate9`` 改回傳 ``Direct3DCreate9Ex`` 物件，它建出的是到哪裡都能執行的 9Ex 裝置；
+  9Ex 裝置與一般裝置不同的地方，都調整成一般裝置的樣子：MANAGED 的材質、立體材質、立方體材質改在 DEFAULT pool
+  以 ``D3DUSAGE_DYNAMIC`` 建立（仍可鎖定），MANAGED 的頂點與索引緩衝區改在 DEFAULT pool 建立，
+  ``S_PRESENT_OCCLUDED`` 改回傳 ``S_OK``。``Direct3DCreate9`` 在 d3d9.dll 載入時就包住，程式還來不及呼叫。
+  桌面有顯示的程式完全不受影響。
+* **Direct3D 11**：包住 DXGI swap chain 的 ``Present`` 與 ``Present1``，經由 staging texture 複製後緩衝區
+  （flip 與 blit 兩種 swap chain）。
+* **Direct3D 12**：同樣的包裝把當下的後緩衝區複製到 readback buffer。複製在程式自己的 direct queue 上執行
+  （最近一次執行 ``ExecuteCommandLists`` 的那條，這個函式也被包住），所以排在程式畫完之後；以 fence 等待完成。
+* **Vulkan**：程式透過向 loader 要來的函式指標呼叫驅動程式，包裝攔不到，所以改用 AutoControl 自己的 Vulkan layer
+  （``VK_LAYER_AUTOCONTROL_frame_hook``）在 ``vkQueuePresentKHR`` 回應同樣的請求。它在 surface 允許時為
+  swap chain 的影像加上 ``TRANSFER_SRC`` 用途，在程式 present 所等的 semaphore 之後，於同一條 queue
+  把要 present 的影像複製到主機可讀的緩衝區，再改用複製完成時發出的 semaphore 去 present。
+
+**HDR。** 超過 8 位元的後緩衝區在程式內部轉成 8 位元 sRGB：10 位元 SDR 取每個色版的高 8 位元；
+HDR10（PQ、BT.2020）解碼成光線、轉成 BT.709，SDR 白色訂在 203 nits（ITU-R BT.2408），高光柔和地收進白色；
+16 位元浮點（scRGB）是線性光線，同樣處理。swap chain 的色彩空間取程式設定的（包住 ``SetColorSpace1``；
+Vulkan 取 ``imageColorSpace``），沒有的話，Direct3D 取它所在螢幕當下的色彩空間。
+
+**32 位元程式**\ 使用為它們建置的程式庫（``ac_frame_hook_x86.dll``、``ac_vk_layer_x86.dll``）。
+64 位元的 Python 透過該程式自己的 ``LoadLibraryW`` 載入，位址從 32 位元 kernel32 的匯出表讀出。
+暫停中剛建立的 32 位元程式還沒有 kernel32，只有 32 位元的 ntdll（從它的映像對應中找出）：
+先在那個 ntdll 的 ``RtlExitUserThread`` 執行一條它自己的執行緒，啟動整個程序後結束，
+再於程式自己的執行緒仍暫停時載入程式庫。
+
+**載入時機。** session 啟動的程式在執行自己的第一行之前就載入程式庫：64 位元程式仍在暫停時，
+由它自己的一條執行緒載入（這條執行緒也會啟動整個程序，所以程式的靜態匯入都已就位），設定好之後才讓程式繼續，
+最多等五秒；32 位元程式在依上述方式啟動程序後同樣處理。所以程式一開始告訴 swap chain 的事，包括 HDR10 色彩空間，
+都看得到。程式庫不會替程式載入任何 GPU 模組：每個 API 在它的模組出現時才包住，依 loader 的通知
+（``LdrRegisterDllNotification``）。session 的 job 裡其他程式（它啟動的程式的子程序）在擷取結果空白時才載入。
+透過 DevTools 擷取的 Chromium 瀏覽器與 Electron App 不載入。
+
+**Vulkan layer** 是 explicit layer，只有被指名的地方才會載入：session 啟動的每個程式都拿到指名它的環境變數
+（``VK_LOADER_LAYERS_ENABLE``、``VK_INSTANCE_LAYERS``）以及它的位置（``VK_ADD_LAYER_PATH``）；
+``ac_vk_layer_x64.json`` 與 ``ac_vk_layer_x86.json`` 兩份 manifest 讓各個 loader 取用自己架構的程式庫
+（``library_arch``）。不在電腦上註冊任何東西，除非 session 以系統管理員身分執行：loader 在提權的程式裡會忽略
+環境變數指定的 layer 路徑（session 啟動的程式只有在它的 Python 提權時才會提權），這時 session 持有期間會把
+manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``\ （32 位元的登錄在 32 位元檢視），
+這個程序最後一個 session 關閉時，移除它自己加上的項目。
+
+**函式的包裝方式**\ （``native/ac_hook.h``）。x86 與 x64 使用 inline hook（MinHook，原封不動收錄，附 BSD 授權），
+所以用 ``GetProcAddress`` 查函式位址的程式也攔得到。MinHook 不支援 ARM64，所以 ARM64 程式庫建立在不修改程式碼的
+可攜後端上（``ac_hook_portable.c``）：替換虛擬函式表的欄位（程式建立的每一類裝置、swap chain、queue 的表），
+並在每個模組的匯入表（模組載入時再補）以及 ``GetProcAddress`` 的回傳值中換成包裝函式。原生 ARM64 程式取得
+``ac_frame_hook_arm64.dll``，以及 ``native/arm64/`` 裡的 ARM64 Vulkan layer（x64 與 ARM64 程式的 loader 都讀
+``library_arch`` 為 "64" 的 manifest，所以 session 依程式執行檔的架構指定資料夾）。在 ARM64 版 Windows 上由 x64 的
+Python 載入時，程式的 ``LoadLibraryW`` 與 ``RtlExitUserThread`` 從 System32 的 kernel32 與 ntdll 找出，
+方式和 32 位元程式從 SysWOW64 找出相同。
+
+**以最小化啟動的視窗**\ （offscreen 模式讓每個程式以最小化啟動，避免閃現在螢幕上）在 OpenGL 為它建立繪圖表面前，
+先還原到停放位置：包住 ``SetPixelFormat`` 與 ``wglCreateContext``，停放位置由 session 告訴程式庫。
+有些 OpenGL 驅動（實測：AMD）以當下的視窗大小建立繪圖表面，最小化視窗的 0 × 0 就一直不變；
+這類程式之前在 offscreen 模式下什麼都畫不出來。
+只有被要求時才複製一格畫面，其他時候程式沒有額外負擔；等待畫面期間會請視窗重畫
+（只在被要求時才繪製的程式，例如 Qt，否則永遠不會交換緩衝區）。
+請求與畫面經由只有這位使用者的程序能開啟的 section（``Local\AutoControlFrameHook_<pid>``）傳遞；
+section 只保留位址，寫入畫面時才提交所需的分頁。
+
+使用時機：擷取結果是空白，或在隱藏桌面上、程式已載入 GPU API（Windows 在那裡把這類視窗畫成白色）。
+一秒內沒有畫出新畫面的視窗，之後就照原本方式擷取。只會載入 session 自己 job 裡的程式，
+絕不載入使用者自己執行的程式。``AUTOCONTROL_NO_FRAME_HOOK=1`` 可全部關閉。
+
+實測（64 位元與 32 位元，隱藏桌面與 offscreen 模式）：OpenGL（包括透過 ``ctypes`` 繪製、沒有可改寫匯入表的程式，
+以及有 OpenGL 區域的 Qt 視窗）；Direct3D 9 與 9Ex，含多重取樣，以及在隱藏桌面上使用 MANAGED 材質的一般 Direct3D 9 程式；Direct3D 11 的 flip 與 blit swap chain、
+``Present`` 與 ``Present1``、10 位元、HDR10 與 16 位元浮點後緩衝區；Direct3D 12；Vulkan，含 10 位元，
+函式取自 ``vkGetDeviceProcAddr``。每一個都擷取到程式畫的顏色，螢幕開著時每次 0.1 到 0.2 秒
+（擷取要等程式 present 下一格；螢幕關閉時 Windows 把測試程式放慢到約 0.7 秒 present 一次）。
+Vulkan 的 HDR10 與 16 位元浮點 swap chain 是在測試時暫時開啟 Windows HDR 後實測的（否則 surface 不提供 HDR 格式）。
+也以系統管理員身分實際跑過：session 開著時 layer 登錄在 HKLM（兩種檢視），關閉後移除，
+提權的 64 與 32 位元 Vulkan 程式都經由它擷取到畫面。
+
+可攜後端也在這台電腦上實測過，用它的 x64 版本（``python scripts/build_frame_hook.py --portable-x64 DIR``，
+``AUTOCONTROL_FRAME_HOOK_DIR`` 指向 DIR 時優先使用）：上述所有 64 位元情況在兩種模式下都擷取到正確顏色。
+ARM64 程式庫就是這個後端編譯成 ARM64 的版本；已建置（映像確為 ARM64），但沒有 ARM64 電腦可以執行。
+
+程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
+``ac_frame_d3d9ex.c``、``ac_frame_convert.c``、``ac_hook_minhook.c`` 或 ``ac_hook_portable.c`` 與 ``ac_vk_layer.c``；
+x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨套件發佈；所需的 Vulkan 標頭檔
+（Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
+
+限制
+----
+
+* **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
+  請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
+* **Windows 內建的軟體 OpenGL**\ （``GDI Generic``：沒有 GPU 驅動的電腦，例如 CI 執行機）只畫視窗在螢幕上的部分，
+  所以停放在螢幕外的 OpenGL 視窗一直是黑的，從程式內部讀到的也是；這種情況請改用 hidden 模式，那裡擷取得到。
+* **沒有 ARM64 硬體**\ ：ARM64 程式庫已建置，它的後端也在 x64 上實測過，但沒有在 ARM64 電腦上執行過。
+  在 ARM64 上，可攜後端攔不到在程式庫載入前就保存了函式位址的呼叫者；session 啟動的程式會在執行前就載入程式庫。
+  以系統管理員身分同時執行 x64 與 ARM64 Vulkan 程式的 session，會把兩份 manifest 登錄在同一個登錄檢視，
+  loader 可能取到另一份。
+* **防毒軟體**\ 可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
+* 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
+* macOS 沒有背景桌面。
+
+在 Python 中使用
+----------------
+
+.. code-block:: python
+
+    import je_auto_control as ac
+
+    with ac.BackgroundDesktop(mode="offscreen") as desk:
+        desk.launch(["my_qt_app.exe"])
+        window = desk.windows()[0]["window"]          # 等視窗出現
+        picture = desk.capture(window)                 # picture.image 是 Pillow 影像
+        controls = desk.controls(window)
+        field = next(c for c in controls if c["role"] == "edit")
+        desk.set_text(window, *field["center"], "hello")
+        button = next(c for c in controls if c["role"] == "button")
+        desk.invoke(window, *button["center"])         # 或 desk.click(...)：畫面座標
+
+session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
+``open_background_desktop(name=None, mode="hidden")``、``background_launch``、
+``background_windows``、``background_capture``、``background_click``、``background_type``、
+``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
+``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
+
+``window`` 參數可以是視窗清單中的 handle、標題包含的文字，或省略以選最前面有標題的視窗。
+只會選到該 session 的視窗（它的桌面，或 offscreen 模式下它的程式），所以任何輸入都到不了使用者自己的視窗。
+
+動作檔
+------
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
+      ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
+      ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
+      ["AC_background_desktop_close", {"session": "notes-test"}]
+    ]
+
+指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_windows``、
+``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
+Script Builder 把它們列在 **Background Desktop** 分類下。
+
+MCP
+---
+
+同樣的十二個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
+啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+
+GUI
+---
+
+**背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
+啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）、重新整理視窗清單、擷取選取的視窗、
+讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
+點擊畫面就會在視窗的那個位置點一下。關閉分頁會一併關閉它的桌面。

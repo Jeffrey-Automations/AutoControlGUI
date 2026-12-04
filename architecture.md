@@ -419,8 +419,9 @@ destruction clears cached pages without discarding a reopened replacement. Only 
 active page's direct-child ExecutionDetailsSource feeds the collapsible right pane;
 queued updates from old sources are rejected. Diagnostics publishes its existing
 progress and outcomes, while task and cancellation ownership stay with the page.
-AutoControlGUIWidget keeps its constructor and embedding API; MainWindow retains
-the navigation dock and owns the translated execution-details View action.
+AutoControlGUIWidget keeps its constructor and embedding API; MainWindow pins the
+feature Home tab in front of the workspace's tabs (`WorkspaceShell.set_home_page`)
+and owns the translated execution-details View action.
 
 Diagnostics now adopts TaskController with a plain-data runner snapshot and
 READ_SCREEN revalidation. Its run/stop Actions and cached four-language
@@ -669,7 +670,7 @@ safe source strings/references and masks resolved input strings/dynamic keys.
 | `je_auto_control/wrapper/` | Platform-neutral API (`auto_control_mouse/keyboard/screen/image/record/window.py`); `platform_wrapper.py` picks the backend; `backend_contract.py` types the seam; `window_backends/`. |
 | `je_auto_control/{windows,osx,linux_with_x11,linux_wayland}/` | Desktop OS backends; only the running OS's backend is imported. |
 | `je_auto_control/{android,ios}/` | Mobile device control (adb / uiautomator2, WebDriverAgent). |
-| `je_auto_control/gui/` | Optional PySide6 GUI (`[gui]` extra): `main_window.py` (menus, navigation dock, theme), `main_widget.py` (the configured compatibility subclass), `workspace.py` (injectable WorkspaceShell, identity-preserving scroll containers and vector close buttons), `workspace_details.py` (immutable execution snapshots and a passive details pane), `workspace_settings.py` (validated per-user QSettings, injectable in tests), the Qt-free `TabRegistry` in `tab_registry.py` (open caches panels; close detaches and schedules owned panels for destruction, retaining metadata and embedder-supplied widgets), `navigation.py`, `theme.py`, `script_builder/`, `remote_desktop/`, `language_wrapper/`. |
+| `je_auto_control/gui/` | Optional PySide6 GUI (`[gui]` extra): `main_window.py` (menus, the pinned Home tab, theme), `main_widget.py` (the configured compatibility subclass), `workspace.py` (injectable WorkspaceShell, identity-preserving scroll containers and vector close buttons), `workspace_details.py` (immutable execution snapshots and a passive details pane), `workspace_settings.py` (validated per-user QSettings, injectable in tests), the Qt-free `TabRegistry` in `tab_registry.py` (open caches panels; close detaches and schedules owned panels for destruction, retaining metadata and embedder-supplied widgets), `navigation.py` (the Home tab: a card per category with a button per feature, and search), `theme.py`, `script_builder/`, `remote_desktop/`, `language_wrapper/`. |
 | `autocontrol-lsp/` | Separate distribution: language server for `AC_*` action JSON, plus a `vscode/` client. |
 | `native/owner_service/` | Optional Linux owner service in C, not shipped in the wheel. A root guardian (epoch journal, cgroup v2 delegation, client verification, crash recovery) starts a service that authenticates every packet by pidfd, issues leases and runs each helper in its own protected cgroup tree. `build.sh` and an administrator-reviewed manifest build it; `tests/` holds the unprivileged and root acceptance. The Python side is `helper_owner_linux.py`, selected by `owned_channel_factory.py` through a root-owned binding file. |
 | `native/android_helper/` | Android device-side helper in Kotlin, not shipped in the wheel (stage 2 of 4): `core/` holds `FenceLedger` (the epoch fence and per-command settlement `AndroidCommandLease` requires, fenced by a never-repeating generation), `ProtocolHandler`, `PointerGesture` (a swipe fails on its first refused event and always releases the pointer) and `ClientLoop` (one client's I/O error ends only that client), tested on the JVM; `app/` is the instrumentation (shell/root-only socket, fence-aware injector), built into an APK by `.github/workflows/android-helper.yml`. Not wired into the runtime yet; protocol in its `README.md`. |
@@ -860,6 +861,46 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
   → utils/recording_edit (trim / filter / rescale) | utils/semantic_recording (anchors for cross-machine replay)
   → utils/codegen (pytest / python / robot)
 ```
+
+**D. Test an application on a background desktop (Windows; Linux with Xvfb)**
+
+```
+AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
+  → utils/background_desktop/sessions (sessions kept open by name; closed at exit)
+  → BackgroundDesktop(mode): a job object for what it launches, and
+      hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
+      offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows
+                 (park past the screens, hand the focus back, off the taskbar, display kept on)
+  → one thread per session (attached to the hidden desktop; per-monitor DPI aware): window list,
+    PrintWindow capture, posted mouse / WM_CHAR / key messages, UI Automation controls and actions
+  → a capture Windows did not compose (hidden desktop, window made while locked):
+    _framehook.InsideFrames loads native/ac_frame_hook_x64.dll into the job's 64-bit program
+    (MinHook on SwapBuffers / wglSwapBuffers / IDXGISwapChain::Present[1], and for Direct3D 12
+    ID3D12CommandQueue::ExecuteCommandLists) and reads one frame through the section
+    Local\AutoControlFrameHook_<pid>; Vulkan programs answer from native/ac_vk_layer_<arch>.dll, a layer
+    every launched program gets through its environment (VK_ADD_LAYER_PATH, VK_LOADER_LAYERS_ENABLE;
+    _vk_layer.py, which also lists it under HKLM while an elevated session holds it)
+  → launch: the frame hook (x64 or x86, _inject.py) is loaded into a 64-bit program while it is still
+    suspended and into a 32-bit one as soon as its kernel32 is loaded, so it sees the swap chains'
+    colour spaces from the start (a 32-bit one after a thread at its ntdll's RtlExitUserThread has started
+    its process); Direct3D 9 is ac_frame_d3d9.c, plain Direct3D 9 given 9Ex devices where its desktop is not
+    on show ac_frame_d3d9ex.c, HDR conversion ac_frame_convert.c; hooks through ac_hook.h (MinHook on
+    x86/x64, ac_hook_portable.c's virtual/import tables on ARM64, whose layer is in native/arm64/)
+```
+
+Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window
+DC (on a hidden desktop that reads the real screen), and a window handle is only accepted when it
+belongs to the session (its desktop, or off-screen a process of its job). The off-screen mode exists
+because Windows composes only the desktop on screen: GPU-drawn windows have no picture elsewhere,
+except what the frame hook or the Vulkan layer reads from inside an OpenGL, Direct3D 11 or 12 or
+Vulkan program. They are the only native libraries this path puts into another process; it is only ever loaded into a process of the
+session's own job, never one the user runs, and `AUTOCONTROL_NO_FRAME_HOOK=1` turns it off.
+Chromium browsers launched with `chromium=True` are driven through DevTools (`_chromium.py`) instead.
+
+On Linux `BackgroundDesktop()` makes an `XvfbDesktop` (`_xvfb.py`): its own Xvfb (`-displayfd`, a
+cookie file of the user's alone, no TCP), programs in process groups of their own with `DISPLAY` and
+X11 forced, pictures by `GetImage`, input by XTEST (`_xinput.py`) on the session's thread, controls by
+AT-SPI filtered to the session's process groups (`_xcontrols.py`).
 
 ## 5. Extension points
 

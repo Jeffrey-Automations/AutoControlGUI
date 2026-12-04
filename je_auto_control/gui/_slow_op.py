@@ -152,6 +152,7 @@ class SlowOp(QObject):
         super().__init__(owner)
         self._controller = controller
         self._busy = False
+        self._calls = 0
         self._on_done = _WeakCall(None)
         self._on_error = _WeakCall(None)
 
@@ -183,11 +184,14 @@ class SlowOp(QObject):
                 else functools.partial(_call, work))
         handle = controller.submit(call, owner=self, timeout_s=timeout_s, discard=discard)
         self._busy = True
+        self._calls += 1
         self._on_done = _WeakCall(on_done, args)
         self._on_error = _WeakCall(on_error, args)
         handle.result.connect(self._deliver_result)
         handle.error.connect(self._deliver_error)
-        handle.finished.connect(self._settle)
+        # The call's own number: an ``on_done`` that runs the next call has
+        # already started that one when this call's ``finished`` arrives.
+        handle.finished.connect(weak_slot(self._settle_call, self._calls))
         self.busy_changed.emit(True)
         return True
 
@@ -201,6 +205,11 @@ class SlowOp(QObject):
         self._settle()
         if not on_error(error):
             _log_failure(error)
+
+    def _settle_call(self, number: int) -> None:
+        """GUI thread: call ``number`` finished; settle it unless a later call is already out."""
+        if number == self._calls:
+            self._settle()
 
     def _settle(self) -> None:
         """GUI thread: the call reported (or was cancelled); accept the next one."""
