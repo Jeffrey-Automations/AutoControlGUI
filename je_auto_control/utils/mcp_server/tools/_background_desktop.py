@@ -59,8 +59,10 @@ def _blank_hint(screen: Any) -> str:
                 "GPU-drawn windows never do: read ac_background_desktop_controls, or open the desktop with "
                 "mode=offscreen.")
     if screen.get("session_locked"):
-        return (" -- the user's session is locked, so Windows composes nothing and GPU-drawn windows have no "
-                "picture until it is unlocked; the controls still read.")
+        return (" -- the user's session is locked: a GPU-drawn window keeps the picture it had before the lock, "
+                "but what it draws while locked does not arrive until the user unlocks. Typing, clicks, "
+                "ac_background_desktop_controls, set_text and invoke still work; a browser or Electron app "
+                "launched with chromium/electron=true is pictured through DevTools anyway.")
     if screen.get("display") == "off":
         return (" -- the user's display is off, so Windows composes nothing; reopen with wake_display=true "
                 "(the desktop is then on show) or wait for it, and read the controls meanwhile.")

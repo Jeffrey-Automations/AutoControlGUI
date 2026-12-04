@@ -1,10 +1,12 @@
 """Whether the user's screen is being composed: the display's power state, a locked session, waking it.
 
-Windows composes nothing while the display is off or the session is locked, so a GPU-drawn window in
-the off-screen mode then has no picture. These tell an agent why a capture came back blank, and can
-turn the display back on when asked.
+Windows composes nothing while the display is off, so a GPU-drawn window in the off-screen mode then has
+no picture. While the session is locked it keeps a window's last picture, but frames drawn after the
+lock never reach it (measured: an animated OpenGL window stayed black, typing and UI Automation still
+worked). These tell an agent why a capture came back blank, and can turn the display back on when asked.
 """
 import ctypes
+import struct
 import sys
 import time
 from ctypes import wintypes
@@ -22,6 +24,9 @@ _WS_POPUP = 0x80000000
 _DESKTOP_READOBJECTS = 0x0001
 _UOI_NAME = 2
 _INPUT_MOUSE, _MOUSEEVENTF_MOVE = 0, 0x0001
+_WTS_SESSION_INFO_EX = 25
+_WTS_FLAGS_OFFSET = 16
+_WTS_SESSIONSTATE_LOCK, _WTS_SESSIONSTATE_UNLOCK = 0, 1
 #: How long waking waits for the display to report it is on.
 WAKE_WAIT_S = 3.0
 
@@ -109,8 +114,43 @@ class DisplayWatcher:
             self._window = None
 
 
+def lock_flag_locked(info: bytes) -> Optional[bool]:
+    """Read ``WTSINFOEXW``'s ``SessionFlags``: ``True`` locked, ``False`` unlocked, ``None`` if it says neither.
+
+    The level-1 record follows ``Level`` at an 8-byte boundary (it holds 64-bit times), so the flags are the
+    fifth 32-bit word.
+    """
+    if len(info) < _WTS_FLAGS_OFFSET + 4:
+        return None
+    flags = struct.unpack_from("<i", info, _WTS_FLAGS_OFFSET)[0]
+    return {_WTS_SESSIONSTATE_LOCK: True, _WTS_SESSIONSTATE_UNLOCK: False}.get(flags)
+
+
 def session_locked() -> bool:
-    """Whether the desktop taking input is not the user's (the session is locked, or a secure desktop is up)."""
+    """Whether the user's session is locked, as the session itself reports it.
+
+    Not whether the desktop taking input is another: since Windows 10 the lock screen is a window of the
+    user's own desktop, which therefore stays the input desktop while locked. A secure desktop (a UAC
+    prompt, Ctrl+Alt+Del) is counted as locked too.
+    """
+    wtsapi32, kernel32 = ctypes.WinDLL("wtsapi32"), ctypes.WinDLL("kernel32")
+    wtsapi32.WTSQuerySessionInformationW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+                                                     ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+    wtsapi32.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+    buffer, size = ctypes.c_void_p(), wintypes.DWORD()
+    if wtsapi32.WTSQuerySessionInformationW(None, kernel32.WTSGetActiveConsoleSessionId(), _WTS_SESSION_INFO_EX,
+                                            ctypes.byref(buffer), ctypes.byref(size)):
+        try:
+            locked = lock_flag_locked(ctypes.string_at(buffer, size.value))
+        finally:
+            wtsapi32.WTSFreeMemory(buffer)
+        if locked:
+            return True
+    return _secure_desktop_up()
+
+
+def _secure_desktop_up() -> bool:
+    """Whether the desktop taking input is not the user's (a secure desktop is up)."""
     user32 = _user32()
     desktop = user32.OpenInputDesktop(0, False, _DESKTOP_READOBJECTS)
     if not desktop:

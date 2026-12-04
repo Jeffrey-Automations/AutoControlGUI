@@ -199,10 +199,21 @@ def test_a_chord_is_its_modifiers_and_its_key():
         desktop._chord("q+s")
 
 
+@pytest.mark.skipif(not _WINDOWS, reason="WTS session flags")
+def test_the_session_lock_flag_is_read_past_the_records_padding():
+    import struct
+    from je_auto_control.utils.background_desktop._screen import lock_flag_locked
+    record = struct.pack("<iiiii", 1, 0, 1, 0, 0)                 # Level, padding, SessionId, State, Flags
+    assert lock_flag_locked(record) is True
+    assert lock_flag_locked(record[:16] + struct.pack("<i", 1)) is False
+    assert lock_flag_locked(record[:16] + struct.pack("<i", -1)) is None
+    assert lock_flag_locked(b"short") is None
+
+
 def test_a_blank_capture_says_why():
     from je_auto_control.utils.mcp_server.tools._background_desktop import _blank_hint
     assert "mode=offscreen" in _blank_hint(None)
-    assert "locked" in _blank_hint({"display": "on", "session_locked": True})
+    assert "before the lock" in _blank_hint({"display": "on", "session_locked": True})
     assert "wake_display" in _blank_hint({"display": "off", "session_locked": False})
 
 
