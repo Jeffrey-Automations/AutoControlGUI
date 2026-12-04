@@ -103,7 +103,9 @@ def background_desktop_tools() -> List[MCPTool]:
         MCPTool(
             name="ac_background_desktop_open",
             description=("Open a background desktop for testing an application without touching the "
-                         "user's screen, cursor or keyboard focus. Returns {session}. Windows only. "
+                         "user's screen, cursor or keyboard focus. Returns {session}. Windows, or Linux with "
+                         "Xvfb (there every window, GPU-drawn ones included, draws on the session's own Xvfb "
+                         "display, and mode must be hidden). "
                          "mode=hidden (default): a desktop of its own. mode=offscreen: for Qt, Chromium, "
                          "Electron and other GPU-drawn apps, which capture blank when hidden; their windows "
                          "run on the user's desktop parked past the screens' edge, off the taskbar, and "

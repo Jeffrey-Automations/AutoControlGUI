@@ -2207,7 +2207,7 @@ traditional_chinese_word_dict.update({
     "bgd_status_busy": "上一個指令還在執行。",
     "bgd_status_error": "失敗",
     "bgd_click_hint": "點畫面上的位置，就會在視窗的那個位置點一下。",
-    "bgd_unsupported": "背景桌面只支援 Windows。",
+    "bgd_unsupported": "背景桌面需要 Windows，或裝有 Xvfb 的 Linux。",
     "bgd_mode_label": "模式：",
     "bgd_mode_hidden": "隱藏桌面（完全不碰你的畫面）",
     "bgd_mode_offscreen": "螢幕外（給用 GPU 繪製的程式：Qt、Chromium、遊戲）",

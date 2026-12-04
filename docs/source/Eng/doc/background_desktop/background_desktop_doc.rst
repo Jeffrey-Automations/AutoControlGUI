@@ -1,5 +1,5 @@
-Background Desktop (Windows)
-============================
+Background Desktop (Windows and Linux)
+======================================
 
 A background desktop is where an AI agent tests an application by hand while
 the person at the machine keeps working. AutoControl starts the program there,
@@ -7,8 +7,8 @@ sees its windows and drives them by window messages and UI Automation; the
 user's cursor and keyboard focus are not used.
 
 It needs no virtual machine, Windows Sandbox or second session: it works on
-Windows Home. Elsewhere ``background_desktop_support()`` says why it is not
-available (on Linux, run the application under Xvfb instead).
+Windows Home, and on Linux with Xvfb (see `On Linux`_). Elsewhere
+``background_desktop_support()`` says why it is not available.
 
 Two modes
 ---------
@@ -117,6 +117,44 @@ Seeing and driving
     launch them without ``chromium=True``; off-screen they work as any GPU
     application.
 
+On Linux
+--------
+
+A session on Linux is an Xvfb display of its own (``BackgroundDesktop()``
+makes one there; the class is ``XvfbDesktop``). Xvfb is an X server that draws
+into memory:
+
+* Programs launched in the session get its ``DISPLAY`` and are told to use X11
+  even on a Wayland desktop (``GDK_BACKEND``, ``QT_QPA_PLATFORM``,
+  ``SDL_VIDEODRIVER``, Chromium's ``--ozone-platform``), so their windows
+  open there. Each starts in a process group of its own; closing the session
+  ends those groups and the server.
+* Software OpenGL draws into the same memory, so GPU-drawn programs have
+  pictures too: there is no off-screen mode on Linux, and ``mode`` must be
+  ``hidden``.
+* Pictures come from the X server (``GetImage``; the window is raised first,
+  since X keeps no picture of what is covered). Clicks, text and keys come
+  from its XTEST extension: the display's own pointer and keyboard, never the
+  user's. A character the keyboard map has no key for is typed by giving a
+  spare keycode its keysym, as ``xdotool`` does. Chords hold real modifier
+  keys there.
+* The display accepts only clients holding a random cookie, written to a
+  file only the user can read (``-auth``), and listens on no TCP port, so no
+  other program on the machine can see it or type into it.
+* Controls are read and acted on through AT-SPI, only for applications whose
+  process belongs to a process group the session launched; rectangles are in
+  the picture's coordinates (each control's position in its window less the
+  frame's, since GTK 4 has no screen coordinates to give). GTK applications are
+  bridged by ``GTK_MODULES``, Qt by ``QT_LINUX_ACCESSIBILITY_ALWAYS_ON``. The
+  controls need an accessibility bus (``at-spi2-core`` on the user's D-Bus
+  session); the pictures and input do not.
+* It needs the ``Xvfb`` program (Debian and Ubuntu: ``xvfb``) and python-Xlib.
+
+Verified in a Debian container: a python-Xlib program's picture, clicks,
+typing and ``ctrl+s``; a client without the cookie refused; ``glxgears``
+captured with its OpenGL drawing; zenity (GTK 4) read, its entry set and its OK
+button invoked through AT-SPI.
+
 Limits
 ------
 
@@ -127,6 +165,8 @@ Limits
   blank until the user unlocks; their controls still read.
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
+* A GTK 4 entry reads back no value through AT-SPI; setting it works.
+* macOS has no background desktop.
 
 From Python
 -----------

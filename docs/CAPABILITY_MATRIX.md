@@ -201,7 +201,7 @@ without a compatibility window.
 | Image and anchor locators | beta | CI | CI | implementation | implementation |
 | Accessibility locator | beta | CI | CI/AT-SPI | CI/AT-SPI | CI (tree read) |
 | Window management | beta | CI | CI/openbox | unavailable | CI (listing) |
-| Background desktop (hidden or off-screen, posted input, UIA actions) | experimental | CI (Tk window, both modes) | unavailable | unavailable | unavailable |
+| Background desktop (hidden or off-screen, posted input, UIA actions; Linux: own Xvfb, XTEST, AT-SPI) | experimental | CI (Tk window, both modes) | CI/Xvfb (python-Xlib window) | Xvfb (X11 clients) | unavailable |
 | Recorder | beta | CI | implementation | unavailable | CI |
 | Reports, trace, failure bundle | stable | CI | CI | CI | platform-neutral |
 | REST, MCP, scheduler | beta | CI | CI | CI | platform-neutral |

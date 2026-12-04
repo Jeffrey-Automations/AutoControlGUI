@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261204-05 | 2026-12-04 | Background desktops on Linux: an Xvfb display of the session's own | #decision #agent #linux | [2026-12](2026-12.md) |
 | U-20261204-04 | 2026-12-04 | Drive Chromium browsers on a background desktop through DevTools | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-03 | 2026-12-04 | Lift what the background desktop could lift: chords, screen state, Chromium profiles | #decision #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-02 | 2026-12-04 | Capture GPU-drawn applications in an off-screen background desktop | #decision #agent #windows | [2026-12](2026-12.md) |

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Background desktops on Linux: `BackgroundDesktop()` there is an Xvfb display of the session's own
+  (`XvfbDesktop`), reachable only with a random cookie, with programs told to use X11 even on Wayland;
+  pictures from the X server (OpenGL included), clicks, text, keys and chords through XTEST, and
+  controls, `set_text` and `invoke` through AT-SPI for the session's own processes.
+
 - Background desktops drive Chromium browsers launched with `chromium=True` through DevTools (a
   standard-library WebSocket client on a loopback port): the browser starts windowless and its pages
   open in background windows, clicks, text, keys, `set_text` and `invoke` inside a page go to the page,

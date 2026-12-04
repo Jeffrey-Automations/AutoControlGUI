@@ -2198,7 +2198,7 @@ simplified_chinese_word_dict.update({
     "bgd_status_busy": "上一个命令还在执行。",
     "bgd_status_error": "失败",
     "bgd_click_hint": "点击画面上的位置，就会在窗口的那个位置点击。",
-    "bgd_unsupported": "后台桌面只支持 Windows。",
+    "bgd_unsupported": "后台桌面需要 Windows，或装有 Xvfb 的 Linux。",
     "bgd_mode_label": "模式：",
     "bgd_mode_hidden": "隐藏桌面（完全不碰你的屏幕）",
     "bgd_mode_offscreen": "屏幕外（给用 GPU 绘制的程序：Qt、Chromium、游戏）",

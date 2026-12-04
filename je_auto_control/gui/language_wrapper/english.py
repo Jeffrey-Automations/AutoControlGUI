@@ -2268,7 +2268,7 @@ english_word_dict.update({
     "bgd_status_busy": "Still working on the last command.",
     "bgd_status_error": "Failed",
     "bgd_click_hint": "Click the picture to click the window at that spot.",
-    "bgd_unsupported": "Background desktops need Windows.",
+    "bgd_unsupported": "Background desktops need Windows, or Linux with Xvfb.",
     "bgd_mode_label": "Mode:",
     "bgd_mode_hidden": "Hidden desktop (never touches your screen)",
     "bgd_mode_offscreen": "Off-screen (for GPU-drawn apps: Qt, Chromium, games)",
