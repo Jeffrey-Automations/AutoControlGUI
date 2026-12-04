@@ -75,7 +75,7 @@ def type_scale_rules(point_size: int) -> str:
         f'QLabel[role="sectionTitle"], QGroupBox {{ font-size: {size + 1}pt; }}',
         f'QLabel[role="emptyMessage"] {{ font-size: {size + 2}pt; }}',
         f'QLabel[role="hint"], QLabel[role="pageSubtitle"] {{ font-size: {max(size - 1, 8)}pt; }}',
-        f'#NavigationBrand {{ font-size: {size + 3}pt; }}',
+        f'#FeatureHomeBrand {{ font-size: {size + 6}pt; }}',
     ))
 
 
@@ -176,18 +176,20 @@ QProgressBar {{ background-color: {surface_raised}; border: 0; border-radius: {s
 QProgressBar::chunk {{ background-color: {accent}; border-radius: {small}px; }}
 QStatusBar {{ background-color: {window}; border-top: 1px solid {border}; color: {text_muted}; }}
 
-#NavigationPanel {{ background-color: {surface}; border-right: 1px solid {border}; }}
-#NavigationPanel QTreeWidget {{ background-color: {surface}; border: 0; border-radius: 0; }}
-#NavigationPanel QTreeWidget::item {{ padding: {half}px {spacing}px; margin: 1px 0; }}
-#NavigationPanel QTreeWidget::item:selected {{ background-color: {selection}; color: {text}; }}
-#NavigationPanel QLineEdit {{ background-color: {window}; }}
-#NavigationBrand {{ font-weight: 600; color: {text}; padding: {half}px {small}px {spacing}px {small}px; }}
-#NavigationEmpty {{ color: {text_muted}; padding: {wide}px; }}
-#NavigationRail {{ background-color: {surface}; border-right: 1px solid {border}; }}
-#NavigationRail QToolButton {{ background: transparent; border: 0; border-radius: {radius}px; padding: {half}px; }}
-#NavigationRail QToolButton:hover {{ background-color: {hover}; }}
-#NavigationRail QToolButton:checked {{ background-color: {selection}; }}
-#NavigationOverlay, #DetailsOverlay {{ background-color: {surface}; border: 1px solid {border}; }}
+#FeatureHome {{ background-color: {window}; }}
+#FeatureHomeBrand {{ font-weight: 600; color: {text}; }}
+#FeatureHomeSearch {{ background-color: {surface}; padding: {half}px {spacing}px; min-width: 200px; }}
+#FeatureHomeEmpty {{ color: {text_muted}; padding: {wide}px; }}
+#FeatureCard QPushButton#FeatureTile {{ background-color: {window}; border: 1px solid {border};
+    border-radius: {radius_large}px; padding: {half}px {wide}px; }}
+#FeatureCard QPushButton#FeatureTile:hover {{ background-color: {hover}; border-color: {accent}; }}
+#FeatureCard QPushButton#FeatureTile:focus {{ border-color: {accent}; }}
+#FeatureCard QPushButton#FeatureTile[open="true"] {{ border-color: {accent}; color: {accent}; font-weight: 600; }}
+QToolButton#WorkspaceCornerButton {{ background: transparent; border: 0; border-radius: {radius}px;
+    padding: {half}px; margin: 0 {half}px; }}
+QToolButton#WorkspaceCornerButton:hover {{ background-color: {hover}; }}
+QToolButton#WorkspaceCornerButton:checked {{ background-color: {selection}; }}
+#DetailsOverlay {{ background-color: {surface}; border: 1px solid {border}; }}
 #ExecutionDetails {{ background-color: {surface}; border: 0; border-left: 1px solid {border}; }}
 """
 

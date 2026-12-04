@@ -1,15 +1,10 @@
-"""Small line icons drawn in code, so the navigation rail ships no image files and follows the theme."""
+"""Small line icons drawn in code, so the window ships no image files for them and they follow the theme."""
 from typing import Callable, Dict
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 
 _Painter = Callable[[QPainter, float], None]
-
-
-def _menu(painter: QPainter, side: float) -> None:
-    for fraction in (0.3, 0.5, 0.7):
-        painter.drawLine(QPointF(side * 0.2, side * fraction), QPointF(side * 0.8, side * fraction))
 
 
 def _search(painter: QPainter, side: float) -> None:
@@ -33,7 +28,7 @@ def _chevron_up(painter: QPainter, side: float) -> None:
 
 
 GLYPHS: Dict[str, _Painter] = {
-    "menu": _menu, "search": _search, "details": _details,
+    "search": _search, "details": _details,
     "chevron_down": _chevron_down, "chevron_up": _chevron_up,
 }
 

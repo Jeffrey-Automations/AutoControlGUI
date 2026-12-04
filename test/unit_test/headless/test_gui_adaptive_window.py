@@ -1,4 +1,4 @@
-"""The window rearranges its panes by width: docked when wide, drawers and a rail when narrow."""
+"""The window leads with the feature home page and moves the details into a drawer when narrow."""
 import os
 
 import pytest
@@ -44,14 +44,12 @@ def _resize(qapp, window, width, height=700):
         qapp.processEvents()
 
 
-def test_a_wide_window_docks_both_panes(window_factory, qapp):
+def test_a_wide_window_docks_the_details(window_factory, qapp):
     from je_auto_control.gui.adaptive.breakpoints import WidthClass
     build, _settings = window_factory
     window = build()
     layout, shell = window._adaptive, window.auto_control_gui_widget
     assert layout.width_class is WidthClass.EXPANDED
-    assert not layout.rail.isVisible()
-    assert not window._navigation_dock.isHidden()
     assert not shell.details_overlay
     shell.set_details_visible(True)
     assert shell.details.parentWidget() is shell._splitter
@@ -67,7 +65,6 @@ def test_a_medium_window_opens_details_as_a_drawer(window_factory, qapp):
     assert shell.details_overlay
     assert shell.details_visible(), "the details stay open when they move into the drawer"
     assert shell._details_drawer.content() is shell.details
-    assert not window._navigation_dock.isHidden(), "the navigation stays docked at medium width"
     shell._details_drawer.close_drawer()      # what Escape and a click on the scrim do
     assert not shell.details_visible()
     assert not window._details_action.isChecked()
@@ -79,56 +76,46 @@ def test_a_medium_window_opens_details_as_a_drawer(window_factory, qapp):
     assert shell.details_visible(), "back in the column, still open"
 
 
-def test_a_compact_window_swaps_the_docked_list_for_a_rail_and_a_drawer(window_factory, qapp):
-    build, settings = window_factory
+def test_the_home_page_is_pinned_first_and_has_no_close_button(window_factory, qapp):
+    from PySide6.QtWidgets import QTabBar
+    build, _settings = window_factory
+    window = build()
+    shell, home = window.auto_control_gui_widget, window.feature_home
+    assert shell.home_page is home
+    assert shell.tabs.widget(0) is home
+    assert shell.tabs.currentWidget() is home, "the window opens on the home page"
+    assert shell.current_tab_key() is None
+    for side in (QTabBar.ButtonPosition.LeftSide, QTabBar.ButtonPosition.RightSide):
+        assert shell.tabs.tabBar().tabButton(0, side) is None
+    assert sorted(home.visible_keys()) == sorted(entry["key"] for entry in shell.list_registered_tabs())
+
+
+def test_choosing_a_card_opens_its_tab_after_the_home_page(window_factory, qapp):
+    build, _settings = window_factory
+    window = build()
+    shell, home = window.auto_control_gui_widget, window.feature_home
+    for entry in shell.list_registered_tabs():
+        if entry["visible"]:
+            shell.close_tab(entry["key"])
+    qapp.processEvents()
+    assert shell.tabs.count() == 1, "closing every feature tab leaves the home page"
+    home.button_for("variables").click()
+    assert shell.current_tab_key() == "variables"
+    assert shell.tabs.widget(0) is home
+    assert shell.tabs.indexOf(shell.tabs.currentWidget()) == 1
+    assert home.button_for("variables").property("open") is True
+    window._search_action.trigger()                # Ctrl+K
+    assert shell.tabs.currentWidget() is home
+
+
+def test_a_compact_window_keeps_the_tabs_full_width(window_factory, qapp):
+    build, _settings = window_factory
     window = build()
     layout, shell = window._adaptive, window.auto_control_gui_widget
     _resize(qapp, window, 600)
     assert layout.compact
-    assert layout.rail.isVisible()
-    assert window._navigation_dock.isHidden()
-    assert layout.navigation_preferred, "hiding the dock for width is not the user's choice"
-    assert not window._sidebar_action.isChecked()
-    window._sidebar_action.trigger()          # Ctrl+B
-    assert layout.drawer.is_open
-    assert window._sidebar_action.isChecked()
-    assert layout.panel.visible_keys() == window.navigation.visible_keys()
-    layout.panel.feature_activated.emit("variables")
-    assert shell.current_tab_key() == "variables"
-    assert not layout.drawer.is_open, "choosing a feature closes the drawer"
-    window.close()
-    assert str(settings.value("workspace/navigation_visible")).lower() == "true"
-
-
-def test_ctrl_k_opens_the_list_wherever_it_lives(window_factory, qapp):
-    build, _settings = window_factory
-    window = build()
-    layout = window._adaptive
-    window._sidebar_action.trigger()
-    assert window._navigation_dock.isHidden()
-    assert not layout.navigation_preferred
-    window._search_action.trigger()
-    assert not window._navigation_dock.isHidden(), "a wide window shows the docked list again"
-    assert layout.navigation_preferred
-    _resize(qapp, window, 600)
-    window._search_action.trigger()
-    assert layout.drawer.is_open
-    _resize(qapp, window, 1300)
-    assert not layout.drawer.is_open, "widening the window closes the drawer"
-    assert not window._navigation_dock.isHidden()
-
-
-def test_a_hidden_preference_survives_a_compact_spell(window_factory, qapp):
-    build, settings = window_factory
-    window = build()
-    window._sidebar_action.trigger()
-    _resize(qapp, window, 600)
-    window._sidebar_action.trigger()
-    window._adaptive.drawer.close_drawer()
-    _resize(qapp, window, 1300)
-    assert window._navigation_dock.isHidden(), "the user hid it before the window narrowed"
-    window.close()
-    assert str(settings.value("workspace/navigation_visible")).lower() == "false"
+    assert shell.details_overlay
+    assert shell.width() >= 560
 
 
 def test_resizing_near_a_boundary_does_not_flip_back_and_forth(window_factory, qapp):
@@ -142,16 +129,23 @@ def test_resizing_near_a_boundary_does_not_flip_back_and_forth(window_factory, q
     assert seen == [WidthClass.MEDIUM.value]
 
 
-def test_the_rail_icons_follow_the_theme(window_factory, qapp):
+def test_the_details_toggle_beside_the_tabs_follows_the_theme(window_factory, qapp):
+    from PySide6.QtCore import Qt
     build, _settings = window_factory
     window = build()
-    action = window._adaptive.menu_action
+    shell = window.auto_control_gui_widget
+    button = shell.tabs.cornerWidget(Qt.Corner.TopRightCorner)
+    assert button is window._details_button
+    assert button.defaultAction() is window._details_action
+    action = window._details_action
     before = action.icon().pixmap(20, 20).toImage()
     window.set_theme("light")
     after = action.icon().pixmap(20, 20).toImage()
     assert not action.icon().isNull()
     assert before != after
     assert action.toolTip()
+    button.click()
+    assert shell.details_visible()
 
 
 def test_a_drawer_closes_on_a_click_beside_its_panel_only(qapp):

@@ -1,4 +1,4 @@
-"""Theme tokens, the navigation panel's search, and the window that hosts both."""
+"""Theme tokens, the home page's category cards and search, and the window that hosts both."""
 import json
 import os
 import pathlib
@@ -31,7 +31,7 @@ def test_the_stylesheet_is_complete(tokens):
     assert sheet.count("{") == sheet.count("}")
     for colour in (tokens.window, tokens.surface, tokens.text, tokens.accent, tokens.border, tokens.selection):
         assert colour in sheet
-    assert "#NavigationPanel" in sheet
+    assert "#FeatureCard" in sheet
     assert "QTabBar::tab:selected" in sheet
 
 
@@ -63,7 +63,7 @@ def test_text_contrast_is_readable_in_both_themes():
         assert contrast(tokens.accent_text, tokens.accent) >= 4.5, tokens.name
 
 
-# --- navigation panel --------------------------------------------------------
+# --- home page cards -----------------------------------------------------------
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -76,34 +76,48 @@ def qapp():
 
 @pytest.fixture
 def panel(qapp):
-    from je_auto_control.gui.navigation import NavigationPanel
-    navigation = NavigationPanel()
-    navigation.set_entries(ENTRIES, CATEGORIES)
-    yield navigation
-    navigation.deleteLater()
+    from je_auto_control.gui.navigation import FeatureHome
+    home = FeatureHome()
+    home.set_entries(ENTRIES, CATEGORIES)
+    yield home
+    home.deleteLater()
 
 
-def test_every_entry_is_listed_under_its_category(panel):
+def test_every_entry_is_on_its_category_card(panel):
     assert panel.visible_keys() == ["record", "usb_devices", "usb_browser", "live_hud"]
-    groups = [panel.tree.topLevelItem(i).text(0) for i in range(panel.tree.topLevelItemCount())]
-    assert groups == ["Core", "System", "Detection"]          # an unlisted category comes last
+    assert panel.card_titles() == ["Core", "System", "Detection"]   # an unlisted category comes last
+    assert [card.count.text() for card in panel.cards] == ["1", "2", "1"]
+
+
+def test_an_open_feature_is_marked_on_its_card(panel):
+    assert panel.button_for("record").property("open") is True
+    assert not panel.button_for("usb_devices").property("open")
+    reopened = [dict(entry, visible=entry["key"] == "usb_devices") for entry in ENTRIES]
+    button = panel.button_for("usb_devices")
+    panel.set_entries(reopened, CATEGORIES)
+    assert panel.button_for("usb_devices") is button, "an open-state change updates the cards in place"
+    assert button.property("open") is True
+    assert not panel.button_for("record").property("open")
 
 
 def test_search_matches_title_key_and_category(panel):
     assert panel.apply_filter("usb") == 2
     assert panel.visible_keys() == ["usb_devices", "usb_browser"]
-    assert panel.apply_filter("USB brow") == 1                 # every word, any case
-    assert panel.apply_filter("live_hud") == 1                 # the key as written in scripts
-    assert panel.apply_filter("system") == 2                   # the category name
+    assert panel.card_titles() == ["System"]                    # cards with no match are hidden
+    assert panel.cards[1].count.text() == "2"
+    assert panel.apply_filter("USB brow") == 1                  # every word, any case
+    assert panel.cards[1].count.text() == "1 / 2"
+    assert panel.apply_filter("live_hud") == 1                  # the key as written in scripts
+    assert panel.apply_filter("system") == 2                    # the category name
     assert panel.apply_filter("") == 4
 
 
-def test_no_match_shows_the_empty_state_instead_of_a_blank_list(panel):
+def test_no_match_shows_the_empty_state_instead_of_blank_cards(panel):
     assert panel.apply_filter("zzz") == 0
-    assert panel.tree.isHidden()
+    assert panel.cards_area.isHidden()
     assert not panel.empty.isHidden()
     panel.apply_filter("")
-    assert not panel.tree.isHidden()
+    assert not panel.cards_area.isHidden()
     assert panel.empty.isHidden()
 
 
@@ -115,21 +129,36 @@ def test_return_in_the_search_box_opens_the_first_match(panel):
     assert chosen == ["usb_devices"]
     panel.search.setText("zzz")
     panel.search.returnPressed.emit()
-    assert chosen == ["usb_devices"]                           # nothing to open
+    assert chosen == ["usb_devices"]                            # nothing to open
 
 
-def test_clicking_a_category_heading_opens_nothing(panel):
+def test_clicking_a_feature_button_opens_it(panel):
     chosen = []
     panel.feature_activated.connect(chosen.append)
-    panel.tree.itemClicked.emit(panel.tree.topLevelItem(0), 0)
-    panel.tree.itemClicked.emit(panel.tree.topLevelItem(0).child(0), 0)
-    assert chosen == ["record"]
+    panel.button_for("live_hud").click()
+    assert chosen == ["live_hud"]
 
 
-def test_a_search_survives_the_list_being_refreshed(panel):
+def test_a_search_survives_the_cards_being_refreshed(panel):
     panel.search.setText("usb")
-    panel.set_entries(ENTRIES, CATEGORIES)                     # what a tab opening triggers
+    panel.set_entries(ENTRIES, CATEGORIES)                      # what a tab opening triggers
     assert panel.visible_keys() == ["usb_devices", "usb_browser"]
+
+
+def test_the_cards_take_fewer_columns_as_the_page_narrows(panel, qapp):
+    from je_auto_control.gui.navigation import CARD_MIN_WIDTH, MAX_COLUMNS, columns_for
+    assert columns_for(0) == 1
+    assert columns_for(CARD_MIN_WIDTH * 2 + 10) == 2
+    assert columns_for(10_000) == MAX_COLUMNS
+    panel.resize(CARD_MIN_WIDTH * 3 + 120, 600)
+    panel.show()
+    qapp.processEvents()
+    tops = {card.geometry().top() for card in panel.cards}
+    assert len(tops) == 1, "three cards side by side when there is room"
+    panel.resize(CARD_MIN_WIDTH + 60, 600)
+    qapp.processEvents()
+    lefts = {card.geometry().left() for card in panel.cards}
+    assert len(lefts) == 1, "one column when narrow"
 
 
 # --- the window --------------------------------------------------------------
@@ -148,7 +177,7 @@ app = QApplication.instance() or QApplication([])
 window = AutoControlGUIUI()
 window.show()
 app.processEvents()
-workspace, navigation = window.auto_control_gui_widget, window.navigation
+workspace, navigation = window.auto_control_gui_widget, window.feature_home
 report = {"reachable": sorted(navigation.visible_keys()), "registered": sorted(s.key for s in TAB_SPECS)}
 
 navigation.search.setText("variables")
@@ -158,10 +187,12 @@ report["listed_open"] = "variables" in {r["key"] for r in workspace.list_registe
 navigation.search.setText("")
 workspace.hide_tab("variables")
 
-window._navigation_dock.setVisible(False)
+report["home_first"] = workspace.tabs.widget(0) is navigation
+workspace.activate_tab("record")
 window._search_action.trigger()
-report["panel_shown_by_shortcut"] = not window._navigation_dock.isHidden()
-report["shortcuts"] = [window._search_action.shortcut().toString(), window._sidebar_action.shortcut().toString()]
+report["home_shown_by_shortcut"] = workspace.tabs.currentWidget() is navigation
+window._home_action.trigger()
+report["shortcuts"] = [window._search_action.shortcut().toString(), window._home_action.shortcut().toString()]
 
 window._user_font_pt = 14
 window.set_theme("light")
@@ -195,12 +226,9 @@ report["view_menu"] = [a.text() for a in view.actions() if a.text()]
 
 window.resize(640, 420)
 app.processEvents()
-report["small"] = [window.width(), window.height(), workspace.width(), navigation.isVisible(),
-                   window._adaptive.rail.isVisible()]
 window._search_action.trigger()
 app.processEvents()
-report["small_search"] = [window._adaptive.drawer.is_open, window._adaptive.panel.search.hasFocus()
-                          or window._adaptive.panel.search.isVisible(), window._sidebar_action.isChecked()]
+report["small"] = [window.width(), window.height(), workspace.width(), navigation.isVisible()]
 sys.stdout.write(json.dumps(report))
 sys.stdout.flush()
 if sys.platform == "win32":
@@ -235,9 +263,10 @@ def test_choosing_a_feature_opens_it_and_marks_it_open(window):
     assert window["listed_open"]
 
 
-def test_the_search_shortcut_reveals_a_hidden_panel(window):
-    assert window["panel_shown_by_shortcut"]
-    assert window["shortcuts"] == ["Ctrl+K", "Ctrl+B"]
+def test_the_home_page_leads_and_the_search_shortcut_brings_it_back(window):
+    assert window["home_first"]
+    assert window["home_shown_by_shortcut"]
+    assert window["shortcuts"] == ["Ctrl+K", "Alt+Home"]
 
 
 def test_switching_theme_keeps_the_text_size(window):
@@ -254,17 +283,12 @@ def test_a_theme_switch_keeps_every_page_in_the_window(window):
 def test_rebuilding_the_menus_for_a_language_switch_adds_no_shortcut(window):
     assert window["actions_after"] == window["actions_before"]
     assert window["placeholder"]
-    assert window["view_menu"] == ["Search Features...", "Navigation Panel", "Execution details",
+    assert window["view_menu"] == ["Home", "Search Features...", "Execution details",
                                    "Tabs", "Theme", "Text Size"]
 
 
 def test_a_small_window_gives_the_tabs_the_width_and_keeps_the_features_one_key_away(window):
-    width, height, workspace_width, docked_visible, rail_visible = window["small"]
+    width, height, workspace_width, home_visible = window["small"]
     assert (width, height) == (640, 420), "the window refused to shrink"
-    assert not docked_visible, "below 800 px the docked list gives its width to the tabs"
-    assert rail_visible
-    assert workspace_width >= 560
-    drawer_open, search_shown, action_checked = window["small_search"]
-    assert drawer_open, "Ctrl+K opens the feature list as a drawer"
-    assert search_shown, "Ctrl+K opens the feature list as a drawer"
-    assert action_checked
+    assert workspace_width >= 600, "no side panel takes width from the tabs"
+    assert home_visible, "Ctrl+K shows the home page at any width"

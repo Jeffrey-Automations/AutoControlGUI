@@ -21,6 +21,7 @@ AutoControl 所有功能的完整使用指南。
    doc/scheduler/scheduler_doc
    doc/socket_driver/socket_driver_doc
    doc/mcp_server/mcp_server_doc
+   doc/background_desktop/background_desktop_doc
    doc/ai_agents/ai_agents_doc
    doc/critical_exit/critical_exit_doc
    doc/cli/cli_doc
@@ -251,6 +252,7 @@ AutoControl 所有功能的完整使用指南。
    doc/new_features/v222_features_doc
    doc/new_features/v223_features_doc
    doc/new_features/v224_features_doc
+   doc/new_features/v225_features_doc
    doc/mobile/mobile_doc
    doc/ocr_backends/ocr_backends_doc
    doc/observability/observability_doc

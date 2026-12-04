@@ -197,6 +197,8 @@ TAB_SPECS: Tuple[TabSpec, ...] = (
     TabSpec("llm_planner", "tab_llm_planner", "detection", f"{_GUI}.llm_planner_tab", "LLMPlannerTab"),
     TabSpec("computer_use", "tab_computer_use", "detection", f"{_GUI}.computer_use_tab", "ComputerUseTab"),
     TabSpec("agent_tasks", "tab_agent_tasks", "automation", f"{_GUI}.agent_tasks_tab", "AgentTasksTab"),
+    TabSpec("background_desktop", "tab_background_desktop", "automation",
+            f"{_GUI}.background_desktop_tab", "BackgroundDesktopTab"),
     TabSpec("scheduler", "tab_scheduler", "automation", f"{_GUI}.scheduler_tab", "SchedulerTab"),
     TabSpec("hotkeys", "tab_hotkeys", "automation", f"{_GUI}.hotkeys_tab", "HotkeysTab"),
     TabSpec("triggers", "tab_triggers", "automation", f"{_GUI}.triggers_tab", "TriggersTab"),

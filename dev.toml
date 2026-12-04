@@ -70,6 +70,30 @@ find = { namespaces = false }
 
 [tool.setuptools.package-data]
 "je_auto_control" = ["py.typed"]
+"je_auto_control.utils.background_desktop" = [
+    "native/ac_frame_hook_x64.dll",
+    "native/ac_frame_hook_x86.dll",
+    "native/ac_frame_hook_arm64.dll",
+    "native/ac_vk_layer_x64.dll",
+    "native/ac_vk_layer_x86.dll",
+    "native/ac_vk_layer_x64.json",
+    "native/ac_vk_layer_x86.json",
+    "native/arm64/ac_vk_layer_arm64.dll",
+    "native/arm64/ac_vk_layer_arm64.json",
+    "native/ac_hook.h",
+    "native/ac_hook_minhook.c",
+    "native/ac_hook_portable.c",
+    "native/ac_frame_hook.c",
+    "native/ac_frame_hook.h",
+    "native/ac_frame_d3d9.c",
+    "native/ac_frame_d3d9ex.c",
+    "native/ac_frame_convert.c",
+    "native/ac_frame_convert.h",
+    "native/ac_vk_layer.c",
+    "native/ac_frame_shared.h",
+    "native/vulkan/LICENSE.md",
+    "native/minhook/LICENSE.txt",
+]
 "je_auto_control.utils.remote_desktop" = [
     "web_viewer/*.html",
     "web_viewer/*.js",

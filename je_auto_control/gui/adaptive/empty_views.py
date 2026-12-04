@@ -11,6 +11,7 @@ from typing import Optional
 
 from PySide6.QtCore import QAbstractItemModel, QEvent, QObject, Qt
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QHeaderView, QWidget
+from shiboken6 import isValid
 
 from je_auto_control.gui.adaptive.surfaces import EmptyState
 
@@ -34,15 +35,29 @@ class _EmptyOverlay(QObject):
         view.viewport().installEventFilter(self)
         self.refresh()
 
+    def _alive(self) -> bool:
+        """Whether the view and the overlay still exist on the C++ side.
+
+        Closing a tab deletes its page with ``deleteLater``; while the view is
+        being torn down its viewport still delivers events here, after
+        shiboken has already invalidated the view's wrapper.
+        """
+        return isValid(self._view) and isValid(self.state)
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
         """Re-place the overlay when the viewport resizes; notice a replaced model when it paints."""
+        if not self._alive():
+            return False                    # nothing of the view is left to watch or pass on
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Paint):
             if event.type() != QEvent.Type.Paint or self._view.model() is not self._model:
                 self.refresh()
-        return False
+        return super().eventFilter(watched, event)
 
     def refresh(self) -> None:
         """Watch the view's current model and show the overlay only while it has no rows."""
+        if not self._alive():
+            self._rewire(None)
+            return
         model = self._view.model()
         if model is not self._model:
             self._rewire(model)

@@ -2,6 +2,119 @@
 
 ## [Unreleased]
 
+- CI fixes for the background desktop: `dev.toml` ships the same native files as `pyproject.toml`; the
+  background desktop commands are reviewed as operator commands (like `AC_execute_process`); the shipped
+  `actions.pyi` lists them; the tab's long check box texts are shorter; `shiboken6` is read as `Any` by
+  the typing contract, like PySide6. The live tests read UI Automation controls only where comtypes (the
+  `[accessibility]` extra) is installed, and accept Windows' software OpenGL off-screen as unable to
+  draw there (it draws only the on-screen part of a window), which the docs and the blank hint now say.
+  SonarCloud findings fixed (a constant, a float comparison, a nested conditional, an argument path kept
+  inside the temporary folder or the repository, split test assertions, an event filter that passes
+  events on).
+
+- ARM64: the frame hook and the Vulkan layer are built for ARM64 too (`ac_frame_hook_arm64.dll`,
+  `native/arm64/ac_vk_layer_arm64.dll` with its own manifest folder, chosen from the program's
+  executable). MinHook has no ARM64, so hooks go through `native/ac_hook.h`: MinHook on x86/x64, a
+  portable backend (virtual table slots, import tables and `GetProcAddress`) on ARM64, which can be built
+  for x64 (`--portable-x64`, `AUTOCONTROL_FRAME_HOOK_DIR`) and passed every 64-bit GPU case here. Every
+  Direct3D 9 device's tables are wrapped as it is made (devices made with other flags have tables of
+  their own). An x64 Python reaches a native ARM64 program through System32's kernel32 and ntdll.
+- Off-screen mode: a program started minimized is restored to its parking place before OpenGL makes a
+  surface for it (`SetPixelFormat`, `wglCreateContext` wrapped); AMD's OpenGL driver kept a minimized
+  window's 0 x 0 surface and the program drew nothing.
+- Measured: Vulkan HDR10 and 16-bit float swap chains (with Windows HDR on for the test), and an elevated
+  session listing and removing the layer under HKLM.
+
+- A plain Direct3D 9 program runs on a hidden desktop (and in a locked session): it is given
+  Direct3DCreate9Ex objects there, whose 9Ex devices are not lost to a desktop that is not on show;
+  managed resources are made in the default pool (textures dynamic, so still lockable) and
+  `S_PRESENT_OCCLUDED` is answered `S_OK`. `Direct3DCreate9` is wrapped in the loader's notification as
+  d3d9.dll loads. A 32-bit program now gets the frame hook while still suspended too: its process is
+  started by a thread run at its 32-bit ntdll's `RtlExitUserThread` (found among its image mappings),
+  then the library loads before its own thread runs. A native ARM64 program is recognised
+  (`GetProcessInformation`) and pictured as before instead of being given an x64 library. The docs no
+  longer say Qt Widgets capture blank on a hidden desktop: GDI painting, Qt Widgets included, is
+  pictured there as it is (measured).
+
+- Frames from inside a program now cover Direct3D 9 (`Present`, `PresentEx`, swap chain `Present`;
+  multisampled back buffers resolved), 32-bit programs (`ac_frame_hook_x86.dll` and
+  `ac_vk_layer_x86.dll`, loaded through the program's own 32-bit `LoadLibraryW` found in its kernel32's
+  export table; a second layer manifest by `library_arch`), and HDR back buffers (10-bit SDR, HDR10
+  PQ/BT.2020 and 16-bit float scRGB converted to 8-bit sRGB, SDR white at 203 nits, highlights rolled
+  off). The colour space is the one the program gives (`SetColorSpace1` wrapped, Vulkan's
+  `imageColorSpace`), else the display's. A program the session launches gets the library before it
+  runs a line of its own (64-bit: loaded while suspended; 32-bit: as soon as its kernel32 is there),
+  and the library hooks GPU modules as they load instead of bringing any in. The section is reserved
+  and committed as frames are written. An elevated session lists the Vulkan layer under
+  `HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers` while it holds it, since the loader ignores layer paths
+  from the environment there.
+
+- Frames from inside a program now cover Direct3D 12 and Vulkan too. Direct3D 12: the frame hook
+  wraps `ExecuteCommandLists` to know the program's direct queue and copies the current back buffer
+  into a readback buffer on it at `Present`. Vulkan: a layer of the project's own
+  (`native/ac_vk_layer_x64.dll`, `VK_LAYER_AUTOCONTROL_frame_hook`, Khronos headers vendored) is
+  enabled in every program a background desktop launches through `VK_ADD_LAYER_PATH` and
+  `VK_LOADER_LAYERS_ENABLE` (nothing is registered on the machine) and copies the presented image at
+  `vkQueuePresentKHR`. Both answer through the same section, one presenter claiming each request.
+  Frames read from inside also arrive with the display off.
+
+- Background desktops picture OpenGL and Direct3D 11 programs from inside themselves where Windows
+  composes nothing: on a hidden desktop and for a window created while the session is locked (programs
+  keep drawing while locked; only the composition is missing). `native/ac_frame_hook_x64.dll`, built
+  from `native/ac_frame_hook.c` by `scripts/build_frame_hook.py` with MinHook (BSD-2-Clause) vendored,
+  is loaded into a 64-bit program of the session's own job and copies one frame when asked, before
+  `SwapBuffers` / `wglSwapBuffers` or the swap chain's `Present` / `Present1`; the program's GL read
+  state is put back. `AUTOCONTROL_NO_FRAME_HOOK=1` turns it off. Programs Windows scales for DPI are
+  now captured at their own size and scaled up, and clicks reach them in their own units: before, their
+  picture filled only the top-left of the capture and clicks landed off by the display's scale.
+
+- Background desktops read the session's lock from its WTS flag: the lock screen of Windows 10 and later
+  is a window of the user's own desktop, so the input-desktop check never saw a lock. While locked, a
+  window keeps its last picture but new GPU frames do not arrive; input, controls and DevTools-driven
+  browsers and Electron apps keep working (measured by locking the machine).
+
+- Background desktops drive Electron apps through DevTools too (`launch(..., electron=True)`, the
+  `electron` argument of `AC_background_desktop_launch` and its MCP tool, a GUI check box). On Linux,
+  AT-SPI text is read up to its `CharacterCount`: GTK 4 answered the open-ended read with nothing.
+
+- Background desktops on Linux: `BackgroundDesktop()` there is an Xvfb display of the session's own
+  (`XvfbDesktop`), reachable only with a random cookie, with programs told to use X11 even on Wayland;
+  pictures from the X server (OpenGL included), clicks, text, keys and chords through XTEST, and
+  controls, `set_text` and `invoke` through AT-SPI for the session's own processes.
+
+- Background desktops drive Chromium browsers launched with `chromium=True` through DevTools (a
+  standard-library WebSocket client on a loopback port): the browser starts windowless and its pages
+  open in background windows, clicks, text, keys, `set_text` and `invoke` inside a page go to the page,
+  and a capture's page area comes from the browser's compositor. It never takes the focus and is seen
+  on a hidden desktop too.
+
+- Background desktops: `press_key` takes chords (`ctrl+s`, `alt+f4`), held in the program's own keyboard
+  state after everything posted earlier is handled; `launch(chromium=True)` gives the browser a temporary
+  profile of its own unless `--user-data-dir` is given (a running browser took the request before);
+  off-screen sessions report `screen_state()` / the capture's `screen` (display on/off/dimmed, session
+  locked), and `open_background_desktop(..., wake_display=True)` turns a display that is off back on.
+
+- Background desktops gained `mode="offscreen"` for GPU-drawn applications (Qt, Chromium, games), which
+  capture blank on a hidden desktop: the program runs on the user's desktop with its windows parked past
+  the screens' edge, off the taskbar, the focus handed back and the display kept on. New `set_text` /
+  `invoke` (`AC_background_desktop_set_text` / `_invoke`, the matching MCP tools) act through UI
+  Automation; `launch(..., chromium=True)` adds the switches a Chromium browser needs. Clicks remember
+  where they landed, and text and keys go there in a window that has never had the focus.
+
+- Added background desktops (Windows): `BackgroundDesktop` and the `open_background_desktop` /
+  `background_*` session functions, ten `AC_background_desktop_*` commands, the matching
+  `ac_background_desktop_*` MCP tools and a Background Desktop tab. Applications launched there are
+  driven by posted window messages without touching the user's desktop.
+- GUI: `SlowOp` no longer lets one call's late `finished` settle the next call an `on_done` started,
+  which dropped that call's result.
+
+- GUI: the left-hand navigation panel, its narrow-window icon rail and `Ctrl+B` (View → Navigation
+  Panel) are replaced by a pinned **Home** tab listing every feature on a card per category, with
+  the same search (`Ctrl+K` now goes to Home and focuses it; `Alt+Home` / View → Home goes back).
+  The execution-details toggle moved to the right end of the tab bar. `gui.navigation.NavigationPanel`
+  is now `FeatureHome`, `AdaptiveWindowLayout(window, workspace)` lost its dock and panel arguments,
+  and `workspace/navigation_visible` / `navigation_width` are kept and synced but no longer used.
+
 - `record` / `record_to_json` exit 1 and leave the target file unchanged when the recorder cannot stop,
   instead of writing `[]`. With mandatory signing, the Record tab's load and the generated
   `executor_one_file.py` / `executor_bad_file.py` refuse unsigned or tampered files. Shell output that

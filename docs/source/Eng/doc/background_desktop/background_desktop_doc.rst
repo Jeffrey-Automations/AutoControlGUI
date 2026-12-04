@@ -1,0 +1,416 @@
+Background Desktop (Windows and Linux)
+======================================
+
+A background desktop is where an AI agent tests an application by hand while
+the person at the machine keeps working. AutoControl starts the program there,
+sees its windows and drives them by window messages and UI Automation; the
+user's cursor and keyboard focus are not used.
+
+It needs no virtual machine, Windows Sandbox or second session: it works on
+Windows Home, and on Linux with Xvfb (see `On Linux`_). Elsewhere
+``background_desktop_support()`` says why it is not available.
+
+Two modes
+---------
+
+=============  ==============================================  ==============================================
+               ``hidden`` (default)                            ``offscreen``
+=============  ==============================================  ==============================================
+Where          A Windows desktop of its own                    The user's desktop, past the screens' edge
+Pictures       Win32, WinForms, Tk, Qt Widgets; OpenGL,        Everything, GPU-drawn windows included
+               Direct3D 9 to 12 and Vulkan programs from
+               inside them
+User's screen  Never touched                                   Never drawn on (see below)
+Focus          Never taken                                     Taken back if a program takes it
+Needs          Nothing                                         The display on
+=============  ==============================================  ==============================================
+
+**hidden.** ``CreateDesktopW`` makes a second desktop in the interactive window
+station, and programs start on it through ``STARTUPINFO.lpDesktop``. Nobody
+looks at it, so nothing there can reach the user. But Windows composes only the
+desktop on screen: a window that draws through its own GPU surface leaves no
+picture there. A program drawing through OpenGL, Direct3D 9 to 12 or Vulkan is
+then pictured from inside itself (see `Frames from inside a program`_); a window
+that still captures blank has its controls read instead, which these toolkits
+do answer, or ``offscreen``. Windows that paint through GDI, Qt Widgets among
+them, are pictured as they are.
+
+**offscreen.** For GPU-drawn applications. The program runs on the user's own
+desktop, where its pictures exist, and its windows are kept out of the way:
+
+* The program starts minimized and unactivated, and its first window is
+  restored straight to a place past the right edge of every screen, behind an
+  empty window region while it moves: it is never drawn on a screen. A
+  window-event hook moves any of its windows that is created on, or moves onto,
+  a screen, and a sweep five times a second catches one no event announced.
+* If one of its windows takes the foreground, the foreground is handed straight
+  back to the window the user had, and checked again for two seconds.
+* Its windows are taken off the taskbar.
+* While the session is open, the display is kept from turning off. Windows
+  composes nothing while the display is off, and GPU-drawn windows then
+  capture blank unless they are pictured from inside (below). ``screen_state()`` says why (``display``: on, off or dimmed;
+  ``session_locked``, from the session's own lock flag), and an off-screen
+  capture carries it as ``screen``. Opening with ``wake_display=True`` turns a
+  display that is off back on with a mouse event that moves nothing; the
+  user's desktop is then on show, so it is off unless asked for.
+* While the user's session is locked (measured by locking this machine):
+  programs keep drawing (an OpenGL loop read back every frame it drew while
+  locked), and a window that existed before the lock keeps being pictured.
+  A window created while locked is never composed and captures blank; an
+  GPU-drawn program is then pictured from inside itself (below).
+  Typing, clicks, keys, controls, ``set_text`` and ``invoke`` reached the
+  program in both modes, and a browser or an Electron app driven through
+  DevTools was pictured as usual.
+
+Measured on Windows 11 with a separate process watching: a Qt window with an
+OpenGL area was never drawn on a screen and never held the foreground. Edge,
+launched with ``chromium=True`` and driven through DevTools (below), was never
+on a screen and never took the foreground, in either mode.
+
+In both modes everything launched is held in a job object, so closing the
+session kills it, children included, and one thread does every call that
+touches the windows, in physical pixels.
+
+Seeing and driving
+------------------
+
+* **Pictures** come from ``PrintWindow``. The window's device context is never
+  copied with ``BitBlt``: on a desktop that is not shown it reads the user's
+  real screen. ``blank`` says the client area is one colour. A program Windows
+  scales (one that is not per-monitor DPI aware, on a display above 100 %)
+  paints at its own, smaller size: it is asked to paint in its own DPI
+  awareness and the picture is scaled to the pixels it covers, and a click is
+  posted in its own units, so pictures and clicks are in physical pixels for
+  every program.
+* **Controls** are read through UI Automation: role, name, value, enabled, and
+  a rectangle and centre in the picture's coordinates.
+* **Clicks, text and keys** are posted to the windows as messages: mouse moves
+  and button presses at the point, ``WM_CHAR`` for text, ``WM_KEYDOWN`` /
+  ``WM_KEYUP`` for named keys. ``SendInput`` is never used: it only reaches the
+  desktop the user is looking at. Text and keys go to the control with the
+  keyboard focus; a window never activated (off-screen) has none, so they go
+  where the last click went, which is told it has the focus first.
+* **Chords** such as ``ctrl+s``, ``alt+f4`` or ``ctrl+shift+tab`` hold their
+  modifiers in the program's own keyboard state: this thread's input state is
+  joined to the program's (``AttachThreadInput``) and the keys are marked down
+  there (``SetKeyboardState``) only while the program handles the chord. The
+  keyboard the user types on is not touched. Everything posted to the program
+  before is handled first, so text typed just before is not read with Ctrl
+  held: as many empty messages are sent as were posted, since each message the
+  program fetches lets one sent message through.
+* **set_text** and **invoke** act through UI Automation instead: set an edit's
+  value, or press a button, flip a check box or choose an item, at a point of
+  the picture. Nothing is typed or clicked, so they work where input does not
+  (a Chromium page takes posted keys only while its window is focused) and a
+  program that activates itself when clicked stays in the background.
+* **Chromium browsers** (Chrome, Edge, Chromium) launched with
+  ``chromium=True`` are driven through their DevTools protocol, and need
+  neither the off-screen mode nor the user's display:
+
+  - The browser gets a profile of its own (deleted at close) unless
+    ``--user-data-dir`` is given: otherwise a browser the user has open takes
+    the request and shows it on the user's screen.
+  - It starts with no window (``--no-startup-window``), and the pages it was
+    given open afterwards through DevTools in windows made in the background,
+    so it never takes the keyboard focus, even while starting.
+  - In those windows, a click, text or a key inside the page goes to the page
+    through DevTools, which is told it has the focus: no window is clicked,
+    activated or focused. ``set_text`` and ``invoke`` there click the point
+    and, for text, select what is there and insert the new text. A click on
+    the browser's own toolbar is still a posted click.
+  - A capture's page area is the page as the browser's own compositor draws
+    it, so a browser has a full picture on a hidden desktop, with the display
+    off or with the session locked.
+  - DevTools listens on ``127.0.0.1`` on a port chosen at random, found in the
+    profile's ``DevToolsActivePort``; while the session is open another
+    program of the same machine could connect to it, as to any debugging
+    port. The browser's only profile is the session's own. Pipes instead of a
+    port do not work: the browser restarts itself as a new process at start
+    and the pipes stay behind.
+  - The page is also exposed to UI Automation and keeps drawing while nothing
+    shows it.
+
+* **Electron apps** (VS Code, Discord, GitHub Desktop …) launched with
+  ``electron=True`` are driven through DevTools the same way: DevTools on a
+  port of their own and a profile of their own (an app that allows a single
+  instance would otherwise hand the launch to a copy the user has open), then
+  page input and page pictures as above. An app opens its windows itself, so
+  it is not started windowless; use the hidden mode for it, where it is never
+  on screen: off-screen, an Electron window places and shows itself and can
+  be seen for a moment at start. Verified with a minimal Electron 37 app:
+  typing, Enter and ``ctrl+s`` through DevTools, its WebGL canvas captured, no
+  focus taken, in both modes.
+
+On Linux
+--------
+
+A session on Linux is an Xvfb display of its own (``BackgroundDesktop()``
+makes one there; the class is ``XvfbDesktop``). Xvfb is an X server that draws
+into memory:
+
+* Programs launched in the session get its ``DISPLAY`` and are told to use X11
+  even on a Wayland desktop (``GDK_BACKEND``, ``QT_QPA_PLATFORM``,
+  ``SDL_VIDEODRIVER``, Chromium's ``--ozone-platform``), so their windows
+  open there. Each starts in a process group of its own; closing the session
+  ends those groups and the server.
+* Software OpenGL draws into the same memory, so GPU-drawn programs have
+  pictures too: there is no off-screen mode on Linux, and ``mode`` must be
+  ``hidden``.
+* Pictures come from the X server (``GetImage``; the window is raised first,
+  since X keeps no picture of what is covered). Clicks, text and keys come
+  from its XTEST extension: the display's own pointer and keyboard, never the
+  user's. A character the keyboard map has no key for is typed by giving a
+  spare keycode its keysym, as ``xdotool`` does. Chords hold real modifier
+  keys there.
+* The display accepts only clients holding a random cookie, written to a
+  file only the user can read (``-auth``), and listens on no TCP port, so no
+  other program on the machine can see it or type into it.
+* Controls are read and acted on through AT-SPI, only for applications whose
+  process belongs to a process group the session launched; rectangles are in
+  the picture's coordinates (each control's position in its window less the
+  frame's, since GTK 4 has no screen coordinates to give). GTK applications are
+  bridged by ``GTK_MODULES``, Qt by ``QT_LINUX_ACCESSIBILITY_ALWAYS_ON``. The
+  controls need an accessibility bus (``at-spi2-core`` on the user's D-Bus
+  session); the pictures and input do not.
+* It needs the ``Xvfb`` program (Debian and Ubuntu: ``xvfb``) and python-Xlib.
+
+Verified in a Debian container: a python-Xlib program's picture, clicks,
+typing and ``ctrl+s``; a client without the cookie refused; ``glxgears``
+captured with its OpenGL drawing; zenity (GTK 4) read, its entry set and its OK
+button invoked through AT-SPI.
+
+Frames from inside a program
+----------------------------
+
+A window Windows does not compose (any window on a hidden desktop, one created
+while the session is locked, every window while the display is off) has no
+picture to copy, although the program goes on drawing. AutoControl then reads
+the frame inside the program, just before the program hands it to Windows:
+
+* **OpenGL**: ``SwapBuffers`` and ``wglSwapBuffers`` are wrapped and the back
+  buffer is read with ``glReadPixels``; the program's read framebuffer, pixel
+  pack buffer and pack state are put back after.
+* **Direct3D 9**: ``IDirect3DDevice9::Present``, ``IDirect3DDevice9Ex::PresentEx``
+  and ``IDirect3DSwapChain9::Present`` are wrapped; a multisampled back buffer is
+  resolved into a plain render target first (``StretchRect``), then copied into
+  system memory (``GetRenderTargetData``). A plain Direct3D 9 device lives by
+  the old lost-device rules: where its desktop is not on show (a hidden desktop,
+  a locked session) the kernel reports the desktop switched, ``CreateDevice``
+  fails and every ``Present`` loses the device. There ``Direct3DCreate9`` is
+  answered with a ``Direct3DCreate9Ex`` object, whose devices are 9Ex devices
+  that run anywhere; what a 9Ex device does differently is made to look as a
+  plain one's would: a managed texture, volume or cube texture is made in the
+  default pool with ``D3DUSAGE_DYNAMIC`` (still lockable), a managed vertex or
+  index buffer in the default pool, and ``S_PRESENT_OCCLUDED`` is answered
+  ``S_OK``. ``Direct3DCreate9`` is wrapped as d3d9.dll loads, before the program
+  can call it. Nothing changes for a program whose desktop is on show.
+* **Direct3D 11**: the DXGI swap chain's ``Present`` and ``Present1`` are
+  wrapped and the back buffer is copied through a staging texture (flip and
+  blit swap chains).
+* **Direct3D 12**: the same wrappers copy the current back buffer into a
+  readback buffer. The copy runs on the program's own direct queue, the last
+  one ``ExecuteCommandLists`` ran (wrapped as well), so it comes after what the
+  program drew; a fence says when it is done.
+* **Vulkan**: a program calls its driver through function pointers it asked
+  the loader for, which no wrapper reaches, so a Vulkan layer of AutoControl's
+  own (``VK_LAYER_AUTOCONTROL_frame_hook``) answers the same requests from
+  ``vkQueuePresentKHR``. It adds ``TRANSFER_SRC`` to a swap chain's image usage
+  where the surface allows it, copies the presented image into a host-visible
+  buffer on the presenting queue after the semaphores the program presents
+  with, and presents with a semaphore of its own that the copy signals.
+
+**HDR.** Back buffers deeper than 8 bits are converted to 8-bit sRGB inside the
+program: 10-bit SDR keeps its top 8 bits; HDR10 (PQ, BT.2020) is decoded to
+light, turned into BT.709, SDR white placed at 203 nits (ITU-R BT.2408) and
+highlights rolled off softly into white; 16-bit float (scRGB) is linear light
+treated the same way. A swap chain's colour space is the one the program gives
+it (``SetColorSpace1``, wrapped; Vulkan's ``imageColorSpace``), else, for
+Direct3D, the one the display it shows on is in.
+
+**32-bit programs** get libraries built for them (``ac_frame_hook_x86.dll``,
+``ac_vk_layer_x86.dll``). The 64-bit Python loads one into a 32-bit program
+through that program's own ``LoadLibraryW``, which it finds in the 32-bit
+kernel32's export table. A 32-bit program launched suspended has no kernel32
+yet, only its 32-bit ntdll (found among its image mappings): a thread of its
+own run at that ntdll's ``RtlExitUserThread`` starts the process and ends, and
+the library is then loaded while the program's own thread is still suspended.
+
+**When it is loaded.** A program the session launches gets the library before
+it runs a line of its own: a 64-bit program is still suspended when a thread
+of its own loads the library (that thread also starts the process, so the
+program's static imports are there), and it is resumed once the hooks are set,
+within five seconds; a 32-bit program the same, once its process is started as
+above. So the hook sees what a program tells its swap chains from the start,
+an HDR10 colour space included. The library brings no GPU module into a
+program: it hooks each API once its module is there, as the loader announces
+them (``LdrRegisterDllNotification``). Any other program of the session's job
+(a child of one it launched) gets it when a picture of it comes back blank.
+Chromium browsers and Electron apps, pictured through DevTools, get none.
+
+**The Vulkan layer** is an explicit layer, loaded only where it is named: every
+program a session launches gets an environment that names it
+(``VK_LOADER_LAYERS_ENABLE``, ``VK_INSTANCE_LAYERS``) and says where it is
+(``VK_ADD_LAYER_PATH``); two manifests, ``ac_vk_layer_x64.json`` and
+``ac_vk_layer_x86.json``, let each loader take the library of its own
+architecture (``library_arch``). Nothing is registered on the machine, except
+when the session runs elevated: the loader ignores layer paths from the
+environment in an elevated program (a program the session launches is
+elevated exactly when its Python is), so the manifests are then listed under
+``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers`` (the 32-bit one in the
+32-bit view) while a session holds them, and the entries this process added are
+removed when its last session closes.
+
+**How a function is wrapped** (``native/ac_hook.h``). On x86 and x64 the
+wrappers are inline hooks (MinHook, vendored unmodified with its BSD licence),
+so a program that looked the function up with ``GetProcAddress`` is caught as
+well. MinHook has no ARM64, so the ARM64 library is built on a portable backend
+(``ac_hook_portable.c``) that patches no code: it replaces virtual table slots
+(each device, swap chain or queue class's table, as the program makes them),
+and wraps an export in the import table of every module, patched again as
+modules load, and in what ``GetProcAddress`` answers. A native ARM64 program
+gets ``ac_frame_hook_arm64.dll`` and, from ``native/arm64/``, the ARM64 Vulkan
+layer (the loaders of x64 and ARM64 programs both read ``library_arch`` "64",
+so the session points each program at the folder for the machine its
+executable is built for). From an x64 Python on ARM64 Windows, the program's
+``LoadLibraryW`` and ``RtlExitUserThread`` are found in System32's kernel32 and
+ntdll the same way as a 32-bit program's in SysWOW64's.
+
+**A window started minimized** (off-screen mode starts every program
+minimized, so that nothing flashes on a screen) is restored to its parking
+place before OpenGL makes a surface for it: ``SetPixelFormat`` and
+``wglCreateContext`` are wrapped, and the session tells the library where the
+parking place is. Some OpenGL drivers (measured: AMD's) make a window's
+surface the size the window has at that moment and keep a minimized window's
+0 x 0 for good; such a program drew nothing off-screen before. A frame is copied only when asked for, so a program pays
+nothing otherwise; the window is asked to paint again while the frame is
+awaited (a program that draws only when asked, as Qt does, would otherwise
+never swap). The request and the frame pass through a section only this
+user's processes can open (``Local\AutoControlFrameHook_<pid>``); it is
+reserved, and the pages a frame takes are committed as it is written.
+
+When it is used: a capture came back blank, or, on a hidden desktop, the
+program has a GPU API loaded (Windows pictures such a window white there). A
+window that drew no frame within a second is pictured as before from then on.
+Only a program held in the session's own job is ever loaded into, never one the
+user runs. ``AUTOCONTROL_NO_FRAME_HOOK=1`` turns all of it off.
+
+Measured, 64-bit and 32-bit, on a hidden desktop and off-screen: OpenGL (through
+``ctypes`` too, with no import to rewrite, and a Qt window with an OpenGL area);
+Direct3D 9 and 9Ex, multisampled too, a plain Direct3D 9 program with a managed
+texture on a hidden desktop too; Direct3D 11 with flip and blit swap chains,
+``Present`` and ``Present1``, 10-bit, HDR10 and 16-bit float back buffers;
+Direct3D 12; Vulkan, 10-bit too, its functions taken from
+``vkGetDeviceProcAddr``. Each came back in its program's colour, in 0.1 to 0.2
+seconds a capture with the display on (a capture lasts until the program
+presents its next frame; with the display off Windows paced the test programs
+to one present in about 0.7 seconds). Vulkan's HDR10 and 16-bit float swap
+chains were measured with Windows HDR turned on for the test (the surface
+offers no HDR format otherwise). An elevated session was run as well: the
+layer was listed under HKLM (both views) while it was open and gone after,
+and elevated 64-bit and 32-bit Vulkan programs were pictured through it.
+
+The portable backend was run here too, through an x64 build of it
+(``python scripts/build_frame_hook.py --portable-x64 DIR``, taken first when
+``AUTOCONTROL_FRAME_HOOK_DIR`` names DIR): every 64-bit case above came back in
+its colour in both modes. The ARM64 libraries are that backend compiled for
+ARM64; they were built (their images are ARM64) but not run, for want of an
+ARM64 machine.
+
+The libraries are built with MSVC by ``python scripts/build_frame_hook.py``
+(``native/ac_frame_hook.c``, ``ac_frame_d3d9.c``, ``ac_frame_d3d9ex.c``,
+``ac_frame_convert.c``, ``ac_hook_minhook.c`` or ``ac_hook_portable.c`` and
+``ac_vk_layer.c``; x64, x86 and, with Visual Studio's ARM64 build tools,
+ARM64) and shipped in the package; the Vulkan
+headers they need (Khronos, Apache-2.0 or MIT) are vendored in
+``native/vulkan/``.
+
+Limits
+------
+
+* **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
+  Automation's invoke alike: move the focus with ``tab`` and press ``space``,
+  or use the shortcut it is bound to.
+* **Windows' software OpenGL** (``GDI Generic``: a machine with no GPU driver,
+  such as a CI runner) draws only the part of a window that is on a screen, so
+  an OpenGL window parked off-screen stays black, inside the program too; use
+  the hidden mode there, where it is pictured.
+* **ARM64 hardware** was not available: the ARM64 libraries were built and
+  their backend run on x64, but they were not run on an ARM64 machine. On ARM64
+  the portable backend misses a caller that kept a function's address from
+  before the library loaded; programs the session launches load it before they
+  run. An elevated session that runs x64 and ARM64 Vulkan programs at once
+  lists both manifests in the same registry view, and a loader may take the
+  other one.
+* **Security software** may object to a library being loaded into another
+  process: turn it off with ``AUTOCONTROL_NO_FRAME_HOOK=1`` if it does.
+* A program that insists on the desktop the user is looking at (its own
+  ``SendInput`` or screen capture) does not work in the hidden mode.
+* macOS has no background desktop.
+
+From Python
+-----------
+
+.. code-block:: python
+
+    import je_auto_control as ac
+
+    with ac.BackgroundDesktop(mode="offscreen") as desk:
+        desk.launch(["my_qt_app.exe"])
+        window = desk.windows()[0]["window"]          # wait until it appears
+        picture = desk.capture(window)                 # picture.image is a Pillow image
+        controls = desk.controls(window)
+        field = next(c for c in controls if c["role"] == "edit")
+        desk.set_text(window, *field["center"], "hello")
+        button = next(c for c in controls if c["role"] == "button")
+        desk.invoke(window, *button["center"])         # or desk.click(...): picture coordinates
+
+The session functions keep a desktop open between calls, named by its
+``session``: ``open_background_desktop(name=None, mode="hidden")``,
+``background_launch``, ``background_windows``, ``background_capture``,
+``background_click``, ``background_type``, ``background_press_key``,
+``background_set_text``, ``background_invoke``, ``background_controls``,
+``list_background_desktops`` and ``close_background_desktop``. A desktop still
+open when the interpreter ends is closed then.
+
+A ``window`` argument is a handle from the window list, text its title
+contains, or omitted for the frontmost titled window. Only a window of that
+session (its desktop, or off-screen its programs) is ever chosen, so no input
+reaches the user's own windows.
+
+Action files
+------------
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
+      ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
+      ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
+      ["AC_background_desktop_close", {"session": "notes-test"}]
+    ]
+
+The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
+``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
+``_set_text``, ``_invoke`` and ``_controls``. The Script Builder lists them
+under **Background Desktop**.
+
+MCP
+---
+
+The same twelve operations are MCP tools named ``ac_background_desktop_*``.
+``ac_background_desktop_capture`` returns the picture as an image block and its
+facts as text, with a hint when the picture is blank. Launching, clicking,
+typing, pressing keys, setting text, invoking and closing are marked
+destructive, so a client that confirms such calls asks first.
+
+GUI
+---
+
+The **Background Desktop** tab (Automation Engines) holds one desktop, opened
+in the mode chosen in the tab. Its Actions menu opens and closes it, launches
+the command line typed in the tab (with the Chromium switches when that box is
+checked), refreshes the window list, captures the selected window, reads its
+controls, types the text or presses the key typed in the tab, and sets the text
+of, or invokes, the control selected in the list. Clicking the picture clicks
+the window at that spot. Closing the tab closes its desktop.

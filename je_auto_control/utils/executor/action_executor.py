@@ -1887,6 +1887,12 @@ def _mobile_command_handlers() -> Dict[str, Callable[..., Any]]:
     return generated_handlers()
 
 
+def _background_desktop_handlers() -> Dict[str, Callable[..., Any]]:
+    """The ``AC_background_desktop_*`` handlers (see ``utils.background_desktop.commands``)."""
+    from je_auto_control.utils.background_desktop.commands import executor_handlers
+    return executor_handlers()
+
+
 # === iOS executor adapters (WebDriverAgent / facebook-wda) ==================
 
 def _ios_use_simulator(udid: Optional[str] = None) -> Dict[str, Any]:
@@ -8135,6 +8141,9 @@ class Executor:
             # Android / iOS sessions, gestures, locating, apps and extensions:
             # generated from the table the MCP tools and builder schema share.
             **_mobile_command_handlers(),
+
+            # Hidden Windows desktops an agent drives without touching the user's
+            **_background_desktop_handlers(),
 
             # LLM action planner
             "AC_llm_plan": _llm_plan_for_executor,

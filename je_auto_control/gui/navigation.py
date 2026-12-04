@@ -1,24 +1,32 @@
-"""Searchable feature list for the left side of the main window.
+"""Home page of the workspace: every registered feature on a card per category.
 
-Every registered tab appears here under its category, open or not, so a
-feature is one click or a few typed letters away instead of three menus deep.
-The panel only reports which key was chosen; opening the tab stays with the
-window that owns the tab registry.
+Each category is a card holding one button per registered tab, open or not,
+and the search box above the cards narrows them as you type, so a feature is
+one click or a few typed letters away. The page only reports which key was
+chosen; opening the tab stays with the window that owns the tab registry.
 """
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
-    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
+from je_auto_control.gui.adaptive.flow_layout import FlowLayout
+from je_auto_control.gui.adaptive.glyphs import glyph_icon
+from je_auto_control.gui.adaptive.surfaces import set_role
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
     language_wrapper,
 )
+from je_auto_control.gui.workspace import PageScrollArea
 
 Category = Tuple[str, str, str]
-_KEY_ROLE = Qt.ItemDataRole.UserRole
+
+#: Narrowest a category card gets before the grid drops to fewer columns.
+CARD_MIN_WIDTH = 300
+#: Most cards side by side, however wide the window.
+MAX_COLUMNS = 3
 
 
 def _t(key: str, default: str) -> str:
@@ -32,8 +40,13 @@ def matches(query: str, entry: Dict[str, Any], category_label: str = "") -> bool
     return all(word in haystack for word in query.casefold().split())
 
 
+def columns_for(width: int) -> int:
+    """How many cards fit side by side in ``width`` pixels (at least one)."""
+    return max(1, min(MAX_COLUMNS, width // CARD_MIN_WIDTH))
+
+
 class _SearchField(QLineEdit):
-    """Line edit that hands Down / Return to the list below it."""
+    """Line edit that hands Down to the first feature below it."""
 
     move_down = Signal()
 
@@ -44,61 +57,151 @@ class _SearchField(QLineEdit):
         super().keyPressEvent(event)
 
 
-class NavigationPanel(QWidget):
-    """Search box over a category tree of every registered tab."""
+class FeatureButton(QPushButton):
+    """One registered tab on its category card; bold and outlined in the accent while open."""
+
+    def __init__(self, key: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.key = key
+        self.setObjectName("FeatureTile")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAutoDefault(False)
+
+    def show_entry(self, title: str, is_open: bool) -> None:
+        """Show ``title`` and whether the tab is open in the workspace."""
+        self.setText(title)
+        self.setAccessibleName(title)
+        if bool(self.property("open")) != is_open:
+            self.setProperty("open", is_open)
+            self.style().unpolish(self)
+            self.style().polish(self)
+        self.setToolTip(_t("nav_open_hint", "Open in the workspace") if is_open else "")
+
+
+class CategoryCard(QFrame):
+    """A card naming one category, how many features it holds, and a button per feature."""
+
+    def __init__(self, category: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.category = category
+        self.setObjectName("FeatureCard")
+        set_role(self, "card")
+        self.title = QLabel(self)
+        set_role(self.title, "sectionTitle")
+        self.count = QLabel(self)
+        set_role(self.count, "hint")
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.addWidget(self.title, 1)
+        header.addWidget(self.count)
+        self.features = FlowLayout(spacing=8)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(10)
+        layout.addLayout(header)
+        layout.addLayout(self.features)
+        layout.addStretch(1)
+        self.buttons: List[FeatureButton] = []
+
+    def add_feature(self, key: str) -> FeatureButton:
+        """Append a button for the tab ``key``."""
+        button = FeatureButton(key, self)
+        self.features.addWidget(button)
+        self.buttons.append(button)
+        return button
+
+    def show_label(self, label: str) -> None:
+        """Re-read the category title."""
+        self.title.setText(label)
+
+    def filter(self, query: str) -> int:
+        """Hide the buttons ``query`` does not match, and the card if none is left; return how many remain.
+
+        The count beside the title reads ``shown / total`` while a search hides some.
+        """
+        shown = 0
+        for button in self.buttons:
+            hit = matches(query, {"title": button.text(), "key": button.key}, self.title.text())
+            button.setHidden(not hit)
+            shown += int(hit)
+        self.setHidden(shown == 0)
+        total = len(self.buttons)
+        self.count.setText(str(total) if shown == total else f"{shown} / {total}")
+        return shown
+
+
+class FeatureHome(QWidget):
+    """Search box over a grid of category cards listing every registered tab."""
 
     feature_activated = Signal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setObjectName("NavigationPanel")
+        self.setObjectName("FeatureHome")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._entries: List[Dict[str, Any]] = []
         self._categories: Sequence[Category] = ()
+        self._shape: Tuple[Tuple[str, str], ...] = ()
+        self._columns = 0
+        self.cards: List[CategoryCard] = []
 
+        self.brand = QLabel(self)
+        self.brand.setObjectName("FeatureHomeBrand")
         self.search = _SearchField(self)
+        self.search.setObjectName("FeatureHomeSearch")
         self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(480)
         self.search.textChanged.connect(self.apply_filter)
         self.search.returnPressed.connect(self.activate_first_match)
         self.search.move_down.connect(self._focus_first_match)
+        self._search_icon = self.search.addAction(glyph_icon("search", "#808080"),
+                                                  QLineEdit.ActionPosition.LeadingPosition)
 
-        self.tree = QTreeWidget(self)
-        self.tree.setHeaderHidden(True)
-        self.tree.setRootIsDecorated(False)
-        self.tree.setIndentation(12)
-        self.tree.setUniformRowHeights(True)
-        self.tree.itemClicked.connect(self._on_item_chosen)
-        self.tree.itemActivated.connect(self._on_item_chosen)
+        self._grid_host = QWidget()
+        self._grid_host.setProperty("role", "bare")
+        self._grid = QGridLayout(self._grid_host)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(16)
+        self.cards_area = PageScrollArea(self)
+        self.cards_area.setWidget(self._grid_host)
+        self.cards_area.viewport().installEventFilter(self)
 
         self.empty = QLabel(self)
-        self.empty.setObjectName("NavigationEmpty")
+        self.empty.setObjectName("FeatureHomeEmpty")
         self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.empty.hide()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
-        self.brand = QLabel(self)
-        self.brand.setObjectName("NavigationBrand")
-        layout.addWidget(self.brand)
-        layout.addWidget(self.search)
-        layout.addWidget(self.tree, 1)
+        layout.setContentsMargins(24, 20, 24, 0)
+        layout.setSpacing(16)
+        top = QHBoxLayout()
+        top.addWidget(self.brand)
+        top.addStretch(1)
+        top.addWidget(self.search, 2)
+        layout.addLayout(top)
+        layout.addWidget(self.cards_area, 1)
         layout.addWidget(self.empty, 1)
-        self.setMinimumWidth(200)
         self.retranslate()
 
     # --- content -------------------------------------------------------------
 
     def set_entries(self, entries: Iterable[Dict[str, Any]], categories: Sequence[Category]) -> None:
-        """Show ``entries`` (``key`` / ``title`` / ``category`` / ``visible``) grouped by ``categories``.
+        """Show ``entries`` (``key`` / ``title`` / ``category`` / ``visible``) on a card per category.
 
         A category is ``(key, title_key, default_title)``; entries of a
-        category not listed come last, under the category key itself.
+        category not listed come last, under the category key itself. When
+        only titles or open states changed, the cards are updated in place,
+        so keyboard focus survives a tab opening.
         """
         self._entries = [dict(entry) for entry in entries]
         self._categories = tuple(categories)
-        self._rebuild()
+        shape = tuple((str(entry.get("category", "")), str(entry.get("key", ""))) for entry in self._entries)
+        if shape != self._shape:
+            self._shape = shape
+            self._rebuild()
+        self._refresh_labels()
+        self.apply_filter(self.search.text())
 
     def _category_labels(self) -> List[Tuple[str, str]]:
         labels = [(key, _t(title_key, default)) for key, title_key, default in self._categories]
@@ -111,97 +214,109 @@ class NavigationPanel(QWidget):
         return labels
 
     def _rebuild(self) -> None:
-        self.tree.clear()
-        heading = QFont(self.font())
-        heading.setBold(True)
-        opened = QFont(self.font())
-        opened.setBold(True)
-        for category, label in self._category_labels():
+        for card in self.cards:
+            self._grid.removeWidget(card)
+            card.deleteLater()
+        self.cards = []
+        for category, _label in self._category_labels():
             members = [entry for entry in self._entries if entry.get("category") == category]
             if not members:
                 continue
-            group = QTreeWidgetItem(self.tree, [label])
-            group.setFont(0, heading)
-            group.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            card = CategoryCard(category, self._grid_host)
             for entry in members:
-                item = QTreeWidgetItem(group, [str(entry.get("title", entry.get("key", "")))])
-                item.setData(0, _KEY_ROLE, entry.get("key"))
-                if entry.get("visible"):
-                    item.setFont(0, opened)
-                    item.setToolTip(0, _t("nav_open_hint", "Open in the workspace"))
-            group.setExpanded(True)
-        self.apply_filter(self.search.text())
+                card.add_feature(str(entry.get("key"))).clicked.connect(self._on_button_clicked)
+            self.cards.append(card)
+        self._columns = 0
+        self._reflow()
+
+    def _refresh_labels(self) -> None:
+        labels = dict(self._category_labels())
+        by_key = {str(entry.get("key")): entry for entry in self._entries}
+        for card in self.cards:
+            for button in card.buttons:
+                entry = by_key.get(button.key, {})
+                button.show_entry(str(entry.get("title", button.key)), bool(entry.get("visible")))
+            card.show_label(labels.get(card.category, card.category))
+
+    # --- layout --------------------------------------------------------------
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
+        """Re-count the columns when the space for the cards changes width."""
+        if watched is self.cards_area.viewport() and event.type() == QEvent.Type.Resize:
+            self._reflow()
+        return False
+
+    def _reflow(self, force: bool = False) -> None:
+        """Place the shown cards left to right in as many columns as the width allows."""
+        columns = columns_for(self.cards_area.viewport().width())
+        if columns == self._columns and not force:
+            return
+        self._columns = columns
+        for card in self.cards:
+            self._grid.removeWidget(card)
+        shown = [card for card in self.cards if not card.isHidden()]
+        for index, card in enumerate(shown):
+            self._grid.addWidget(card, index // columns, index % columns)
+        self._set_stretches(columns, (len(shown) + columns - 1) // columns)
+
+    def _set_stretches(self, columns: int, rows: int) -> None:
+        """Share the width among the used columns; let the row after the last card take the spare height."""
+        for column in range(MAX_COLUMNS):
+            self._grid.setColumnStretch(column, 1 if column < columns else 0)
+        for row in range(len(self.cards) + 1):
+            self._grid.setRowStretch(row, 1 if row == rows else 0)
 
     # --- search --------------------------------------------------------------
 
-    def _groups(self) -> Iterator[QTreeWidgetItem]:
-        for index in range(self.tree.topLevelItemCount()):
-            group = self.tree.topLevelItem(index)
-            if group is not None:
-                yield group
-
-    @staticmethod
-    def _features(group: QTreeWidgetItem) -> Iterator[QTreeWidgetItem]:
-        for row in range(group.childCount()):
-            item = group.child(row)
-            if item is not None:
-                yield item
-
     def apply_filter(self, text: str = "") -> int:
         """Hide what ``text`` does not match; return how many features remain."""
-        shown = 0
-        for group in self._groups():
-            in_group = 0
-            for item in self._features(group):
-                entry = {"title": item.text(0), "key": item.data(0, _KEY_ROLE)}
-                hit = matches(text, entry, group.text(0))
-                item.setHidden(not hit)
-                in_group += int(hit)
-            group.setHidden(in_group == 0)
-            shown += in_group
-        self.tree.setVisible(shown > 0)
+        shown = sum(card.filter(text) for card in self.cards)
+        self.cards_area.setVisible(shown > 0)
         self.empty.setVisible(shown == 0)
+        self._reflow(force=True)
         return shown
 
     def visible_keys(self) -> List[str]:
-        """Keys of the features the current search leaves on screen, top to bottom."""
-        keys: List[str] = []
-        for group in self._groups():
-            for item in self._features(group):
-                if not item.isHidden():
-                    keys.append(str(item.data(0, _KEY_ROLE)))
-        return keys
+        """Keys of the features the current search leaves on screen, card by card."""
+        return [button.key for card in self.cards for button in card.buttons if not button.isHidden()]
 
-    def _first_match(self) -> Optional[QTreeWidgetItem]:
-        for group in self._groups():
-            for item in self._features(group):
-                if not item.isHidden():
-                    return item
-        return None
+    def card_titles(self) -> List[str]:
+        """Titles of the cards the current search leaves on screen, in order."""
+        return [card.title.text() for card in self.cards if not card.isHidden()]
+
+    def button_for(self, key: str) -> Optional[FeatureButton]:
+        """The button that opens ``key``, or ``None``."""
+        return next((button for card in self.cards for button in card.buttons if button.key == key), None)
+
+    def _first_match(self) -> Optional[FeatureButton]:
+        return next((button for card in self.cards for button in card.buttons if not button.isHidden()), None)
 
     def activate_first_match(self) -> None:
         """Open the first feature the search shows (Return in the search box)."""
-        item = self._first_match()
-        if item is not None:
-            self._on_item_chosen(item)
+        button = self._first_match()
+        if button is not None:
+            self.feature_activated.emit(button.key)
 
     def _focus_first_match(self) -> None:
-        item = self._first_match()
-        if item is not None:
-            self.tree.setCurrentItem(item)
-            self.tree.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        button = self._first_match()
+        if button is not None:
+            button.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def focus_search(self) -> None:
         """Put the cursor in the search box with its text selected."""
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search.selectAll()
 
-    def _on_item_chosen(self, item: QTreeWidgetItem, _column: int = 0) -> None:
-        key = item.data(0, _KEY_ROLE)
-        if key:
-            self.feature_activated.emit(str(key))
+    def _on_button_clicked(self) -> None:
+        button = self.sender()
+        if isinstance(button, FeatureButton):
+            self.feature_activated.emit(button.key)
 
-    # --- language ------------------------------------------------------------
+    # --- look and language -----------------------------------------------------
+
+    def set_glyph_colour(self, colour: str) -> None:
+        """Redraw the search box's icon in ``colour`` (called when the theme changes)."""
+        self._search_icon.setIcon(glyph_icon("search", colour))
 
     def retranslate(self) -> None:
         """Re-read every label from the language wrapper."""
@@ -209,4 +324,9 @@ class NavigationPanel(QWidget):
         self.search.setPlaceholderText(_t("nav_search_placeholder", "Search features (Ctrl+K)"))
         self.empty.setText(_t("nav_no_results", "No feature matches this search."))
         if self._entries:
-            self._rebuild()
+            self._refresh_labels()
+            self.apply_filter(self.search.text())
+
+
+__all__ = ["CARD_MIN_WIDTH", "CategoryCard", "FeatureButton", "FeatureHome", "MAX_COLUMNS",
+           "columns_for", "matches"]

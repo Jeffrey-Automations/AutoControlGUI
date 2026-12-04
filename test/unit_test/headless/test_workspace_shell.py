@@ -206,3 +206,34 @@ def test_collapsed_details_do_not_expand_minimum_width(shell, app):
     assert shell.details.isHidden()
     assert shell.minimumSizeHint().width() <= 640
     assert shell.tabs.width() <= shell.width()
+
+
+def test_a_home_page_stays_first_and_survives_closing_every_tab(shell, app):
+    from PySide6.QtWidgets import QTabBar, QWidget
+    home = QWidget()
+    shell.activate_tab('two')
+    shell.set_home_page(home, 'home_tab')
+    assert shell.home_page is home
+    assert shell.tabs.widget(0) is home
+    assert shell.tabs.currentWidget() is home
+    assert shell.tabs.tabBar().tabButton(0, QTabBar.ButtonPosition.RightSide) is None
+    shell.activate_tab('one')                      # registered before 'two', still after the home page
+    assert [shell.tabs.widget(i) for i in range(shell.tabs.count())][0] is home
+    assert shell.tabs.indexOf(shell.tab_registry.open('one')) == 1
+    assert shell.tabs.indexOf(shell.tab_registry.open('two')) == 2
+    shell.close_tab('one')
+    shell.close_tab('two')
+    flush(app)
+    assert shell.tabs.count() == 1
+    assert shell.current_tab_key() is None
+    assert shell.current_tab_menu_actions() == []
+    shell.activate_tab('plain')
+    assert shell.show_home()
+    assert shell.tabs.currentWidget() is home
+    shell.set_home_page(home, 'home_tab')          # the same page again changes nothing
+    assert shell.tabs.count() == 2
+
+
+def test_without_a_home_page_show_home_does_nothing(shell):
+    assert shell.home_page is None
+    assert not shell.show_home()

@@ -54,8 +54,6 @@ def test_apply_font_pt_keeps_theme_across_size_changes(qapp):
 def test_a_theme_switch_restyles_the_window_once(qapp):
     # Setting the theme's sheet and then the font's restyled every widget on
     # every open page twice; with all tabs open that doubled the switch.
-    import types
-
     class _Counting(QMainWindow):
         def __init__(self):
             super().__init__()
@@ -67,7 +65,7 @@ def test_a_theme_switch_restyles_the_window_once(qapp):
 
     window = _Counting()
     window._user_font_pt = 14
-    window._adaptive = types.SimpleNamespace(set_glyph_colour=lambda colour: None)
+    window._set_glyph_colour = lambda colour: None
     try:
         AutoControlGUIUI.set_theme(window, "light")
         assert len(window.sheets) == 1

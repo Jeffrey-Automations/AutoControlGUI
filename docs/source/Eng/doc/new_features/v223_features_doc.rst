@@ -24,6 +24,10 @@ checkboxes.
 The navigation panel
 --------------------
 
+.. note::
+   The navigation panel was later replaced by the Home tab's category cards;
+   see :doc:`v225_features_doc`.
+
 Image Detection is built only when opened and owns its template, threshold,
 draw option and mouse-button selection. Matching runs through ``TabTask`` with
 an input snapshot. **Actions > Stop run** cancels pending work. Closing the page

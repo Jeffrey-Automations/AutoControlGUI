@@ -58,6 +58,20 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261204-12 | 2026-12-04 | ARM64 libraries, OpenGL in a parked start, Vulkan HDR and elevation measured | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-11 | 2026-12-04 | Plain Direct3D 9 on a hidden desktop, 32-bit programs loaded while suspended | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-10 | 2026-12-04 | Direct3D 9, 32-bit programs, HDR and elevated Vulkan from inside the program | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-09 | 2026-12-04 | Direct3D 12 and Vulkan frames from inside the program | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-08 | 2026-12-04 | GPU frames from inside the program where Windows composes nothing | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-07 | 2026-12-04 | What a locked Windows session still lets a background desktop do | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-06 | 2026-12-04 | Electron apps through DevTools; GTK 4 text read back | #decision #agent | [2026-12](2026-12.md) |
+| U-20261204-05 | 2026-12-04 | Background desktops on Linux: an Xvfb display of the session's own | #decision #agent #linux | [2026-12](2026-12.md) |
+| U-20261204-04 | 2026-12-04 | Drive Chromium browsers on a background desktop through DevTools | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-03 | 2026-12-04 | Lift what the background desktop could lift: chords, screen state, Chromium profiles | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-02 | 2026-12-04 | Capture GPU-drawn applications in an off-screen background desktop | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261204-01 | 2026-12-04 | Add background desktops for testing an application unseen | #decision #agent #windows | [2026-12](2026-12.md) |
+| U-20261203-02 | 2026-12-03 | Replace the navigation sidebar with a Home tab of category cards | #decision #gui | [2026-12](2026-12.md) |
+| U-20261203-01 | 2026-12-03 | Stop empty-state overlays touching a destroyed view | #incident #gui #fix | [2026-12](2026-12.md) |
 | U-20261127-07 | 2026-11-27 | Fix the recording and trust findings of the code review | #done #fix #security #review | [2026-11-c](2026-11-c.md) |
 | U-20261127-06 | 2026-11-27 | Fix the remaining Python findings of the code review | #done #fix #review | [2026-11-c](2026-11-c.md) |
 | U-20261127-05 | 2026-11-27 | Fix the container and deployment findings of the code review | #done #fix #security #docker #review | [2026-11-c](2026-11-c.md) |
