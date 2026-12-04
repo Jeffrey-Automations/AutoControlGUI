@@ -115,8 +115,8 @@ def background_desktop_tools() -> List[MCPTool]:
                          "programs, 64-bit or 32-bit, HDR included, are pictured from inside themselves there. "
                          "mode=offscreen: for a window that still captures blank when hidden; programs run on the "
                          "user's desktop parked past the screens' edge, off the taskbar, and focus is handed back "
-                         "if they take it. Off-screen pictures need the user's display on; wake_display=true turns a display "
-                         "that is off back on (the user's desktop is then on show)."),
+                         "if they take it. Off-screen pictures need the user's display on; wake_display=true turns "
+                         "a display that is off back on (the user's desktop is then on show)."),
             input_schema=schema({"name": {"type": "string"},
                                  "mode": {"type": "string", "enum": ["hidden", "offscreen"]},
                                  "wake_display": {"type": "boolean"}}),
