@@ -1,92 +1,40 @@
-# 程式審核：AutoControlGUI
+# AutoControlGUI 全專案程式碼審查
 
-## 審核者
+2026-11-27，分支 `dev`，基準 `19c3e298`。審查開始時工作樹乾淨。
 
-審核者＝工作區程式審核；日期＝2026-10-22；對象＝`AutoControlGUI`（`je_auto_control`）；結論＝有條件通過。
+**結論：已全數處理。** 審查時共 28 項發現（P1 12 項、P2 13 項、P3 3 項），結論為需修正；28 項均已修正，逐項表格已依下方規則刪除，處理去向見文末〈處理狀態〉。
 
-## 審核規範
+P1 表示可能洩漏敏感資料、造成資料損失、違反明確的安全保證，或使主要交付流程無法使用。P2 表示特定設定或操作下會產生錯誤結果。P3 表示影響限於範例、文件或編輯輔助。
 
-共通規範在工作區 repo [JE-Chen/Codes](https://github.com/JE-Chen/Codes) 的 `docs/code-review-standard.md`。下面留下 2026-10-22 這次審核所用的條款，讓審核紀錄的依據對得上那一次。之後的審核以工作區那份為準。本專案更嚴的條款仍以本節與本專案的 `CLAUDE.md` 為準。
+## 範圍與驗證紀錄
 
-1. 設計：分層為進入點 → `utils/executor/` → `utils/` → `wrapper/` → 單一 OS backend；新能力須同時有 headless API、外觀匯出、`AC_*` 與薄 GUI。
-2. 可讀性：依 `CLAUDE.md` 從嚴。循環複雜度 ≤ 10、認知複雜度 ≤ 15、函式 ≤ 75 行、參數 ≤ 7、巢狀 ≤ 4、檔案 ≤ 750 行（flat data table 與 `Progress.md` 豁免除外）、每行 ≤ 120。
-3. 錯誤處理：框架錯誤須衍生自 `AutoControlException`；邊界失敗要明確拋出；寬 `except` 須就地註明原因，禁止裸 `except:`。
-4. 死碼：不把已接上的命令、保留的相容進入點或有意留下的拒絕路徑當成死碼。
-5. 型別與 docstring：公開模組、類別、函式要有一行摘要與型別；本次只在熱點路徑上看。
-6. 安全：套件閘門、`eval`／`exec`、`shell=True`、`pickle`、`verify=False`、日誌是否寫出祕密、`AC_*` 如何吃外部字串。有白名單且無法繞過的執行器不當成缺陷。不建議改名既有 CLI 旗標。
-7. 測試：只看熱點旁的測試意圖與文件所引的契約測試是否對得上實作；本輪不執行測試。
-8. 效能：只記會在熱點上放大成本或把祕密留在行程裡的行為，不展開全套件。
-9. §6：不改 `architecture.md` §6 所列之 CLI 旗標、外觀名稱、executor API 與 WebRunner 拒絕的命令名。
-10. 文件同步：`architecture.md` 的分層、進入點與安全約束須與套件原始碼一致。
+本次以整個 Git 工作樹的 3,969 個追蹤檔為範圍。Python 全庫做語法與名稱檢查，人工深讀按照資料流及失敗影響取樣。原生服務、WebRTC、瀏覽器錄製、Python 執行器、CLI、GUI、VS Code、Docker、Helm、發布腳本與 CI 均有追到跨檔案的呼叫或部署契約。文件、範例、測試、benchmark、exe 入口與其餘平台後端做盤點或抽查。圖檔、翻譯及第三方授權沒有逐一人工審閱。
 
-嚴重度：缺陷＝會讓閘門、命令或祕密邊界失真；建議＝應改但無立即損害；備註＝已核對、不構成問題。通過＝無未關閉缺陷；有條件通過＝無立即損害；需修正＝有會立即損害的未關閉缺陷。
+| 驗證 | 觀察結果 |
+|---|---|
+| Windows，Python 3.14.7，以 compile 解析所有追蹤的 .py 與 .pyi | 3,100 個模組及一個型別存根均通過。另解析三個 TOML、54 個 JSON 與一個 webmanifest。唯一無法解析的 JSON 為已提交的零位元組測試檔 test/unit_test/execute_action/test.json。 |
+| Ruff，套件與 pytest 外掛使用專案設定；所有追蹤的 Python 原始碼另查 F821、F822、E9 | 兩種範圍皆無診斷。 |
+| Bandit，依 pyproject.toml 掃描 je_auto_control 與 je_auto_control_pytest.py | JSON 結果為 0 個發現、0 個掃描錯誤；僅代表設定啟用的 Python 規則。 |
+| scripts/generate_facade_exports.py --check | 頂層 1,516 個匯出、1,514 個 lazy bindings，以及 remote_desktop 的 72 個匯出、70 個 lazy bindings 核對通過。 |
+| pytest：LSP scaffold/complete、Docker、Helm、dev/stable release 共六個模組 | 106 passed。現有 Docker 測試會檢查模式名稱，LSP 測試會檢查自己的 schema；D01、E02 說明這兩類測試仍缺跨元件驗證。 |
+| pytest：test/unit_test/flow_control | 66 passed。 |
+| pytest：driver_build、ios_simctl_extension、windows_window_message | 25 passed。使用替身另核對驅動程式的失敗退出；這些測試沒有執行發布的驅動二進位檔。 |
+| pytest：usb_loopback、usb_request_correlation、config_sync_causal_store、browser_extension_scaffold、signaling_badhost、sync_asset_http | 68 passed、7 skipped。瀏覽器 scaffold 測試沒有啟動瀏覽器，也未逐一核對 manifest 圖示。 |
 
-## 審核紀錄
+四批選定的測試合計 **265 passed、7 skipped**。未執行完整 pytest 套件或量測本版覆蓋率。未建置 Android APK、執行 Linux guardian、啟動實體行動裝置、安裝瀏覽器擴充套件、建立真實 WebRTC 連線或部署 Kubernetes。涉及上述環境的發現依據原始碼契約及明列的替身測試，驗收欄列出修正後需要補做的檢查。
 
-### 方法
+## 處理狀態
 
-抽樣範圍是 `je_auto_control/` 底下的 `.py`。排除 `test/`、`build/`、文件產物、`__pycache__`、`autocontrol-lsp/node_modules`、`exe`。沒有整份讀 `architecture_explore.md`；`Progress.md` 只讀前 60 行。`architecture.md` 讀了分層、進入點與 §6，並核對 §7 的套件閘門句。`CLAUDE.md` 只讀編碼標準、長度上限與安全相關段。
+本文件只列尚未處理的發現：**一項處理完，就從上方刪除該列**，並在 `docs/updates/` 留下 `#done` 紀錄、在本節登記去向。目前沒有未處理項目。
 
-在套件 `.py` 搜尋 `eval(`、`exec(`、`shell=True`、`pickle`、`verify=False`、裸 `except:`。`eval(`、`pickle`、`verify=False`、裸 `except:` 無命中。`exec(` 皆為 Qt 事件迴圈。`shell=True` 只出現在「不使用 shell」的註解，以及 `still_run_shell` 旗標。
+| 編號 | 處理紀錄 | 修正提交 |
+|---|---|---|
+| R01、R02、R03、R08 | [U-20261127-07](docs/updates/2026-11-c.md) | `2d7f5074`、`6f91b193`、`342c623b`、`88b2a382`、`4e416fba`、`7d35f97e` |
+| R04、R05、R07、D04 | [U-20261127-03](docs/updates/2026-11-c.md) | `0380712d`、`0f4e46fc`、`b6ffde37`、`7e0ab871`、`39387d7b` |
+| R06、D01、D05、D07 | [U-20261127-05](docs/updates/2026-11-c.md) | `ae8ca83c`、`34b0d17f`、`8a8778ad`、`d3f31048`、`d572c9ae` |
+| D02、D03、D06 | [U-20261127-02](docs/updates/2026-11-c.md) | `4e3aaa8c`、`2ef703aa`、`5da76162` |
+| N01–N04 | [U-20261127-01](docs/updates/2026-11-c.md) | `e5274d77`、`c54c0aa3`、`3de6c561`、`6aabc896`、`9bd3da3d` |
+| N05、N06、N07、E05、E06 | [U-20261127-06](docs/updates/2026-11-c.md) | `4492350d`、`f921d9cc`、`c7ff7641`、`ef72c388`、`bec6aaee` |
+| E01–E04 | [U-20261127-04](docs/updates/2026-11-c.md) | `ff7bc338`、`8a7402a8`、`f2e1be53`、`ac9257a6` |
 
-深讀：`utils/package_manager/package_manager_class.py`、`utils/shell_process/shell_exec.py`、`utils/executor/flow_data_commands.py`（shell 段）、`utils/start_exe/start_another_process.py`、`utils/logging/secret_scope.py`、`utils/logging/logging_instance.py`、`utils/mcp_server/tools/_handlers_system.py`（行程與 shell）、`utils/plugin_sdk/plugin_sdk.py` 與 `utils/plugin_loader/plugin_loader.py`。對照了 executor 派遣、插值、動作遮罩、RBAC、socket 預設綁定與 `architecture.md` §7。
-
-### 發現
-
-#### CR-01 · 缺陷 · shell 輸出在祕密遮罩結束後才寫入日誌
-
-位置：`je_auto_control/utils/shell_process/shell_exec.py:172`、`je_auto_control/utils/shell_process/shell_exec.py:253`、`je_auto_control/utils/executor/action_executor.py:8270`、`je_auto_control/utils/logging/secret_scope.py:69`
-
-說明：`AC_shell_command` 走全域 `default_shell_manager`。子行程的 stdout／stderr 只進佇列，不在當下寫日誌。`exec_shell` 在啟動新行程之前呼叫 `exit_program`，由 `log_and_clear_queue` 把上一輪佇列整行送進 `autocontrol_logger`。`execute_action` 的 `secret_log_scope` 在該次回傳時 `close()`，遮罩清空；`SecretLogFilter` 在沒有作用中的 scope 時原樣放行。因此上一輪 shell 若印出已由 `${secrets.*}` 解析的值，下一次 shell（另一次執行、且該次啟動前未再次記住同一個值）會把明文寫進日誌檔。命令列本身有 `program_of`，這段補不上輸出佇列。
-
-依據：安全（記錄不得寫出已納入執行期遮罩的祕密）；`architecture.md` 所述執行期遮罩須涵蓋錯誤處理與持久診斷。此路徑把明文留到遮罩生命週期之外。
-
-狀態：未關閉。
-
-建議：在 scope `close()` 之前，用當時仍有效的遮罩把佇列刷成日誌或改成已遮罩文字。讀取執行緒入列時也要遮罩，避免 `close()` 之後才讀到的行恢復明文。不要只依賴下一次 `exec_shell`。
-
-#### CR-02 · 建議 · 架構文件仍寫未設定時任何套件都會載入
-
-位置：`architecture.md:562`；實作在 `je_auto_control/utils/package_manager/package_manager_class.py:52`、`je_auto_control/utils/package_manager/package_manager_class.py:82`
-
-說明：§7 寫未設定時任何套件會載入並發出 `DeprecationWarning`（workspace X-12）。實作預設 `allow_arbitrary_packages` 為 `False`，允許清單只來自行程建立時的 `JE_AUTOCONTROL_ALLOWED_PACKAGES`。`AC_add_package_to_executor` 與 `AC_add_package_to_callback_executor` 在 `import` 前呼叫 `_check_allowed`；不在清單上就拋 `AutoControlExecuteActionException`，不會匯入。`allow_packages` 與 `set_allow_arbitrary_packages` 不是 `AC_*`。名稱須符合點分模組正則，子模組比對是 `allowed + "."`，動作檔不能自己打開閘門。
-
-依據：文件同步；安全契約若與程式相反，之後可能把已收緊的預設改回開放。
-
-狀態：未關閉。
-
-建議：把該句改成預設拒絕，並寫明環境變數、`je_auto_control run --allow-package` 與 Python API 三個顯式開口。不要新增或改名 CLI 旗標。
-
-沒有第三則。下列項目看過，不構成缺陷。
-
-### 總評
-
-套件閘門、命令名稱檢查、shell 參數形式與祕密遮罩的主路徑是收斂的，沒有看到可繞過白名單的 `eval`／`exec` 或 `shell=True`。唯一未關閉缺陷是 shell 輸出延後寫日誌，發生在本機日誌、且要等下一次 shell 啟動；它不打開套件閘門，也不讓外部字串變成任意 Python。因此不是需修正。文件有一則過時的安全描述，程式比文件嚴。
-
-### 已核對
-
-- `eval(`、`pickle`、`verify=False`、裸 `except:`：套件 `.py` 無命中。`exec(` 為 Qt `dialog`／`app` 的事件迴圈。
-- `shell=True`：無實際呼叫。`AC_shell_command`、`AC_shell_to_var`、`ac_shell` 都以 `shell=False` 啟動。list 在 Windows 上對 `.bat`／`.cmd` 的 cmd 元字元有 `refuse_batch_metacharacters`；字串命令列依註解刻意不套用該檢查，因為它就是呼叫端的命令列，不是被繞過的白名單。
-- `AC_execute_process` 只把 `resolve()` 後的單一路徑放進 argv，避免 `shlex` 拆開含空白的路徑。
-- `ac_launch_process` 未呼叫 batch 檢查，但該 MCP 工具本來就接受呼叫端給的任意 argv，且標成破壞性操作；不是白名單繞過。
-- `AC_*` 外部字串：`validate_actions` 先拒絕未知命令；`_execute_event` 只從 `event_dict` 取可呼叫物件，dict 用關鍵字、list 用位置參數。`${var}`／`${secrets.*}` 在執行當下插值；祕密經 `remember_secret`。沒有把命令名字串送進 `eval`。
-- 代理程式：`require_offered` 拒絕未提供的工具名，補上先前 `only=[...]` 擋不住 `AC_shell_command` 的缺口。
-- 外掛：`AC_load_plugins` 只傳 group；`plugin_sdk` 只載入 `je_auto_control.commands`。目錄載入會 `realpath` 並拒絕解析到目錄外的 symlink。檔案外掛會執行該 `.py`，模組註解已將此訂為信任目錄，且 RBAC 把 `AC_load_plugins` 放在 hosts。
-- 狀態機 `_guard_eval` 只跑 `after`、`if_var_eq`、`if_image_found` 與可呼叫的 `predicate`；JSON 字串 predicate 會拒絕。
-- 產生程式碼：非識別字的參數鍵改走 `execute_action` 字面量，不直接拼進關鍵字引數。
-- TLS：`verify=False` 無命中。`ssl.CERT_NONE` 只在遠端桌面 Viewer 的 opt-in self-signed 路徑，預設仍是 `CERT_REQUIRED` 且檢查主機名。
-- 綁定：TCP 與 REST 預設 `127.0.0.1`。
-- 日誌主路徑：執行清單先 `redact_actions`；logger 有 `SecretLogFilter`；vault 欄位與敏感參數名會遮。CR-01 是這套遮罩沒蓋到的延遲佇列。
-- §6：本輪沒有建議改 CLI 旗標、外觀名稱或 WebRunner 所拒絕的命令名。
-
-### 未涵蓋
-
-未逐行審約 20 萬行，未跑測試、lint、bandit 或 radon，未啟動 GUI，未匯入套件。未審 `test/`、`docker/`、`scripts/`、`autocontrol-lsp/`、瀏覽器擴充與 exe。GUI 只抽到遠端桌面的憑證開關。`Progress.md` 750 行豁免表只讀到前 60 行，未逐檔對長度。HTTP／ACME、webhook 與 journal 只沿架構與呼叫點確認有遮罩鉤子，沒有全讀。
-
-### 本專案加嚴
-
-長度與複雜度用 `CLAUDE.md`：循環 ≤ 10、認知 ≤ 15、函式 ≤ 75、參數 ≤ 7、巢狀 ≤ 4、行 ≤ 120、檔案 ≤ 750。本輪熱點函式沒有量到超過這些上限的新缺陷；`action_executor.py` 在 `Progress.md` 開頭列為 flat data table，未把它的行數當缺陷。寬 `except` 在套件閘門與外掛載入處有 `# reason:`，不是裸 `except:`。
-
-### 結論
-
-有條件通過。發現 2 則：未關閉缺陷 1（CR-01，無立即的閘門或遠端損害）、建議 1（CR-02）。沒有需立刻擋下整合的執行路徑繞過。
+2026-12-04 複驗：上述修正附帶的 19 個回歸測試檔在 Windows 執行，272 passed、4 skipped（guardian journal 限 Linux；缺 `fastapi`、`setuptools`）。Android 的 Kotlin 測試（N02–N04）由 CI 的 `android-helper.yml` 執行，本機未跑；瀏覽器、Docker 映像與實體裝置仍未實測。
