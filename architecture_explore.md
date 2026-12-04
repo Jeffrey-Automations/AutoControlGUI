@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,661 |
-| 程式碼總行數 | 260,805 |
+| 程式碼總行數 | 260,807 |
 | `je_auto_control/utils/` 子套件數 | 314 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 926 |
 | 套件門面 `__all__` 公開名稱數 | 1531 |
@@ -1462,7 +1462,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | llm_planner | `llm_planner_tab.py` | 195 | 自然語言描述 → 預覽 → 執行。 |
 | computer_use | `computer_use_tab.py` | 165 | 從 GUI 啟動 Anthropic 閉環 agent。 |
 | agent_tasks | `agent_tasks_tab.py` | 633 | 受管任務輸入、狀態與 Actions menu；服務獨立於視圖生命週期。 |
-| background_desktop | `background_desktop_tab.py` | 301 | 背景桌面：模式選擇、命令列與 Chromium 勾選、視窗表、可點擊的視窗畫面與可選取的控制項清單（設定文字／觸發）；所有呼叫經 `SlowOp` 離開 GUI 執行緒。 |
+| background_desktop | `background_desktop_tab.py` | 302 | 背景桌面：模式選擇、命令列與 Chromium 勾選、視窗表、可點擊的視窗畫面與可選取的控制項清單（設定文字／觸發）；所有呼叫經 `SlowOp` 離開 GUI 執行緒。 |
 | scheduler | `scheduler_tab.py` | 176 | 註冊間隔式 action JSON 執行。 |
 | hotkeys | `hotkeys_tab.py` | 169 | 將全域熱鍵綁到 action 檔。 |
 | triggers | `triggers_tab.py` | 406 | 影像／視窗／像素／檔案事件監看。 |
@@ -1649,7 +1649,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 
 | 層／子系統 | 檔案數 | 行數 |
 | --- | ---: | ---: |
-| `gui/` | 172 | 47,013 |
+| `gui/` | 172 | 47,015 |
 | `utils/mcp_server/` | 64 | 22,801 |
 | `utils/remote_desktop/` | 79 | 17,946 |
 | `utils/executor/` | 17 | 11,279 |
@@ -1670,7 +1670,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 879 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,102 | 119,664 |
-| **總計** | **1,647** | **259,902** |
+| **總計** | **1,647** | **259,904** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

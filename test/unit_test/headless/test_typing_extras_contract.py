@@ -24,7 +24,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 VERIFY = REPO_ROOT / "test" / "verify" / "typing_contract_verify.py"
 EXTRAS_LIST = REPO_ROOT / "test" / "verify" / "typing_extras_exempt.txt"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "quality.yml"
-DROPPED = {"PySide6", "PySide6.*", "aiortc", "aiortc.*", "av", "av.*"}
+#: The extras the run checks against: PySide6 (with shiboken6, which ships in it), aiortc and av.
+DROPPED = {"PySide6", "PySide6.*", "shiboken6", "shiboken6.*", "aiortc", "aiortc.*", "av", "av.*"}
 
 
 def _script() -> ModuleType:
@@ -57,7 +58,7 @@ def _listed() -> Set[str]:
     return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
-def test_the_extras_configuration_drops_exactly_three_libraries(tmp_path, monkeypatch):
+def test_the_extras_configuration_drops_exactly_the_extras(tmp_path, monkeypatch):
     script = _script()
     monkeypatch.setattr(script, "_missing_extras", lambda: [])
     written = script._extras_config(tmp_path)
@@ -71,7 +72,7 @@ def test_the_extras_configuration_drops_exactly_three_libraries(tmp_path, monkey
     for config in (original, relaxed):
         for override in config["tool"]["mypy"]["overrides"]:
             override["module"] = [name for name in override["module"] if name not in DROPPED]
-    assert relaxed == original, "--extras changed something other than the three libraries"
+    assert relaxed == original, "--extras changed something other than the extras"
 
 
 def test_extras_mode_refuses_to_run_without_the_libraries(tmp_path, monkeypatch):
