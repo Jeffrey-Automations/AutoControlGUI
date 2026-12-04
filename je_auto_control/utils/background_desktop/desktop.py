@@ -97,6 +97,7 @@ class BackgroundDesktop:
     mode: str
     _api: Any
     _parker: Any
+    _chromium: Any
     _handle: Any
     _job: Any
     _thread: Any
@@ -119,6 +120,8 @@ class BackgroundDesktop:
         self._lock = threading.Lock()
         self._processes: Dict[int, Any] = {}
         self._profiles: List[str] = []
+        from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
+        self._chromium = ChromiumRoutes()
         self._closed = False
         self._handle = self._parker = None
         self._open_place()
@@ -186,10 +189,9 @@ class BackgroundDesktop:
         from je_auto_control.utils.background_desktop import _win32
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
+        pages: List[str] = []
         if chromium:
-            cleaned += self.chromium_flags()
-            if not any(part.startswith("--user-data-dir") for part in cleaned):
-                cleaned.append(f"--user-data-dir={self._chromium_profile()}")
+            cleaned, pages, profile = self._chromium_argv(cleaned)
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
@@ -210,7 +212,23 @@ class BackgroundDesktop:
             kernel32.CloseHandle(info.hThread)
         with self._lock:
             self._processes[int(info.dwProcessId)] = info.hProcess
+        if chromium:
+            self._thread.call(self._chromium.open_pages, profile, pages)
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
+
+    def _chromium_argv(self, argv: List[str]) -> Tuple[List[str], List[str], str]:
+        """A Chromium browser's argv for this session: DevTools on a port of its own, a profile of its own,
+        and no window of its own at start; the pages it was given open afterwards, through DevTools, in
+        windows made in the background, so the browser never takes the keyboard focus."""
+        pages = [part for part in argv[1:] if not part.startswith("-")]
+        flags = [part for part in argv[1:] if part.startswith("-")]
+        cleaned = [argv[0], *flags, *self.chromium_flags(), "--remote-debugging-port=0", "--no-startup-window"]
+        profile = _named_profile(cleaned)
+        if profile is None:
+            profile = self._chromium_profile()
+            cleaned.append(f"--user-data-dir={profile}")
+        self._chromium.add(profile)
+        return cleaned, pages, profile
 
     def screen_state(self) -> Dict[str, Any]:
         """Whether the user's screen is being composed: ``display`` (on, off, dimmed, unknown) and
@@ -302,25 +320,24 @@ class BackgroundDesktop:
         ``window`` is a handle from :meth:`windows`, text its title contains, or
         ``None`` for the frontmost window.
         """
-        from je_auto_control.utils.background_desktop._capture import capture_window
-        return self._thread.call(capture_window, self._resolve(window))
+        return self._thread.call(self._chromium.capture, self._resolve(window))
 
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
-        from je_auto_control.utils.background_desktop import _windows
-        return self._thread.call(_windows.click, self._resolve(window), int(x), int(y), str(button), bool(double))
+        return self._thread.call(self._chromium.click, self._resolve(window), int(x), int(y), str(button),
+                                 bool(double))
 
     def type_text(self, window: Any, text: str) -> Dict[str, Any]:
         """Type text into the control that has the window's keyboard focus."""
-        from je_auto_control.utils.background_desktop import _windows
-        return self._thread.call(_windows.type_text, self._resolve(window), str(text))
+        return self._thread.call(self._chromium.type_text, self._resolve(window), str(text))
 
     def press_key(self, window: Any, key: str) -> Dict[str, Any]:
         """Press one named key (``enter``, ``tab``, ``f5``, ``left`` …) or chord (``ctrl+s``, ``alt+f4``,
         ``ctrl+shift+tab``) in the window's focused control."""
-        from je_auto_control.utils.background_desktop import _windows
-        modifiers, virtual_key = _chord(key)
-        return {**self._thread.call(_windows.press_key, self._resolve(window), virtual_key, modifiers), "key": key}
+        names, last = _chord_parts(key)
+        held, virtual_key = _chord(key)
+        return {**self._thread.call(self._chromium.press_key, self._resolve(window), last, virtual_key, names, held),
+                "key": key}
 
     def set_text(self, window: Any, x: int, y: int, text: str) -> Dict[str, Any]:
         """Set the text of the control at (``x``, ``y``) of the window's picture, through UI Automation.
@@ -339,10 +356,10 @@ class BackgroundDesktop:
         return self._act(window, x, y, None)
 
     def _act(self, window: Any, x: int, y: int, text: Optional[str]) -> Dict[str, Any]:
-        from je_auto_control.utils.background_desktop import _controls, _windows
+        from je_auto_control.utils.background_desktop import _windows
         hwnd = self._resolve(window)
         origin = self._thread.call(_windows.window_origin, hwnd)
-        return self._thread.call(_controls.act_on_control, hwnd, origin, (int(x), int(y)), text)
+        return self._thread.call(self._chromium.act, hwnd, origin, (int(x), int(y)), text)
 
     def controls(self, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,
                  max_nodes: int = DEFAULT_MAX_NODES) -> List[Dict[str, Any]]:
@@ -360,6 +377,10 @@ class BackgroundDesktop:
             self._closed = True
             launched = len(self._processes)
         self._api.kernel32.TerminateJobObject(self._job, 1)
+        try:
+            self._thread.call(self._chromium.close)
+        except BackgroundDesktopError:
+            pass                                        # the thread is gone: nothing of it to close
         self._thread.stop()
         if self._parker is not None:
             self._parker.stop()
@@ -401,20 +422,36 @@ class BackgroundDesktop:
         self.close()
 
 
-def _chord(key: str) -> Tuple[Tuple[int, ...], int]:
-    """``ctrl+shift+s`` as (the modifier keys to hold, the key's code)."""
+_MODIFIER_ALIASES = {"control": "ctrl", "menu": "alt", "cmd": "win", "meta": "win", "super": "win"}
+
+
+def _chord_parts(key: str) -> Tuple[List[str], str]:
+    """``ctrl+shift+s`` as (its modifiers' names, its key's name)."""
     from je_auto_control.utils.background_desktop._windows import MODIFIERS
     parts = [part.strip().lower() for part in str(key).split("+")]
     if len(parts) == 1 or not all(parts):           # one key, or "+" itself
-        return (), _virtual_key(key)
+        return [], str(key).strip()
     *names, last = parts
-    held: List[int] = []
+    names = [_MODIFIER_ALIASES.get(name, name) for name in names]
     for name in names:
-        name = {"control": "ctrl", "menu": "alt", "cmd": "win", "meta": "win", "super": "win"}.get(name, name)
         if name not in MODIFIERS:
             raise BackgroundDesktopError(f"{name!r} in {key!r} is not a modifier (ctrl, shift, alt, win)")
-        held.extend(MODIFIERS[name])
-    return tuple(held), _virtual_key(last)
+    return names, last
+
+
+def _chord(key: str) -> Tuple[Tuple[int, ...], int]:
+    """``ctrl+shift+s`` as (the modifier keys to hold, the key's code)."""
+    from je_auto_control.utils.background_desktop._windows import MODIFIERS
+    names, last = _chord_parts(key)
+    return tuple(code for name in names for code in MODIFIERS[name]), _virtual_key(last)
+
+
+def _named_profile(argv: Sequence[str]) -> Optional[str]:
+    """The profile folder an argv names with ``--user-data-dir=``, if it names one."""
+    for part in argv:
+        if part.startswith("--user-data-dir="):
+            return part.split("=", 1)[1].strip('"')
+    return None
 
 
 def _virtual_key(key: str) -> int:

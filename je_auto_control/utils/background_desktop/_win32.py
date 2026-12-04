@@ -173,6 +173,7 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.ReleaseDC, ctypes.c_int, hwnd, wintypes.HDC)
     _declare(user32.PrintWindow, bool_, hwnd, wintypes.HDC, uint)
     _declare(user32.EnumWindows, bool_, WNDENUMPROC, wintypes.LPARAM)
+    _declare(user32.EnumChildWindows, bool_, hwnd, WNDENUMPROC, wintypes.LPARAM)
     _declare(user32.SetWinEventHook, wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE,
              WINEVENTPROC, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD)
     _declare(user32.UnhookWinEvent, bool_, wintypes.HANDLE)
