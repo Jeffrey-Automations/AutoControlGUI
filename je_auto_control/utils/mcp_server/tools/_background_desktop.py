@@ -130,8 +130,8 @@ def background_desktop_tools() -> List[MCPTool]:
             name="ac_background_desktop_launch",
             description=("Start a program on a background desktop from an argv list (no shell); its windows "
                          "open there. Returns {pid}. chromium=true for Chrome, Edge or another Chromium "
-                         "browser: exposes its page to ac_background_desktop_controls, keeps it drawing and, "
-                         "off-screen, opens it at the parking place."),
+                         "browser: it is then driven through DevTools, never takes the focus, and shows its "
+                         "pages on a hidden desktop too (no offscreen mode needed). Not for Electron apps."),
             input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
                                  "working_directory": {"type": "string", "format": "path"},
                                  "chromium": {"type": "boolean"}},

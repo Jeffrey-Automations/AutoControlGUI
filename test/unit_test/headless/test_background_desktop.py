@@ -293,9 +293,10 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
         assert "--force-renderer-accessibility" in parked.chromium_flags()
         assert any(flag.startswith("--window-position=") for flag in parked.chromium_flags())
         assert set(parked.screen_state()) == {"display", "session_locked", "composed"}
-        stand_in = parked.launch([sys.executable, "-c", "import time; time.sleep(30)"], chromium=True)
-        profile = next(part.split("=", 1)[1] for part in stand_in["argv"] if part.startswith("--user-data-dir="))
-        assert os.path.isdir(profile)          # its own profile, or a running browser would take the request
+        argv, pages, profile = parked._chromium_argv(  # pylint: disable=protected-access  # reason: no browser here
+            ["browser.exe", "--flag", "https://example.test/"])
+        assert pages == ["https://example.test/"] and "--no-startup-window" in argv and "--flag" in argv
+        assert f"--user-data-dir={profile}" in argv and os.path.isdir(profile)   # or a running browser takes it
         pid = parked.launch([sys.executable, str(script), str(saved)])["pid"]
         window = _poll(lambda: next((w for w in parked.windows() if w["title"] == "ac-background-desktop-test"),
                                     None))

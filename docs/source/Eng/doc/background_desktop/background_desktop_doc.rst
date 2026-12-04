@@ -54,9 +54,8 @@ desktop, where its pictures exist, and its windows are kept out of the way:
 
 Measured on Windows 11 with a separate process watching: a Qt window with an
 OpenGL area was never drawn on a screen and never held the foreground. Edge,
-launched with ``chromium=True``, was never on a screen; it took the foreground
-for about 0.1 s while starting and for 10-50 ms when a page element was set or
-invoked, each time handed back at once.
+launched with ``chromium=True`` and driven through DevTools (below), was never
+on a screen and never took the foreground, in either mode.
 
 In both modes everything launched is held in a job object, so closing the
 session kills it, children included, and one thread does every call that
@@ -89,12 +88,34 @@ Seeing and driving
   the picture. Nothing is typed or clicked, so they work where input does not
   (a Chromium page takes posted keys only while its window is focused) and a
   program that activates itself when clicked stays in the background.
-* **Chromium.** Launch Chrome, Edge or another Chromium browser with
-  ``chromium=True``: its page is exposed to UI Automation, it keeps drawing
-  while nothing shows it, it gets a profile of its own (deleted at close)
-  unless ``--user-data-dir`` is given, since otherwise a browser the user has
-  open takes the request and shows it, and off-screen it opens at the parking
-  place (it places its own window rather than starting minimized).
+* **Chromium browsers** (Chrome, Edge, Chromium) launched with
+  ``chromium=True`` are driven through their DevTools protocol, and need
+  neither the off-screen mode nor the user's display:
+
+  - The browser gets a profile of its own (deleted at close) unless
+    ``--user-data-dir`` is given: otherwise a browser the user has open takes
+    the request and shows it on the user's screen.
+  - It starts with no window (``--no-startup-window``), and the pages it was
+    given open afterwards through DevTools in windows made in the background,
+    so it never takes the keyboard focus, even while starting.
+  - In those windows, a click, text or a key inside the page goes to the page
+    through DevTools, which is told it has the focus: no window is clicked,
+    activated or focused. ``set_text`` and ``invoke`` there click the point
+    and, for text, select what is there and insert the new text. A click on
+    the browser's own toolbar is still a posted click.
+  - A capture's page area is the page as the browser's own compositor draws
+    it, so a browser has a full picture on a hidden desktop, with the display
+    off or with the session locked.
+  - DevTools listens on ``127.0.0.1`` on a port chosen at random, found in the
+    profile's ``DevToolsActivePort``; while the session is open another
+    program of the same machine could connect to it, as to any debugging
+    port. The browser's only profile is the session's own. Pipes instead of a
+    port do not work: the browser restarts itself as a new process at start
+    and the pipes stay behind.
+  - The page is also exposed to UI Automation and keeps drawing while nothing
+    shows it. Electron and other apps built on Chromium are not browsers:
+    launch them without ``chromium=True``; off-screen they work as any GPU
+    application.
 
 Limits
 ------
@@ -104,8 +125,6 @@ Limits
   or use the shortcut it is bound to.
 * **A locked session** composes nothing, so off-screen GPU windows capture
   blank until the user unlocks; their controls still read.
-* **Chromium takes the focus briefly** when it starts and when a page element
-  is set or invoked (handed back at once, 10-50 ms after starting).
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
 

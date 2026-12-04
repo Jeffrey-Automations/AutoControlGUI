@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Background desktops drive Chromium browsers launched with `chromium=True` through DevTools (a
+  standard-library WebSocket client on a loopback port): the browser starts windowless and its pages
+  open in background windows, clicks, text, keys, `set_text` and `invoke` inside a page go to the page,
+  and a capture's page area comes from the browser's compositor. It never takes the focus and is seen
+  on a hidden desktop too.
+
 - Background desktops: `press_key` takes chords (`ctrl+s`, `alt+f4`), held in the program's own keyboard
   state after everything posted earlier is handled; `launch(chromium=True)` gives the browser a temporary
   profile of its own unless `--user-data-dir` is given (a running browser took the request before);
