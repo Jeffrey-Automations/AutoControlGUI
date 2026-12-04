@@ -260,9 +260,28 @@ elevated exactly when its Python is), so the manifests are then listed under
 32-bit view) while a session holds them, and the entries this process added are
 removed when its last session closes.
 
-The wrappers are inline hooks (MinHook, vendored unmodified with its BSD
-licence), so a program that looked the function up with ``GetProcAddress`` is
-caught as well. A frame is copied only when asked for, so a program pays
+**How a function is wrapped** (``native/ac_hook.h``). On x86 and x64 the
+wrappers are inline hooks (MinHook, vendored unmodified with its BSD licence),
+so a program that looked the function up with ``GetProcAddress`` is caught as
+well. MinHook has no ARM64, so the ARM64 library is built on a portable backend
+(``ac_hook_portable.c``) that patches no code: it replaces virtual table slots
+(each device, swap chain or queue class's table, as the program makes them),
+and wraps an export in the import table of every module, patched again as
+modules load, and in what ``GetProcAddress`` answers. A native ARM64 program
+gets ``ac_frame_hook_arm64.dll`` and, from ``native/arm64/``, the ARM64 Vulkan
+layer (the loaders of x64 and ARM64 programs both read ``library_arch`` "64",
+so the session points each program at the folder for the machine its
+executable is built for). From an x64 Python on ARM64 Windows, the program's
+``LoadLibraryW`` and ``RtlExitUserThread`` are found in System32's kernel32 and
+ntdll the same way as a 32-bit program's in SysWOW64's.
+
+**A window started minimized** (off-screen mode starts every program
+minimized, so that nothing flashes on a screen) is restored to its parking
+place before OpenGL makes a surface for it: ``SetPixelFormat`` and
+``wglCreateContext`` are wrapped, and the session tells the library where the
+parking place is. Some OpenGL drivers (measured: AMD's) make a window's
+surface the size the window has at that moment and keep a minimized window's
+0 x 0 for good; such a program drew nothing off-screen before. A frame is copied only when asked for, so a program pays
 nothing otherwise; the window is asked to paint again while the frame is
 awaited (a program that draws only when asked, as Qt does, would otherwise
 never swap). The request and the frame pass through a section only this
@@ -284,13 +303,24 @@ Direct3D 12; Vulkan, 10-bit too, its functions taken from
 ``vkGetDeviceProcAddr``. Each came back in its program's colour, in 0.1 to 0.2
 seconds a capture with the display on (a capture lasts until the program
 presents its next frame; with the display off Windows paced the test programs
-to one present in about 0.7 seconds). This machine's display offers Vulkan no
-HDR format, so Vulkan's HDR10 and 16-bit float paths share the conversion the
-Direct3D cases measured but were not run themselves.
+to one present in about 0.7 seconds). Vulkan's HDR10 and 16-bit float swap
+chains were measured with Windows HDR turned on for the test (the surface
+offers no HDR format otherwise). An elevated session was run as well: the
+layer was listed under HKLM (both views) while it was open and gone after,
+and elevated 64-bit and 32-bit Vulkan programs were pictured through it.
+
+The portable backend was run here too, through an x64 build of it
+(``python scripts/build_frame_hook.py --portable-x64 DIR``, taken first when
+``AUTOCONTROL_FRAME_HOOK_DIR`` names DIR): every 64-bit case above came back in
+its colour in both modes. The ARM64 libraries are that backend compiled for
+ARM64; they were built (their images are ARM64) but not run, for want of an
+ARM64 machine.
 
 The libraries are built with MSVC by ``python scripts/build_frame_hook.py``
 (``native/ac_frame_hook.c``, ``ac_frame_d3d9.c``, ``ac_frame_d3d9ex.c``,
-``ac_frame_convert.c`` and ``ac_vk_layer.c``, 64-bit and 32-bit) and shipped in the package; the Vulkan
+``ac_frame_convert.c``, ``ac_hook_minhook.c`` or ``ac_hook_portable.c`` and
+``ac_vk_layer.c``; x64, x86 and, with Visual Studio's ARM64 build tools,
+ARM64) and shipped in the package; the Vulkan
 headers they need (Khronos, Apache-2.0 or MIT) are vendored in
 ``native/vulkan/``.
 
@@ -300,11 +330,13 @@ Limits
 * **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
   Automation's invoke alike: move the focus with ``tab`` and press ``space``,
   or use the shortcut it is bound to.
-* **Native ARM64 programs** (on ARM64 Windows) get no frames from inside:
-  MinHook hooks x86 and x64 code only, and no ARM64 library is built (the build
-  machine has no ARM64 toolset). AutoControl recognises such a program and
-  pictures it as before. x64 and x86 programs on ARM64 Windows get the same
-  libraries as anywhere; neither was run on ARM64 hardware.
+* **ARM64 hardware** was not available: the ARM64 libraries were built and
+  their backend run on x64, but they were not run on an ARM64 machine. On ARM64
+  the portable backend misses a caller that kept a function's address from
+  before the library loaded; programs the session launches load it before they
+  run. An elevated session that runs x64 and ARM64 Vulkan programs at once
+  lists both manifests in the same registry view, and a loader may take the
+  other one.
 * **Security software** may object to a library being loaded into another
   process: turn it off with ``AUTOCONTROL_NO_FRAME_HOOK=1`` if it does.
 * A program that insists on the desktop the user is looking at (its own

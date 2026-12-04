@@ -28,7 +28,9 @@ typedef struct {
     volatile LONG window;        /* written by AutoControl: the top-level window wanted (0: any) */
     volatile LONG width, height, stride, format, bottom_up, status;
     volatile LONG claimed;       /* the request a presenter took on: one copy per request */
-    LONG reserved[5];
+    volatile LONG parked_start;  /* written by AutoControl: the session started the program minimized, */
+    volatile LONG park_x, park_y; /* to restore it here, past the screens' edge (physical pixels) */
+    LONG reserved[2];
 } FrameHeader;
 
 /* Map the section AutoControl made for this process; NULL until it exists. */

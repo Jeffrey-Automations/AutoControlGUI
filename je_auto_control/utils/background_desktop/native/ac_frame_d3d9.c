@@ -12,7 +12,7 @@
 #define COBJMACROS
 #include <windows.h>
 #include <d3d9.h>
-#include "minhook/include/MinHook.h"
+#include "ac_hook.h"
 #include "ac_frame_hook.h"
 
 #define DEVICE_PRESENT_SLOT 17              /* IDirect3DDevice9::Present */
@@ -220,18 +220,23 @@ static HRESULT STDMETHODCALLTYPE hooked_chain_present_1(IDirect3DSwapChain9 *cha
     return g_chain_present[1](chain, source, target, window, dirty, flags);
 }
 
-/* Wrap the function in an object's virtual table slot with the first free wrapper of the two, unless
-   it is wrapped already. */
-static void hook_twice(void *object, int slot, void *const detours[2], void *targets[2], void **originals[2])
+/* Wrap the function in an object's virtual table slot with the wrapper of the two that has it (or the first
+   free one). Objects of one class may have tables of their own (a Direct3D 9 device made with other
+   flags has another): the portable backend replaces the slot of each table it is given. */
+void d3d9_hook_twice(void *object, int slot, void *const detours[2], void *targets[2], void **originals[2])
 {
     void *target = (*(void ***)object)[slot];
     int index;
     for (index = 0; index < 2; index++) {
+        if (detours[index] == target) {
+            return;                             /* this table is wrapped already */
+        }
         if (targets[index] == target) {
-            return;
+            ac_hook_slot(object, slot, detours[index], originals[index]);
+            return;                             /* the function is: wrap this table's slot too */
         }
         if (targets[index] == NULL) {
-            if (MH_CreateHook(target, detours[index], originals[index]) == MH_OK) {
+            if (ac_hook_slot(object, slot, detours[index], originals[index])) {
                 targets[index] = target;
             }
             return;
@@ -246,15 +251,24 @@ static void hook_device(IDirect3DDevice9 *device, BOOL extended)
     void **device_originals[2] = {(void **)&g_device_present[0], (void **)&g_device_present[1]};
     void **chain_originals[2] = {(void **)&g_chain_present[0], (void **)&g_chain_present[1]};
     IDirect3DSwapChain9 *chain = NULL;
-    hook_twice(device, DEVICE_PRESENT_SLOT, device_detours, g_device_present_target, device_originals);
-    if (extended && g_device_present_ex == NULL) {
-        MH_CreateHook((*(void ***)device)[DEVICE_PRESENT_EX_SLOT], (void *)hooked_device_present_ex,
-                      (void **)&g_device_present_ex);
+    d3d9_hook_twice(device, DEVICE_PRESENT_SLOT, device_detours, g_device_present_target, device_originals);
+    if (extended) {
+        ac_hook_slot(device, DEVICE_PRESENT_EX_SLOT, (void *)hooked_device_present_ex, (void **)&g_device_present_ex);
     }
     if (SUCCEEDED(IDirect3DDevice9_GetSwapChain(device, 0, &chain))) {
-        hook_twice(chain, CHAIN_PRESENT_SLOT, chain_detours, g_chain_present_target, chain_originals);
+        d3d9_hook_twice(chain, CHAIN_PRESENT_SLOT, chain_detours, g_chain_present_target, chain_originals);
         IDirect3DSwapChain9_Release(chain);
     }
+}
+
+void d3d9_device_made(IDirect3DDevice9 *device)
+{
+    IDirect3DDevice9Ex *extended = NULL;
+    BOOL is_extended = SUCCEEDED(IDirect3DDevice9_QueryInterface(device, &IID_IDirect3DDevice9Ex, (void **)&extended));
+    if (is_extended) {
+        IDirect3DDevice9Ex_Release(extended);
+    }
+    hook_device(device, is_extended);
 }
 
 void hook_d3d9(void)

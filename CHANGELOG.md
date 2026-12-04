@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- ARM64: the frame hook and the Vulkan layer are built for ARM64 too (`ac_frame_hook_arm64.dll`,
+  `native/arm64/ac_vk_layer_arm64.dll` with its own manifest folder, chosen from the program's
+  executable). MinHook has no ARM64, so hooks go through `native/ac_hook.h`: MinHook on x86/x64, a
+  portable backend (virtual table slots, import tables and `GetProcAddress`) on ARM64, which can be built
+  for x64 (`--portable-x64`, `AUTOCONTROL_FRAME_HOOK_DIR`) and passed every 64-bit GPU case here. Every
+  Direct3D 9 device's tables are wrapped as it is made (devices made with other flags have tables of
+  their own). An x64 Python reaches a native ARM64 program through System32's kernel32 and ntdll.
+- Off-screen mode: a program started minimized is restored to its parking place before OpenGL makes a
+  surface for it (`SetPixelFormat`, `wglCreateContext` wrapped); AMD's OpenGL driver kept a minimized
+  window's 0 x 0 surface and the program drew nothing.
+- Measured: Vulkan HDR10 and 16-bit float swap chains (with Windows HDR on for the test), and an elevated
+  session listing and removing the layer under HKLM.
+
 - A plain Direct3D 9 program runs on a hidden desktop (and in a locked session): it is given
   Direct3DCreate9Ex objects there, whose 9Ex devices are not lost to a desktop that is not on show;
   managed resources are made in the default pool (textures dynamic, so still lockable) and

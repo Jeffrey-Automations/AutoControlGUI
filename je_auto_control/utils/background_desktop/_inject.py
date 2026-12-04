@@ -6,17 +6,22 @@ address in every process of a boot. A 32-bit program has a kernel32 of its own (
 base is looked up among the program's 32-bit modules and ``LoadLibraryW``'s place is read from that
 file's export table.
 
-A 32-bit program launched suspended has no kernel32 yet, only its 32-bit ntdll mapped. To load the
-library before the program runs, :func:`start_process` first runs a thread of the program's own at that
-ntdll's ``RtlExitUserThread``: being the program's first thread to run, it starts the process (its
-kernel32 and static imports load) and ends; the library is then loaded as above while the program's
-own thread is still suspended.
+A native ARM64 program, reached from an x64 Python on ARM64 Windows, is found its ``LoadLibraryW`` the
+same way, in System32's kernel32 (an ARM64X image, whose plain export table is the native one).
+
+A program of another architecture launched suspended has no kernel32 yet, only its ntdll mapped. To load
+the library before the program runs, :func:`start_process` first runs a thread of the program's own at
+that ntdll's ``RtlExitUserThread``: being the program's first thread to run, it starts the process (its
+kernel32 and static imports load) and ends; the library is then loaded as above while the program's own
+thread is still suspended.
 """
 import ctypes
 import os
 import struct
 import sys
 from ctypes import wintypes
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
 
@@ -38,7 +43,22 @@ _PE32, _PE32_PLUS = 0x10B, 0x20B
 LOAD_WAIT_MS = 10_000
 _MEM_IMAGE = 0x1000000
 _FOUR_GB = 1 << 32
-_WOW64_NTDLL = "\\syswow64\\ntdll.dll"
+_NO_LIMIT = 1 << 47
+_LIST_MODULES_ALL = 0x03
+
+
+@dataclass(frozen=True)
+class _Foreign:
+    """Where a program of another architecture keeps its system DLLs, and how its modules are listed."""
+
+    folder: str
+    module_list: int
+    address_limit: int
+
+
+#: The architectures reached through their own system DLLs rather than this Python's.
+_FOREIGN = {MACHINE_I386: _Foreign("SysWOW64", _LIST_MODULES_32BIT, _FOUR_GB),
+            MACHINE_ARM64: _Foreign("System32", _LIST_MODULES_ALL, _NO_LIMIT)}
 
 
 def _kernel32() -> Any:
@@ -95,6 +115,23 @@ def machine_of(pid: int) -> int:
         kernel32.CloseHandle(process)
 
 
+_IMAGE_MACHINES = {0x8664: 0, MACHINE_I386: MACHINE_I386, MACHINE_ARM64: MACHINE_ARM64}
+
+
+def image_machine(path: Optional[str]) -> int:
+    """The machine an executable is built for, as :func:`machine_of` names it (0, the x64 family, when the
+    file cannot be read: an ARM64EC or ARM64X executable says x64 here too, and runs with x64's DLLs)."""
+    try:
+        with open(path or "", "rb") as image:
+            head = image.read(4096)
+        header = struct.unpack_from("<I", head, 0x3C)[0]
+        if head[header:header + 4] != b"PE\0\0":
+            return 0
+        return _IMAGE_MACHINES.get(struct.unpack_from("<H", head, header + 4)[0], 0)
+    except (OSError, struct.error):
+        return 0
+
+
 def export_rva(image: bytes, name: str) -> int:
     """The relative address of an exported function in a PE file's bytes (32-bit or 64-bit)."""
     header = struct.unpack_from("<I", image, 0x3C)[0]
@@ -143,15 +180,27 @@ def _module_base(kernel32: Any, process: Any, module_name: str, flags: int) -> O
     return None
 
 
+@lru_cache(maxsize=1)
+def host_machine() -> int:
+    """This Python's own machine, as :func:`machine_of` names it."""
+    return machine_of(os.getpid())
+
+
+def _system_dll(foreign: _Foreign, name: str) -> Path:
+    return Path(os.environ.get("SystemRoot", r"C:\Windows")) / foreign.folder / name
+
+
 def _load_library_address(kernel32: Any, process: Any, machine: int) -> int:
     """Where ``LoadLibraryW`` is in the program."""
-    if machine != MACHINE_I386:
+    if machine == host_machine():
         return int(kernel32.GetProcAddress(kernel32.GetModuleHandleW("kernel32.dll"), b"LoadLibraryW"))
-    base = _module_base(kernel32, process, "kernel32.dll", _LIST_MODULES_32BIT)
+    foreign = _FOREIGN.get(machine)
+    if foreign is None:
+        raise BackgroundDesktopError(f"a program of machine {machine:#x} cannot be reached from this Python")
+    base = _module_base(kernel32, process, "kernel32.dll", foreign.module_list)
     if base is None:
-        raise BackgroundDesktopError("the 32-bit program has no kernel32 loaded yet")
-    system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "kernel32.dll"
-    return base + export_rva(system.read_bytes(), "LoadLibraryW")
+        raise BackgroundDesktopError("the program has no kernel32 loaded yet")
+    return base + export_rva(_system_dll(foreign, "kernel32.dll").read_bytes(), "LoadLibraryW")
 
 
 class _MemoryInfo(ctypes.Structure):
@@ -160,14 +209,16 @@ class _MemoryInfo(ctypes.Structure):
                 ("protect", wintypes.DWORD), ("type", wintypes.DWORD)]
 
 
-def _wow64_ntdll_base(kernel32: Any, process: Any) -> Optional[int]:
-    """Where the program's 32-bit ntdll is mapped, found among its image mappings below 4 GB (a process
-    not started yet has no module list to ask)."""
+def _ntdll_base(kernel32: Any, process: Any, foreign: _Foreign) -> Optional[int]:
+    """Where the program's own ntdll is mapped, found among its image mappings (a process not started yet
+    has no module list to ask)."""
     info, name, address = _MemoryInfo(), ctypes.create_unicode_buffer(520), 0
-    while address < _FOUR_GB and kernel32.VirtualQueryEx(process, address, ctypes.byref(info), ctypes.sizeof(info)):
+    suffix = f"\\{foreign.folder.lower()}\\ntdll.dll"
+    while address < foreign.address_limit \
+            and kernel32.VirtualQueryEx(process, address, ctypes.byref(info), ctypes.sizeof(info)):
         if info.type == _MEM_IMAGE and info.allocation_base == info.base \
                 and kernel32.K32GetMappedFileNameW(process, info.base, name, 520) \
-                and name.value.lower().endswith(_WOW64_NTDLL):
+                and name.value.lower().endswith(suffix):
             return int(info.base)
         address = (info.base or 0) + max(int(info.size), 0x1000)
     return None
@@ -181,20 +232,23 @@ def _run_thread(kernel32: Any, process: Any, start: int, argument: Optional[int]
     kernel32.CloseHandle(thread)
 
 
-def start_process(pid: int) -> None:
-    """Start a suspended 32-bit program's process (not its own thread): a thread of its own runs at its
-    32-bit ``RtlExitUserThread``, which the process start runs before, and ends."""
+def start_process(pid: int, machine: int) -> None:
+    """Start a suspended program's process (not its own thread) when it is of another architecture than
+    this Python: a thread of its own runs at its ntdll's ``RtlExitUserThread``, which the process start
+    runs before, and ends. A program of this Python's own architecture needs none."""
+    foreign = _FOREIGN.get(machine) if machine != host_machine() else None
+    if foreign is None:
+        return
     kernel32 = _kernel32()
     process = kernel32.OpenProcess(_ACCESS, False, pid)
     if not process:
         raise BackgroundDesktopError(f"could not open process {pid} (error {ctypes.get_last_error()})")
     try:
-        base = _wow64_ntdll_base(kernel32, process)
+        base = _ntdll_base(kernel32, process, foreign)
         if base is None:
-            raise BackgroundDesktopError("the 32-bit program has no 32-bit ntdll mapped")
-        system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "ntdll.dll"
-        _run_thread(kernel32, process, base + export_rva(system.read_bytes(), "RtlExitUserThread"), 0,
-                    f"the process of program {pid}")
+            raise BackgroundDesktopError("the program has no ntdll of its own mapped")
+        start = base + export_rva(_system_dll(foreign, "ntdll.dll").read_bytes(), "RtlExitUserThread")
+        _run_thread(kernel32, process, start, 0, f"the process of program {pid}")
     finally:
         kernel32.CloseHandle(process)
 
