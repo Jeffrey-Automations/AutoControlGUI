@@ -175,9 +175,8 @@ def test_elsewhere_than_windows_it_says_why(monkeypatch):
         desktop.BackgroundDesktop()
 
 
-@pytest.mark.skipif(not _WINDOWS, reason="Win32 window choice")
 def test_only_a_window_of_the_desktop_is_ever_chosen():
-    from je_auto_control.utils.background_desktop._windows import choose_window
+    from je_auto_control.utils.background_desktop._choose import choose_window
     listed = [{"window": 5, "title": ""}, {"window": 9, "title": "Editor - notes"}]
     assert choose_window(listed, None) == 9
     assert choose_window(listed, "editor") == 9
@@ -205,9 +204,8 @@ def test_a_blank_capture_says_why():
     assert "wake_display" in _blank_hint({"display": "off", "session_locked": False})
 
 
-@pytest.mark.skipif(not _WINDOWS, reason="PrintWindow capture")
 def test_a_single_colour_client_area_is_blank():
-    from je_auto_control.utils.background_desktop._capture import is_blank
+    from je_auto_control.utils.background_desktop._picture import is_blank
     image = Image.new("RGB", (50, 40), (255, 255, 255))
     assert is_blank(image, (5, 20, 40, 15))
     image.putpixel((10, 25), (0, 0, 0))

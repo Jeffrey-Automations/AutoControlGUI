@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop import _controls, _win32, _windows
-from je_auto_control.utils.background_desktop._capture import DesktopCapture, capture_window, is_blank
+from je_auto_control.utils.background_desktop._capture import capture_window
+from je_auto_control.utils.background_desktop._picture import DesktopCapture, is_blank
 from je_auto_control.utils.background_desktop._devtools import MODIFIER_BITS, DevTools
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
