@@ -2261,7 +2261,7 @@ japanese_word_dict.update({
     "bgd_status_busy": "前のコマンドをまだ実行中です。",
     "bgd_status_error": "失敗",
     "bgd_click_hint": "画像をクリックすると、ウィンドウのその位置をクリックします。",
-    "bgd_unsupported": "バックグラウンドデスクトップは Windows 専用です。",
+    "bgd_unsupported": "バックグラウンドデスクトップには Windows か、Xvfb のある Linux が必要です。",
     "bgd_mode_label": "モード:",
     "bgd_mode_hidden": "隠しデスクトップ（画面に一切触れない）",
     "bgd_mode_offscreen": "画面外（GPU で描くアプリ向け: Qt、Chromium、ゲーム）",

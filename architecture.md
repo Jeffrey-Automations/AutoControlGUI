@@ -862,7 +862,7 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
   → utils/codegen (pytest / python / robot)
 ```
 
-**D. Test an application on a background desktop (Windows)**
+**D. Test an application on a background desktop (Windows; Linux with Xvfb)**
 
 ```
 AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
@@ -879,6 +879,12 @@ Nothing on this path sends input to the user's own windows: no `SendInput`, no `
 DC (on a hidden desktop that reads the real screen), and a window handle is only accepted when it
 belongs to the session (its desktop, or off-screen a process of its job). The off-screen mode exists
 because Windows composes only the desktop on screen: GPU-drawn windows have no picture elsewhere.
+Chromium browsers launched with `chromium=True` are driven through DevTools (`_chromium.py`) instead.
+
+On Linux `BackgroundDesktop()` makes an `XvfbDesktop` (`_xvfb.py`): its own Xvfb (`-displayfd`, a
+cookie file of the user's alone, no TCP), programs in process groups of their own with `DISPLAY` and
+X11 forced, pictures by `GetImage`, input by XTEST (`_xinput.py`) on the session's thread, controls by
+AT-SPI filtered to the session's process groups (`_xcontrols.py`).
 
 ## 5. Extension points
 

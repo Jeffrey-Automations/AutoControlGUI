@@ -1,11 +1,11 @@
-背景桌面（Windows）
-===================
+背景桌面（Windows 與 Linux）
+============================
 
 背景桌面讓 AI agent 手動測試應用程式，同時電腦前的人照常工作。AutoControl 在那裡啟動程式、
 看得到它的視窗，並用視窗訊息與 UI Automation 操作它們；不會用到使用者的游標與鍵盤焦點。
 
-不需要虛擬機、Windows 沙箱或第二個工作階段，Windows 家用版也能用。其他平台上
-``background_desktop_support()`` 會說明為什麼不能用（Linux 請改在 Xvfb 下執行應用程式）。
+不需要虛擬機、Windows 沙箱或第二個工作階段，Windows 家用版也能用；Linux 上透過 Xvfb 運作（見下方「在 Linux 上」）。
+其他平台上 ``background_desktop_support()`` 會說明為什麼不能用。
 
 兩種模式
 --------
@@ -71,6 +71,32 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   - 網頁也會開放給 UI Automation，沒有被顯示時仍持續繪製。Electron 等以 Chromium 打造的應用程式不是瀏覽器：
     請不要加 ``chromium=True`` 啟動；offscreen 模式下它們和其他 GPU 程式一樣運作。
 
+在 Linux 上
+-----------
+
+Linux 上的 session 是一個專屬的 Xvfb 顯示器（在那裡 ``BackgroundDesktop()`` 會建立 ``XvfbDesktop``）。
+Xvfb 是把畫面畫在記憶體裡的 X 伺服器：
+
+* 在 session 中啟動的程式會拿到它的 ``DISPLAY``，即使在 Wayland 桌面上也被要求使用 X11
+  （``GDK_BACKEND``、``QT_QPA_PLATFORM``、``SDL_VIDEODRIVER``、Chromium 的 ``--ozone-platform``），
+  所以視窗開在那裡。每個程式都在自己的行程群組中啟動；關閉 session 會結束這些群組與伺服器。
+* 軟體 OpenGL 也畫在同一塊記憶體裡，所以以 GPU 繪製的程式也有畫面：Linux 沒有 offscreen 模式，
+  ``mode`` 必須是 ``hidden``。
+* 畫面來自 X 伺服器（``GetImage``；會先把視窗提到最上層，因為 X 不保留被遮住部分的畫面）。
+  點擊、文字與按鍵來自它的 XTEST 擴充：是這個顯示器自己的指標與鍵盤，從來不是使用者的。
+  鍵盤對照表沒有的字元，會暫時把一個空的鍵碼設成它的 keysym 來輸入（和 ``xdotool`` 的做法一樣）。
+  組合鍵在那裡按住真正的修飾鍵。
+* 這個顯示器只接受持有隨機 cookie 的用戶端，cookie 寫在只有使用者能讀的檔案裡（``-auth``），
+  也不聆聽任何 TCP 埠，所以同一台電腦上的其他程式看不到它、也無法對它輸入。
+* 控制項透過 AT-SPI 讀取與操作，而且只限行程屬於 session 所啟動之行程群組的應用程式；
+  矩形是畫面座標（每個控制項在視窗中的位置減去框架的位置，因為 GTK 4 不提供螢幕座標）。
+  GTK 程式由 ``GTK_MODULES`` 接上，Qt 由 ``QT_LINUX_ACCESSIBILITY_ALWAYS_ON`` 接上。
+  控制項需要無障礙匯流排（使用者 D-Bus session 上的 ``at-spi2-core``）；畫面與輸入不需要。
+* 需要 ``Xvfb`` 程式（Debian、Ubuntu：``xvfb``）與 python-Xlib。
+
+已在 Debian 容器中驗證：python-Xlib 程式的畫面、點擊、輸入與 ``ctrl+s``；沒有 cookie 的用戶端被拒絕；
+``glxgears`` 連同 OpenGL 畫面一起擷取；zenity（GTK 4）透過 AT-SPI 讀取、設定輸入框並觸發 OK 按鈕。
+
 限制
 ----
 
@@ -78,6 +104,8 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
 * **鎖定的工作階段**\ 不合成任何東西，所以 offscreen 的 GPU 視窗在使用者解鎖前擷取都是空白；控制項仍讀得到。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
+* GTK 4 的輸入框透過 AT-SPI 讀不回值；設定則沒問題。
+* macOS 沒有背景桌面。
 
 在 Python 中使用
 ----------------

@@ -168,10 +168,10 @@ def test_an_unknown_mode_is_refused():
         desktop.BackgroundDesktop(mode="elsewhere")
 
 
-def test_elsewhere_than_windows_it_says_why(monkeypatch):
-    monkeypatch.setattr(desktop.sys, "platform", "linux")
+def test_where_there_is_no_background_desktop_it_says_why(monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
     assert desktop.background_desktop_support()["available"] is False
-    with pytest.raises(BackgroundDesktopError, match="Windows"):
+    with pytest.raises(BackgroundDesktopError, match="Windows, or Linux with Xvfb"):
         desktop.BackgroundDesktop()
 
 

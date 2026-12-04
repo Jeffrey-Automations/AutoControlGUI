@@ -51,8 +51,11 @@ def background_desktop_support() -> Dict[str, Any]:
     """Whether background desktops work here, and why not when they do not."""
     if sys.platform == "win32":
         return {"available": True, "platform": sys.platform, "reason": ""}
+    if sys.platform == "linux":
+        from je_auto_control.utils.background_desktop._xvfb import xvfb_support
+        return xvfb_support()
     return {"available": False, "platform": sys.platform,
-            "reason": "background desktops need Windows; on Linux run the application under Xvfb instead"}
+            "reason": "background desktops need Windows, or Linux with Xvfb"}
 
 
 def _checked_name(name: Optional[str]) -> str:
@@ -104,6 +107,13 @@ class BackgroundDesktop:
     _lock: threading.Lock
     _processes: Dict[int, Any]
     _closed: bool
+
+    def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
+        """On Linux a session is an Xvfb display of its own (``XvfbDesktop``)."""
+        if cls is BackgroundDesktop and sys.platform == "linux":
+            from je_auto_control.utils.background_desktop._xvfb import XvfbDesktop
+            return super().__new__(XvfbDesktop)
+        return super().__new__(cls)
 
     def __init__(self, name: Optional[str] = None, mode: str = "hidden", wake_display: bool = False) -> None:
         """Create the desktop (``name`` defaults to a fresh ``autocontrol-…`` name; ``mode`` is one of
@@ -425,16 +435,19 @@ class BackgroundDesktop:
 _MODIFIER_ALIASES = {"control": "ctrl", "menu": "alt", "cmd": "win", "meta": "win", "super": "win"}
 
 
+#: The modifiers a chord may hold.
+MODIFIER_NAMES = ("ctrl", "shift", "alt", "win")
+
+
 def _chord_parts(key: str) -> Tuple[List[str], str]:
     """``ctrl+shift+s`` as (its modifiers' names, its key's name)."""
-    from je_auto_control.utils.background_desktop._windows import MODIFIERS
     parts = [part.strip().lower() for part in str(key).split("+")]
     if len(parts) == 1 or not all(parts):           # one key, or "+" itself
         return [], str(key).strip()
     *names, last = parts
     names = [_MODIFIER_ALIASES.get(name, name) for name in names]
     for name in names:
-        if name not in MODIFIERS:
+        if name not in MODIFIER_NAMES:
             raise BackgroundDesktopError(f"{name!r} in {key!r} is not a modifier (ctrl, shift, alt, win)")
     return names, last
 

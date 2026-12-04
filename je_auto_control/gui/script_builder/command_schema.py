@@ -281,7 +281,7 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                             FieldSpec("mode", FieldType.ENUM, optional=True, default="hidden",
                                       choices=("hidden", "offscreen")),
                             FieldSpec("wake_display", FieldType.BOOL, optional=True, default=False)),
-                    description="Open a background desktop (Windows); offscreen captures GPU-drawn apps."),
+                    description="Open a background desktop (Windows; Linux with Xvfb); offscreen captures GPU apps."),
         CommandSpec("AC_background_desktop_close", _BACKGROUND_DESKTOP, "Close Background Desktop",
                     fields=_background_session(),
                     description="Close it, killing every program launched there."),
