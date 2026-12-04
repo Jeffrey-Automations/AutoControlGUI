@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Frames from inside a program now cover Direct3D 9 (`Present`, `PresentEx`, swap chain `Present`;
+  multisampled back buffers resolved), 32-bit programs (`ac_frame_hook_x86.dll` and
+  `ac_vk_layer_x86.dll`, loaded through the program's own 32-bit `LoadLibraryW` found in its kernel32's
+  export table; a second layer manifest by `library_arch`), and HDR back buffers (10-bit SDR, HDR10
+  PQ/BT.2020 and 16-bit float scRGB converted to 8-bit sRGB, SDR white at 203 nits, highlights rolled
+  off). The colour space is the one the program gives (`SetColorSpace1` wrapped, Vulkan's
+  `imageColorSpace`), else the display's. A program the session launches gets the library before it
+  runs a line of its own (64-bit: loaded while suspended; 32-bit: as soon as its kernel32 is there),
+  and the library hooks GPU modules as they load instead of bringing any in. The section is reserved
+  and committed as frames are written. An elevated session lists the Vulkan layer under
+  `HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers` while it holds it, since the loader ignores layer paths
+  from the environment there.
+
 - Frames from inside a program now cover Direct3D 12 and Vulkan too. Direct3D 12: the frame hook
   wraps `ExecuteCommandLists` to know the program's direct queue and copies the current back buffer
   into a readback buffer on it at `Present`. Vulkan: a layer of the project's own

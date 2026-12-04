@@ -201,7 +201,7 @@ without a compatibility window.
 | Image and anchor locators | beta | CI | CI | implementation | implementation |
 | Accessibility locator | beta | CI | CI/AT-SPI | CI/AT-SPI | CI (tree read) |
 | Window management | beta | CI | CI/openbox | unavailable | CI (listing) |
-| Background desktop (hidden or off-screen, posted input, UIA actions, OpenGL/Direct3D 11/12/Vulkan frames from inside the program; Linux: own Xvfb, XTEST, AT-SPI) | experimental | CI (Tk window, both modes; OpenGL window, Direct3D 11/12 and Vulkan programs through the frame hook and layer) | CI/Xvfb (python-Xlib window) | Xvfb (X11 clients) | unavailable |
+| Background desktop (hidden or off-screen, posted input, UIA actions, OpenGL/Direct3D 9-12/Vulkan frames from inside the program, 64- and 32-bit, HDR; Linux: own Xvfb, XTEST, AT-SPI) | experimental | CI (Tk window, both modes; OpenGL, Direct3D 9-12 and Vulkan programs, 64- and 32-bit, 10-bit/HDR10/FP16, through the frame hook and layer) | CI/Xvfb (python-Xlib window) | Xvfb (X11 clients) | unavailable |
 | Recorder | beta | CI | implementation | unavailable | CI |
 | Reports, trace, failure bundle | stable | CI | CI | CI | platform-neutral |
 | REST, MCP, scheduler | beta | CI | CI | CI | platform-neutral |

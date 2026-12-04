@@ -55,19 +55,19 @@ def capture(session: str, window: Any = None) -> List[MCPContent]:
 def _blank_hint(screen: Any) -> str:
     """Why a capture came back blank, and what to do: from the session's screen state when it has one."""
     if not screen:
-        return (" -- the window did not paint for the capture. On a hidden desktop an OpenGL, Direct3D 11 or 12 "
-                "or Vulkan program is pictured from inside itself, but other GPU-drawn windows (Qt Widgets, "
-                "Direct3D 9) are not: read ac_background_desktop_controls, or open the desktop with "
-                "mode=offscreen.")
+        return (" -- the window did not paint for the capture. On a hidden desktop a program drawing through "
+                "OpenGL, Direct3D 9Ex to 12 or Vulkan is pictured from inside itself, so this one paints some other "
+                "way (Qt Widgets' painting); a plain Direct3D 9 program cannot start there at all. Read "
+                "ac_background_desktop_controls, or open the desktop with mode=offscreen.")
     if screen.get("session_locked"):
-        return (" -- the user's session is locked, and a window created while locked is not composed. A 64-bit "
-                "OpenGL, Direct3D 11 or 12 or Vulkan program is pictured from inside itself, so this one draws "
-                "some other way; "
-                "a browser or Electron app launched with chromium/electron=true is pictured through DevTools. "
-                "Typing, clicks, ac_background_desktop_controls, set_text and invoke still work.")
+        return (" -- the user's session is locked, and a window created while locked is not composed. A program "
+                "drawing through OpenGL, Direct3D or Vulkan is pictured from inside itself, so this one paints "
+                "some other way; a browser or Electron app launched with chromium/electron=true is pictured "
+                "through DevTools. Typing, clicks, ac_background_desktop_controls, set_text and invoke still work.")
     if screen.get("display") == "off":
-        return (" -- the user's display is off, so Windows composes nothing; reopen with wake_display=true "
-                "(the desktop is then on show) or wait for it, and read the controls meanwhile.")
+        return (" -- the user's display is off, so Windows composes nothing, and this window is not one pictured "
+                "from inside its program (OpenGL, Direct3D, Vulkan); reopen with wake_display=true (the desktop "
+                "is then on show) or wait for it, and read the controls meanwhile.")
     return " -- the window drew nothing yet; capture again in a moment, or read the controls."
 
 
@@ -111,9 +111,10 @@ def background_desktop_tools() -> List[MCPTool]:
                          "user's screen, cursor or keyboard focus. Returns {session}. Windows, or Linux with "
                          "Xvfb (there every window, GPU-drawn ones included, draws on the session's own Xvfb "
                          "display, and mode must be hidden). "
-                         "mode=hidden (default): a desktop of its own; OpenGL, Direct3D 11 and 12 and Vulkan programs "
-                         "are pictured from inside themselves there. mode=offscreen: for other GPU-drawn apps "
-                         "(Qt Widgets ...), which capture blank when hidden; their windows run on the user's desktop "
+                         "mode=hidden (default): a desktop of its own; OpenGL, Direct3D 9Ex to 12 and Vulkan "
+                         "programs, 64-bit or 32-bit, HDR included, are pictured from inside themselves there. "
+                         "mode=offscreen: for Qt Widgets and plain Direct3D 9 apps, which capture blank (or cannot "
+                         "start) when hidden; their windows run on the user's desktop "
                          "parked past the screens' edge, off the taskbar, and focus is handed back if they take "
                          "it. Off-screen pictures need the user's display on; wake_display=true turns a display "
                          "that is off back on (the user's desktop is then on show)."),

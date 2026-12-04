@@ -14,8 +14,9 @@
 ``STARTUPINFO.lpDesktop`` 在上面啟動。沒有人在看它，所以那裡的任何東西都碰不到使用者：
 完全不碰使用者的畫面，也不會拿走焦點。但 Windows 只合成螢幕上的那個桌面：
 Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪製的視窗在那裡沒有畫面。
-以 OpenGL、Direct3D 11、12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
-其他的（Qt Widgets 等）擷取結果是空白，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+以 OpenGL、Direct3D 9Ex、11、12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
+其他的（Qt Widgets 的軟體繪製）擷取結果是空白，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+一般的 Direct3D 9 程式（不是 9Ex）在沒有顯示的桌面上建不出裝置：這是 Windows 拒絕的，這類程式請用 ``offscreen``。
 
 **offscreen。** 給以 GPU 繪製的應用程式，所有視窗都擷取得到。程式跑在使用者自己的桌面上，
 畫面因此存在，而它的視窗被移到看不到的地方：
@@ -31,7 +32,7 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   把關閉的螢幕打開；使用者的桌面會因此顯示出來，所以預設不開。
 * 使用者的工作階段鎖定時（實際鎖定這台電腦量測）：程式照常繪製（OpenGL 迴圈在鎖定期間畫的每一格都讀回得到），
   鎖定前就存在的視窗也持續擷取得到新畫面。鎖定期間才建立的視窗不會被合成，擷取為空白；
-  若它以 OpenGL、Direct3D 11、12 或 Vulkan 繪製，就改從程式內部取得畫面（見下文）。兩種模式下輸入文字、點擊、按鍵、
+  若它以 GPU 繪製，就改從程式內部取得畫面（見下文）。兩種模式下輸入文字、點擊、按鍵、
   控制項、``set_text`` 與 ``invoke`` 都送到了程式，透過 DevTools 操作的瀏覽器與 Electron App 畫面也照常。
 
 在 Windows 11 上用另一個行程監看的實測：有 OpenGL 區域的 Qt 視窗從未畫到螢幕上、也從未拿著前景。
@@ -113,49 +114,79 @@ Xvfb 是把畫面畫在記憶體裡的 X 伺服器：
 從程式內部取得畫面
 ------------------
 
-Windows 不合成的視窗（隱藏桌面上的所有視窗、鎖定期間才建立的視窗）沒有畫面可以複製，但程式其實照常在繪製。
-這時 AutoControl 會把自己的小型程式庫 ``native/ac_frame_hook_x64.dll`` 載入該程式，
-在程式把畫面交給 Windows 之前，從程式內部讀取：
+Windows 不合成的視窗（隱藏桌面上的所有視窗、鎖定期間才建立的視窗、螢幕關閉時的所有視窗）沒有畫面可以複製，
+但程式其實照常在繪製。這時 AutoControl 在程式把畫面交給 Windows 之前，從程式內部讀取：
 
 * **OpenGL**：包住 ``SwapBuffers`` 與 ``wglSwapBuffers``，以 ``glReadPixels`` 讀取後緩衝區；
   讀完後還原程式原本的讀取 framebuffer、pixel pack buffer 與 pack 狀態。
+* **Direct3D 9**：包住 ``IDirect3DDevice9::Present``、``IDirect3DDevice9Ex::PresentEx`` 與
+  ``IDirect3DSwapChain9::Present``；多重取樣的後緩衝區先解析到一般的 render target（``StretchRect``），
+  再複製到系統記憶體（``GetRenderTargetData``）。
 * **Direct3D 11**：包住 DXGI swap chain 的 ``Present`` 與 ``Present1``，經由 staging texture 複製後緩衝區
-  （flip 與 blit 兩種 swap chain，8 位元 BGRA 或 RGBA）。
+  （flip 與 blit 兩種 swap chain）。
 * **Direct3D 12**：同樣的包裝把當下的後緩衝區複製到 readback buffer。複製在程式自己的 direct queue 上執行
   （最近一次執行 ``ExecuteCommandLists`` 的那條，這個函式也被包住），所以排在程式畫完之後；以 fence 等待完成。
 * **Vulkan**：程式透過向 loader 要來的函式指標呼叫驅動程式，包裝攔不到，所以改用 AutoControl 自己的 Vulkan layer
-  （``native/ac_vk_layer_x64.dll``，``VK_LAYER_AUTOCONTROL_frame_hook``）在 ``vkQueuePresentKHR`` 回應同樣的請求。
-  它只在 session 啟動的程式裡啟用，經由這些程式的環境變數（``VK_ADD_LAYER_PATH`` 指向它的資料夾，
-  ``VK_LOADER_LAYERS_ENABLE`` 與 ``VK_INSTANCE_LAYERS`` 指定它），不在電腦上註冊任何東西。
-  它在 surface 允許時為 swap chain 的影像加上 ``TRANSFER_SRC`` 用途，在程式 present 所等的 semaphore 之後，
-  於同一條 queue 把要 present 的影像複製到主機可讀的緩衝區，再改用複製完成時發出的 semaphore 去 present。
+  （``VK_LAYER_AUTOCONTROL_frame_hook``）在 ``vkQueuePresentKHR`` 回應同樣的請求。它在 surface 允許時為
+  swap chain 的影像加上 ``TRANSFER_SRC`` 用途，在程式 present 所等的 semaphore 之後，於同一條 queue
+  把要 present 的影像複製到主機可讀的緩衝區，再改用複製完成時發出的 semaphore 去 present。
+
+**HDR。** 超過 8 位元的後緩衝區在程式內部轉成 8 位元 sRGB：10 位元 SDR 取每個色版的高 8 位元；
+HDR10（PQ、BT.2020）解碼成光線、轉成 BT.709，SDR 白色訂在 203 nits（ITU-R BT.2408），高光柔和地收進白色；
+16 位元浮點（scRGB）是線性光線，同樣處理。swap chain 的色彩空間取程式設定的（包住 ``SetColorSpace1``；
+Vulkan 取 ``imageColorSpace``），沒有的話，Direct3D 取它所在螢幕當下的色彩空間。
+
+**32 位元程式**\ 使用為它們建置的程式庫（``ac_frame_hook_x86.dll``、``ac_vk_layer_x86.dll``）。
+64 位元的 Python 透過該程式自己的 ``LoadLibraryW`` 載入，位址從 32 位元 kernel32 的匯出表讀出。
+
+**載入時機。** session 啟動的程式在執行自己的第一行之前就載入程式庫：64 位元程式仍在暫停時，
+由它自己的一條執行緒載入（這條執行緒也會啟動整個程序，所以程式的靜態匯入都已就位），設定好之後才讓程式繼續，
+最多等五秒；32 位元程式在它的 kernel32 載入後立刻載入。所以程式一開始告訴 swap chain 的事，包括 HDR10 色彩空間，
+都看得到。程式庫不會替程式載入任何 GPU 模組：每個 API 在它的模組出現時才包住，依 loader 的通知
+（``LdrRegisterDllNotification``）。session 的 job 裡其他程式（它啟動的程式的子程序）在擷取結果空白時才載入。
+透過 DevTools 擷取的 Chromium 瀏覽器與 Electron App 不載入。
+
+**Vulkan layer** 是 explicit layer，只有被指名的地方才會載入：session 啟動的每個程式都拿到指名它的環境變數
+（``VK_LOADER_LAYERS_ENABLE``、``VK_INSTANCE_LAYERS``）以及它的位置（``VK_ADD_LAYER_PATH``）；
+``ac_vk_layer_x64.json`` 與 ``ac_vk_layer_x86.json`` 兩份 manifest 讓各個 loader 取用自己架構的程式庫
+（``library_arch``）。不在電腦上註冊任何東西，除非 session 以系統管理員身分執行：loader 在提權的程式裡會忽略
+環境變數指定的 layer 路徑（session 啟動的程式只有在它的 Python 提權時才會提權），這時 session 持有期間會把
+manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``（32 位元的登錄在 32 位元檢視），
+這個程序最後一個 session 關閉時，移除它自己加上的項目。
 
 包裝方式是 inline hook（MinHook，原封不動收錄，附 BSD 授權），所以用 ``GetProcAddress`` 查函式位址的程式也攔得到。
 只有被要求時才複製一格畫面，其他時候程式沒有額外負擔；等待畫面期間會請視窗重畫
 （只在被要求時才繪製的程式，例如 Qt，否則永遠不會交換緩衝區）。
-請求與畫面經由只有這位使用者的程序能開啟的 section（``Local\AutoControlFrameHook_<pid>``）傳遞。
+請求與畫面經由只有這位使用者的程序能開啟的 section（``Local\AutoControlFrameHook_<pid>``）傳遞；
+section 只保留位址，寫入畫面時才提交所需的分頁。
 
-使用時機：擷取結果是空白，或在隱藏桌面上、程式已載入 OpenGL、Direct3D 11、12 或 Vulkan（Windows 在那裡把這類視窗畫成白色）。
-一秒內沒有畫出新畫面的視窗，之後就照原本方式擷取。只會載入 session 自己 job 裡的 64 位元程式
-（它啟動的程式或其子程序），絕不載入使用者自己執行的程式。``AUTOCONTROL_NO_FRAME_HOOK=1`` 可關閉此功能。
+使用時機：擷取結果是空白，或在隱藏桌面上、程式已載入 GPU API（Windows 在那裡把這類視窗畫成白色）。
+一秒內沒有畫出新畫面的視窗，之後就照原本方式擷取。只會載入 session 自己 job 裡的程式，
+絕不載入使用者自己執行的程式。``AUTOCONTROL_NO_FRAME_HOOK=1`` 可全部關閉。
 
-實測：透過 ``ctypes`` 繪製的 OpenGL 迴圈（沒有可改寫的匯入表）、有 OpenGL 區域的 Qt 視窗、
-使用 flip 與 blit swap chain（``Present`` 與 ``Present1``）的 Direct3D 11 程式、Direct3D 12 程式，
-以及從 ``vkGetDeviceProcAddr`` 取得函式的 Vulkan 程式，在隱藏桌面、offscreen 模式與螢幕關閉時都擷取到當下的畫面。
-擷取要等程式 present 下一格：螢幕開著時每次 0.1 到 0.2 秒；螢幕關閉時 Windows 把測試程式的 present 放慢到約 0.7 秒一次。
+實測（64 位元與 32 位元，隱藏桌面與 offscreen 模式）：OpenGL（包括透過 ``ctypes`` 繪製、沒有可改寫匯入表的程式，
+以及有 OpenGL 區域的 Qt 視窗）；Direct3D 9 與 9Ex，含多重取樣；Direct3D 11 的 flip 與 blit swap chain、
+``Present`` 與 ``Present1``、10 位元、HDR10 與 16 位元浮點後緩衝區；Direct3D 12；Vulkan，含 10 位元，
+函式取自 ``vkGetDeviceProcAddr``。每一個都擷取到程式畫的顏色，螢幕開著時每次 0.1 到 0.2 秒
+（擷取要等程式 present 下一格；螢幕關閉時 Windows 把測試程式放慢到約 0.7 秒 present 一次）。
+這台電腦的螢幕沒有提供 Vulkan 任何 HDR 格式，所以 Vulkan 的 HDR10 與 16 位元浮點路徑共用 Direct3D 測過的轉換，
+但本身沒有實際執行過。
 
-程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 從 ``native/ac_frame_hook.c`` 與 ``native/ac_vk_layer.c``
-編譯，隨套件發佈；所需的 Vulkan 標頭檔（Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
+程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
+``ac_frame_convert.c`` 與 ``ac_vk_layer.c``，64 與 32 位元），隨套件發佈；所需的 Vulkan 標頭檔
+（Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
 
 限制
 ----
 
 * **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
-* **從程式內部取得畫面**\ 支援 64 位元的 OpenGL、Direct3D 11、12 與 Vulkan 程式，且只讀 8 位元色彩
-  （HDR swap chain 不讀）。Windows 不合成、且以 Direct3D 9 繪製的視窗，32 位元程式，以系統管理員身分執行的
-  Vulkan 程式（loader 這時會忽略環境變數指定的 layer），以及隱藏桌面上 Qt Widgets 的軟體繪製，擷取都是空白，請讀控制項。
-  防毒軟體可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
+* **一般的 Direct3D 9 程式**\ （不是 9Ex）在隱藏桌面上建不出裝置：這是 Windows 拒絕的，請改用 ``offscreen``。
+* **Qt Widgets 的軟體繪製**\ 在隱藏桌面上不是 GPU 繪製，擷取是空白；請讀控制項或改用 ``offscreen``。
+* **一啟動就設定 HDR10 色彩空間的 32 位元程式**\ 可能在程式庫載入前就設定了（它在啟動後才載入，不是在暫停時）；
+  這時它的畫面當作 SDR 讀取，除非它所在的螢幕是 HDR 模式。
+* **ARM64 程式**\ 無法從內部取得畫面（沒有為它們建置程式庫）。
+* **防毒軟體**\ 可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 * macOS 沒有背景桌面。
 

@@ -60,9 +60,9 @@ def background_desktop_support() -> Dict[str, Any]:
 
 def _launch_environment() -> Any:
     """The environment block a launched program gets (the Vulkan layer enabled), or ``None`` to inherit."""
-    from je_auto_control.utils.background_desktop import _framehook
-    environment = _framehook.launch_environment(os.environ)
-    return None if environment is None else _framehook.environment_block(environment)
+    from je_auto_control.utils.background_desktop import _framehook, _vk_layer
+    environment = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows())
+    return None if environment is None else _vk_layer.environment_block(environment)
 
 
 def _checked_name(name: Optional[str]) -> str:
@@ -109,6 +109,7 @@ class BackgroundDesktop:
     _parker: Any
     _chromium: Any
     _inside: Any
+    _holds_layer: bool
     _handle: Any
     _job: Any
     _thread: Any
@@ -140,6 +141,7 @@ class BackgroundDesktop:
         self._profiles: List[str] = []
         from je_auto_control.utils.background_desktop._framehook import InsideFrames
         self._inside = InsideFrames(self._in_job)
+        self._holds_layer = False
         from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
         self._chromium = ChromiumRoutes()
         self._closed = False
@@ -207,7 +209,6 @@ class BackgroundDesktop:
         ``chromium`` is for a Chromium browser (Chrome, Edge), ``electron`` for an app built on Electron:
         either is then driven through DevTools (see ``_chromium``).
         """
-        from je_auto_control.utils.background_desktop import _win32
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
         if chromium and electron:
@@ -217,6 +218,17 @@ class BackgroundDesktop:
             cleaned, pages, profile = self._chromium_argv(cleaned)
         elif electron:
             cleaned = self._electron_argv(cleaned)
+        info = self._created(cleaned, cwd)
+        self._start(cleaned[0], info, pictured_inside=not (chromium or electron))
+        with self._lock:
+            self._processes[int(info.dwProcessId)] = info.hProcess
+        if chromium:
+            self._thread.call(self._chromium.open_pages, profile, pages)
+        return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
+
+    def _created(self, cleaned: List[str], cwd: Optional[str]) -> Any:
+        """The program made, suspended, on this desktop, with the environment launched programs get."""
+        from je_auto_control.utils.background_desktop import _win32
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
@@ -224,25 +236,32 @@ class BackgroundDesktop:
         environment = _launch_environment()
         if environment is not None:
             flags |= _win32.CREATE_UNICODE_ENVIRONMENT
-        kernel32 = self._api.kernel32
-        if not kernel32.CreateProcessW(None, command_line, None, None, False, flags, environment, cwd,
-                                       ctypes.byref(startup), ctypes.byref(info)):
+            if not self._holds_layer:
+                from je_auto_control.utils.background_desktop import _vk_layer
+                self._holds_layer = _vk_layer.hold()      # an elevated program needs the layer listed
+        if not self._api.kernel32.CreateProcessW(None, command_line, None, None, False, flags, environment, cwd,
+                                                 ctypes.byref(startup), ctypes.byref(info)):
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r} (error {_win32.last_error()})")
+        return info
+
+    def _start(self, program: str, info: Any, pictured_inside: bool) -> None:
+        """Hold a program made suspended in the session's job, set it up and let it run."""
+        from je_auto_control.utils.background_desktop import _win32
+        kernel32, pid = self._api.kernel32, int(info.dwProcessId)
         try:
             if not kernel32.AssignProcessToJobObject(self._job, info.hProcess):
                 kernel32.TerminateProcess(info.hProcess, 1)
-                raise BackgroundDesktopError(f"could not hold {cleaned[0]!r} in the desktop's job "
+                raise BackgroundDesktopError(f"could not hold {program!r} in the desktop's job "
                                              f"(error {_win32.last_error()})")
             if self._parker is not None:
-                self._parker.watch(int(info.dwProcessId))
+                self._parker.watch(pid)
+            if pictured_inside:                # a browser or Electron app is pictured through DevTools
+                self._inside.launching(pid)
             kernel32.ResumeThread(info.hThread)
+            if pictured_inside:
+                self._inside.launched(pid)
         finally:
             kernel32.CloseHandle(info.hThread)
-        with self._lock:
-            self._processes[int(info.dwProcessId)] = info.hProcess
-        if chromium:
-            self._thread.call(self._chromium.open_pages, profile, pages)
-        return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
     def _electron_argv(self, argv: List[str]) -> List[str]:
         """An Electron app's argv for this session: its own arguments as they were, then DevTools on a port
@@ -450,6 +469,10 @@ class BackgroundDesktop:
         if self._parker is not None:
             self._parker.stop()
         self._inside.close()
+        if self._holds_layer:
+            from je_auto_control.utils.background_desktop import _vk_layer
+            _vk_layer.release()
+            self._holds_layer = False
         self._release_handles()
         self._remove_profiles()
         autocontrol_logger.info("background desktop %s closed", self.name)

@@ -32,7 +32,7 @@ typedef struct {
 } FrameHeader;
 
 /* Map the section AutoControl made for this process; NULL until it exists. */
-static FrameHeader *ac_open_section(void)
+static __inline FrameHeader *ac_open_section(void)
 {
     wchar_t name[64];
     HANDLE section;
@@ -47,13 +47,13 @@ static FrameHeader *ac_open_section(void)
     return (FrameHeader *)view;
 }
 
-static BYTE *ac_pixels(FrameHeader *header)
+static __inline BYTE *ac_pixels(FrameHeader *header)
 {
     return (BYTE *)header + HEADER_BYTES;
 }
 
 /* Whether a frame of `window` is asked for and not yet served. */
-static BOOL ac_wanted(const FrameHeader *header, HWND window)
+static __inline BOOL ac_wanted(const FrameHeader *header, HWND window)
 {
     if (header == NULL || header->request == header->served || window == NULL) {
         return FALSE;
@@ -62,7 +62,7 @@ static BOOL ac_wanted(const FrameHeader *header, HWND window)
 }
 
 /* Take the open request on: TRUE for exactly one presenter, which must then publish. */
-static BOOL ac_claim(FrameHeader *header)
+static __inline BOOL ac_claim(FrameHeader *header)
 {
     LONG request = header->request;
     LONG claimed = header->claimed;
@@ -72,7 +72,7 @@ static BOOL ac_claim(FrameHeader *header)
     return InterlockedCompareExchange(&header->claimed, request, claimed) == claimed;
 }
 
-static void ac_publish(FrameHeader *header, LONG width, LONG height, LONG format, LONG bottom_up, LONG status)
+static __inline void ac_publish(FrameHeader *header, LONG width, LONG height, LONG format, LONG bottom_up, LONG status)
 {
     header->width = width;
     header->height = height;
@@ -84,7 +84,14 @@ static void ac_publish(FrameHeader *header, LONG width, LONG height, LONG format
     header->served = header->claimed;
 }
 
-static BOOL ac_fits(LONGLONG width, LONGLONG height)
+/* Commit the pages a frame of `bytes` takes: the section is only reserved, so a program that is never
+   asked for a frame is charged for none of it. */
+static __inline BOOL ac_room(FrameHeader *header, SIZE_T bytes)
+{
+    return VirtualAlloc(ac_pixels(header), bytes, MEM_COMMIT, PAGE_READWRITE) != NULL;
+}
+
+static __inline BOOL ac_fits(LONGLONG width, LONGLONG height)
 {
     return width > 0 && height > 0 && width * height * 4 <= MAX_PIXEL_BYTES;
 }

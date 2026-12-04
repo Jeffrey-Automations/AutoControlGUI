@@ -877,8 +877,12 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     _framehook.InsideFrames loads native/ac_frame_hook_x64.dll into the job's 64-bit program
     (MinHook on SwapBuffers / wglSwapBuffers / IDXGISwapChain::Present[1], and for Direct3D 12
     ID3D12CommandQueue::ExecuteCommandLists) and reads one frame through the section
-    Local\AutoControlFrameHook_<pid>; Vulkan programs answer from native/ac_vk_layer_x64.dll, a layer
-    every launched program gets through its environment (VK_ADD_LAYER_PATH, VK_LOADER_LAYERS_ENABLE)
+    Local\AutoControlFrameHook_<pid>; Vulkan programs answer from native/ac_vk_layer_<arch>.dll, a layer
+    every launched program gets through its environment (VK_ADD_LAYER_PATH, VK_LOADER_LAYERS_ENABLE;
+    _vk_layer.py, which also lists it under HKLM while an elevated session holds it)
+  → launch: the frame hook (x64 or x86, _inject.py) is loaded into a 64-bit program while it is still
+    suspended and into a 32-bit one as soon as its kernel32 is loaded, so it sees the swap chains'
+    colour spaces from the start; Direct3D 9 is ac_frame_d3d9.c, HDR conversion ac_frame_convert.c
 ```
 
 Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window

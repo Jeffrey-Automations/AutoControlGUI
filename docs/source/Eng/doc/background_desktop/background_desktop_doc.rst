@@ -17,9 +17,9 @@ Two modes
                ``hidden`` (default)                            ``offscreen``
 =============  ==============================================  ==============================================
 Where          A Windows desktop of its own                    The user's desktop, past the screens' edge
-Pictures       Win32, WinForms, Tk; OpenGL, Direct3D 11 and    Everything, GPU-drawn windows included
-               12 and Vulkan programs from inside them;
-               other GPU-drawn windows (Qt Widgets) blank
+Pictures       Win32, WinForms, Tk; OpenGL, Direct3D 9Ex,      Everything, GPU-drawn windows included
+               11 and 12 and Vulkan programs from inside
+               them; Qt Widgets' painting is blank
 User's screen  Never touched                                   Never drawn on (see below)
 Focus          Never taken                                     Taken back if a program takes it
 Needs          Nothing                                         The display on
@@ -29,9 +29,11 @@ Needs          Nothing                                         The display on
 station, and programs start on it through ``STARTUPINFO.lpDesktop``. Nobody
 looks at it, so nothing there can reach the user. But Windows composes only the
 desktop on screen: a window that draws through its own GPU surface leaves no
-picture there. A program drawing through OpenGL, Direct3D 11 or 12 or Vulkan is then pictured
-from inside itself (see `Frames from inside a program`_); any other leaves a blank
-capture: read its controls instead, which these toolkits do answer, or use
+picture there. A program drawing through OpenGL, Direct3D 9Ex, 11 or 12 or Vulkan
+is then pictured from inside itself (see `Frames from inside a program`_); any
+other leaves a blank capture: read its controls instead, which these toolkits do
+answer, or use ``offscreen``. A plain Direct3D 9 program (not 9Ex) cannot make
+its device on a desktop that is not on show: Windows refuses it, so it needs
 ``offscreen``.
 
 **offscreen.** For GPU-drawn applications. The program runs on the user's own
@@ -56,7 +58,7 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   programs keep drawing (an OpenGL loop read back every frame it drew while
   locked), and a window that existed before the lock keeps being pictured.
   A window created while locked is never composed and captures blank; an
-  OpenGL, Direct3D 11 or 12 or Vulkan program is then pictured from inside itself (below).
+  GPU-drawn program is then pictured from inside itself (below).
   Typing, clicks, keys, controls, ``set_text`` and ``invoke`` reached the
   program in both modes, and a browser or an Electron app driven through
   DevTools was pictured as usual.
@@ -182,32 +184,69 @@ Frames from inside a program
 ----------------------------
 
 A window Windows does not compose (any window on a hidden desktop, one created
-while the session is locked) has no picture to copy, although the program goes
-on drawing. AutoControl then loads a small library of its own,
-``native/ac_frame_hook_x64.dll``, into the program and reads the frame there,
-just before the program hands it to Windows:
+while the session is locked, every window while the display is off) has no
+picture to copy, although the program goes on drawing. AutoControl then reads
+the frame inside the program, just before the program hands it to Windows:
 
 * **OpenGL**: ``SwapBuffers`` and ``wglSwapBuffers`` are wrapped and the back
   buffer is read with ``glReadPixels``; the program's read framebuffer, pixel
   pack buffer and pack state are put back after.
+* **Direct3D 9**: ``IDirect3DDevice9::Present``, ``IDirect3DDevice9Ex::PresentEx``
+  and ``IDirect3DSwapChain9::Present`` are wrapped; a multisampled back buffer is
+  resolved into a plain render target first (``StretchRect``), then copied into
+  system memory (``GetRenderTargetData``).
 * **Direct3D 11**: the DXGI swap chain's ``Present`` and ``Present1`` are
   wrapped and the back buffer is copied through a staging texture (flip and
-  blit swap chains, 8-bit BGRA or RGBA).
+  blit swap chains).
 * **Direct3D 12**: the same wrappers copy the current back buffer into a
   readback buffer. The copy runs on the program's own direct queue, the last
   one ``ExecuteCommandLists`` ran (wrapped as well), so it comes after what the
   program drew; a fence says when it is done.
 * **Vulkan**: a program calls its driver through function pointers it asked
   the loader for, which no wrapper reaches, so a Vulkan layer of AutoControl's
-  own (``native/ac_vk_layer_x64.dll``, ``VK_LAYER_AUTOCONTROL_frame_hook``)
-  answers the same requests from ``vkQueuePresentKHR``. It is enabled only in
-  the programs a session launches, through their environment
-  (``VK_ADD_LAYER_PATH`` names its folder, ``VK_LOADER_LAYERS_ENABLE`` and
-  ``VK_INSTANCE_LAYERS`` name the layer); nothing is registered on the machine.
-  It adds ``TRANSFER_SRC`` to a swap chain's image usage where the surface
-  allows it, copies the presented image into a host-visible buffer on the
-  presenting queue after the semaphores the program presents with, and
-  presents with a semaphore of its own that the copy signals.
+  own (``VK_LAYER_AUTOCONTROL_frame_hook``) answers the same requests from
+  ``vkQueuePresentKHR``. It adds ``TRANSFER_SRC`` to a swap chain's image usage
+  where the surface allows it, copies the presented image into a host-visible
+  buffer on the presenting queue after the semaphores the program presents
+  with, and presents with a semaphore of its own that the copy signals.
+
+**HDR.** Back buffers deeper than 8 bits are converted to 8-bit sRGB inside the
+program: 10-bit SDR keeps its top 8 bits; HDR10 (PQ, BT.2020) is decoded to
+light, turned into BT.709, SDR white placed at 203 nits (ITU-R BT.2408) and
+highlights rolled off softly into white; 16-bit float (scRGB) is linear light
+treated the same way. A swap chain's colour space is the one the program gives
+it (``SetColorSpace1``, wrapped; Vulkan's ``imageColorSpace``), else, for
+Direct3D, the one the display it shows on is in.
+
+**32-bit programs** get libraries built for them (``ac_frame_hook_x86.dll``,
+``ac_vk_layer_x86.dll``). The 64-bit Python loads one into a 32-bit program
+through that program's own ``LoadLibraryW``, which it finds in the 32-bit
+kernel32's export table.
+
+**When it is loaded.** A program the session launches gets the library before
+it runs a line of its own: a 64-bit program is still suspended when a thread
+of its own loads the library (that thread also starts the process, so the
+program's static imports are there), and it is resumed once the hooks are set,
+within five seconds; a 32-bit program gets it as soon as its kernel32 is
+loaded. So the hook sees what a program tells its swap chains from the start,
+an HDR10 colour space included. The library brings no GPU module into a
+program: it hooks each API once its module is there, as the loader announces
+them (``LdrRegisterDllNotification``). Any other program of the session's job
+(a child of one it launched) gets it when a picture of it comes back blank.
+Chromium browsers and Electron apps, pictured through DevTools, get none.
+
+**The Vulkan layer** is an explicit layer, loaded only where it is named: every
+program a session launches gets an environment that names it
+(``VK_LOADER_LAYERS_ENABLE``, ``VK_INSTANCE_LAYERS``) and says where it is
+(``VK_ADD_LAYER_PATH``); two manifests, ``ac_vk_layer_x64.json`` and
+``ac_vk_layer_x86.json``, let each loader take the library of its own
+architecture (``library_arch``). Nothing is registered on the machine, except
+when the session runs elevated: the loader ignores layer paths from the
+environment in an elevated program (a program the session launches is
+elevated exactly when its Python is), so the manifests are then listed under
+``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers`` (the 32-bit one in the
+32-bit view) while a session holds them, and the entries this process added are
+removed when its last session closes.
 
 The wrappers are inline hooks (MinHook, vendored unmodified with its BSD
 licence), so a program that looked the function up with ``GetProcAddress`` is
@@ -215,28 +254,32 @@ caught as well. A frame is copied only when asked for, so a program pays
 nothing otherwise; the window is asked to paint again while the frame is
 awaited (a program that draws only when asked, as Qt does, would otherwise
 never swap). The request and the frame pass through a section only this
-user's processes can open (``Local\AutoControlFrameHook_<pid>``).
+user's processes can open (``Local\AutoControlFrameHook_<pid>``); it is
+reserved, and the pages a frame takes are committed as it is written.
 
 When it is used: a capture came back blank, or, on a hidden desktop, the
-program has OpenGL, Direct3D 11 or 12 or Vulkan loaded (Windows pictures such a window white
-there). A window that drew no frame within a second is pictured as before from
-then on. Only a 64-bit program held in the session's own job (one it launched,
-or a child of one) is ever loaded into, never one the user runs.
-``AUTOCONTROL_NO_FRAME_HOOK=1`` turns it off.
+program has a GPU API loaded (Windows pictures such a window white there). A
+window that drew no frame within a second is pictured as before from then on.
+Only a program held in the session's own job is ever loaded into, never one the
+user runs. ``AUTOCONTROL_NO_FRAME_HOOK=1`` turns all of it off.
 
-Measured: an OpenGL loop drawing through ``ctypes`` (no import to rewrite), a
-Qt window with an OpenGL area, Direct3D 11 programs with flip and blit swap
-chains (``Present`` and ``Present1``), a Direct3D 12 program and a Vulkan
-program taking its functions from ``vkGetDeviceProcAddr`` were pictured with
-their current frame on a hidden desktop and off-screen, and with the display
-off. A capture lasts until the program presents its next frame: 0.1 to 0.2
-seconds with the display on; with it off Windows paced the test programs'
-presents to one in about 0.7 seconds.
+Measured, 64-bit and 32-bit, on a hidden desktop and off-screen: OpenGL (through
+``ctypes`` too, with no import to rewrite, and a Qt window with an OpenGL area);
+Direct3D 9 and 9Ex, multisampled too; Direct3D 11 with flip and blit swap chains,
+``Present`` and ``Present1``, 10-bit, HDR10 and 16-bit float back buffers;
+Direct3D 12; Vulkan, 10-bit too, its functions taken from
+``vkGetDeviceProcAddr``. Each came back in its program's colour, in 0.1 to 0.2
+seconds a capture with the display on (a capture lasts until the program
+presents its next frame; with the display off Windows paced the test programs
+to one present in about 0.7 seconds). This machine's display offers Vulkan no
+HDR format, so Vulkan's HDR10 and 16-bit float paths share the conversion the
+Direct3D cases measured but were not run themselves.
 
-The libraries are built from ``native/ac_frame_hook.c`` and
-``native/ac_vk_layer.c`` with MSVC by ``python scripts/build_frame_hook.py``
-and shipped in the package; the Vulkan headers they need (Khronos,
-Apache-2.0 or MIT) are vendored in ``native/vulkan/``.
+The libraries are built with MSVC by ``python scripts/build_frame_hook.py``
+(``native/ac_frame_hook.c``, ``ac_frame_d3d9.c``, ``ac_frame_convert.c`` and
+``ac_vk_layer.c``, 64-bit and 32-bit) and shipped in the package; the Vulkan
+headers they need (Khronos, Apache-2.0 or MIT) are vendored in
+``native/vulkan/``.
 
 Limits
 ------
@@ -244,14 +287,16 @@ Limits
 * **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
   Automation's invoke alike: move the focus with ``tab`` and press ``space``,
   or use the shortcut it is bound to.
-* **Frames from inside a program** come from 64-bit OpenGL, Direct3D 11 and 12
-  and Vulkan programs, 8-bit colour only (an HDR swap chain is not read). A
-  window that Windows does not compose and that draws through Direct3D 9, a
-  32-bit program, a Vulkan program that is run elevated (the loader then
-  ignores layers named by the environment), or Qt Widgets' raster painting
-  on a hidden desktop captures blank; read its controls. Security software may
-  object to a library being loaded into another process: turn it off with
-  ``AUTOCONTROL_NO_FRAME_HOOK=1`` if it does.
+* **A plain Direct3D 9 program** (not 9Ex) makes no device on a hidden
+  desktop: Windows refuses it. Use ``offscreen`` for it.
+* **Qt Widgets' raster painting** on a hidden desktop is not GPU drawing and
+  captures blank; read its controls or use ``offscreen``.
+* **A 32-bit program that sets an HDR10 colour space** at once may do so before
+  its library loads (it is loaded after start, not while suspended); its frames
+  are then read as SDR unless the display it shows on is in HDR.
+* **ARM64 programs** get no frames from inside (no library is built for them).
+* **Security software** may object to a library being loaded into another
+  process: turn it off with ``AUTOCONTROL_NO_FRAME_HOOK=1`` if it does.
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
 * macOS has no background desktop.
