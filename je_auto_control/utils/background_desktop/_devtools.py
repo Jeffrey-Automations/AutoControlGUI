@@ -42,7 +42,12 @@ def dom_key(name: str) -> Tuple[str, str, Optional[str]]:
         key, code = _DOM_KEYS[lowered]
         return key, code, _TYPED_TEXT.get(key)
     if len(name) == 1:
-        code = f"Key{name.upper()}" if name.isalpha() else (f"Digit{name}" if name.isdigit() else "")
+        if name.isalpha():
+            code = f"Key{name.upper()}"
+        elif name.isdigit():
+            code = f"Digit{name}"
+        else:
+            code = ""
         return name, code, name
     raise BackgroundDesktopError(f"no DevTools spelling for the key {name!r}")
 

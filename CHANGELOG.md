@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- CI fixes for the background desktop: `dev.toml` ships the same native files as `pyproject.toml`; the
+  background desktop commands are reviewed as operator commands (like `AC_execute_process`); the shipped
+  `actions.pyi` lists them; the tab's long check box texts are shorter; `shiboken6` is read as `Any` by
+  the typing contract, like PySide6. The live tests read UI Automation controls only where comtypes (the
+  `[accessibility]` extra) is installed, and accept Windows' software OpenGL off-screen as unable to
+  draw there (it draws only the on-screen part of a window), which the docs and the blank hint now say.
+  SonarCloud findings fixed (a constant, a float comparison, a nested conditional, an argument path kept
+  inside the temporary folder or the repository, split test assertions, an event filter that passes
+  events on).
+
 - ARM64: the frame hook and the Vulkan layer are built for ARM64 too (`ac_frame_hook_arm64.dll`,
   `native/arm64/ac_vk_layer_arm64.dll` with its own manifest folder, chosen from the program's
   executable). MinHook has no ARM64, so hooks go through `native/ac_hook.h`: MinHook on x86/x64, a

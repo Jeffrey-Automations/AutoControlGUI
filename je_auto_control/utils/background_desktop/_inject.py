@@ -43,6 +43,7 @@ _PE32, _PE32_PLUS = 0x10B, 0x20B
 LOAD_WAIT_MS = 10_000
 _MEM_IMAGE = 0x1000000
 _FOUR_GB = 1 << 32
+_KERNEL32 = "kernel32.dll"
 _NO_LIMIT = 1 << 47
 _LIST_MODULES_ALL = 0x03
 
@@ -193,14 +194,14 @@ def _system_dll(foreign: _Foreign, name: str) -> Path:
 def _load_library_address(kernel32: Any, process: Any, machine: int) -> int:
     """Where ``LoadLibraryW`` is in the program."""
     if machine == host_machine():
-        return int(kernel32.GetProcAddress(kernel32.GetModuleHandleW("kernel32.dll"), b"LoadLibraryW"))
+        return int(kernel32.GetProcAddress(kernel32.GetModuleHandleW(_KERNEL32), b"LoadLibraryW"))
     foreign = _FOREIGN.get(machine)
     if foreign is None:
         raise BackgroundDesktopError(f"a program of machine {machine:#x} cannot be reached from this Python")
-    base = _module_base(kernel32, process, "kernel32.dll", foreign.module_list)
+    base = _module_base(kernel32, process, _KERNEL32, foreign.module_list)
     if base is None:
         raise BackgroundDesktopError("the program has no kernel32 loaded yet")
-    return base + export_rva(_system_dll(foreign, "kernel32.dll").read_bytes(), "LoadLibraryW")
+    return base + export_rva(_system_dll(foreign, _KERNEL32).read_bytes(), "LoadLibraryW")
 
 
 class _MemoryInfo(ctypes.Structure):

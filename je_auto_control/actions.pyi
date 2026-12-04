@@ -726,6 +726,65 @@ def AC_audit_log_verify() -> Dict[str, Any]:
 def AC_auto_threshold(template: str, region: Any = ..., method: str = ...) -> Dict[str, Any]:
     """Adapter: Otsu-derived accept threshold for a template (+ separability)."""
 
+def AC_background_desktop_capture(
+    session: str,
+    window: Any = ...,
+    file_path: str | None = ...,
+    include_image: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_capture``: one window's picture, saved and/or base64-encoded."""
+
+def AC_background_desktop_click(
+    session: str,
+    x: Any,
+    y: Any,
+    window: Any = ...,
+    button: str = ...,
+    double: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_click``: click at (x, y) of a window's picture."""
+
+def AC_background_desktop_close(session: str) -> Dict[str, Any]:
+    """``AC_background_desktop_close``: close it, killing what was launched there."""
+
+def AC_background_desktop_controls(
+    session: str,
+    window: Any = ...,
+    max_depth: Any = ...,
+    max_nodes: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_controls``: a window's controls through UI Automation."""
+
+def AC_background_desktop_invoke(session: str, x: Any, y: Any, window: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_invoke``: press, flip or choose the control at (x, y) through UI Automation."""
+
+def AC_background_desktop_key(session: str, key: str, window: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_key``: press one named key or chord (``ctrl+s``) in a window's focused control."""
+
+def AC_background_desktop_launch(
+    session: str,
+    argv: Any,
+    working_directory: str | None = ...,
+    chromium: Any = ...,
+    electron: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
+
+def AC_background_desktop_list() -> Dict[str, Any]:
+    """``AC_background_desktop_list``: the open background desktops."""
+
+def AC_background_desktop_open(name: str | None = ..., mode: str = ..., wake_display: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_open``: open a background desktop (``hidden`` or ``offscreen``); returns its"""
+
+def AC_background_desktop_set_text(session: str, x: Any, y: Any, text: str, window: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""
+
+def AC_background_desktop_type(session: str, text: str, window: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_type``: type text into a window's focused control."""
+
+def AC_background_desktop_windows(session: str) -> Dict[str, Any]:
+    """``AC_background_desktop_windows``: its visible windows, front to back."""
+
 def AC_baggage_format(items: Any) -> Dict[str, Any]:
     """Adapter: serialise an items dict into a W3C baggage {header}."""
 

@@ -148,7 +148,8 @@ def test_a_served_frame_is_read_upright_and_pasted_over_the_client_area(framehoo
 
     monkeypatch.setattr(framehook, "FrameHook", Served)
     filled = framehook.InsideFrames(in_job=lambda pid: True).fill(1, 5, _picture(blank=True))
-    assert not filled.blank and filled.image.size == (40, 30)
+    assert not filled.blank
+    assert filled.image.size == (40, 30)
     assert filled.image.getpixel((0, 0)) == (255, 255, 255)              # the frame outside the client area
     assert filled.image.getpixel((20, 5)) == (0, 0, 255)                 # the frame's top row, scaled in
 
@@ -179,7 +180,9 @@ def test_a_gpu_program_on_a_hidden_desktop_is_pictured_from_inside(tmp_path):
         x, y, width, height = picture.client_rect
         red, green, blue = picture.image.getpixel((x + width // 2, y + height // 2))
         assert not picture.blank
-        assert abs(red - 25) <= 2 and abs(green - _GREEN) <= 2 and abs(blue - 153) <= 2
+        assert abs(red - 25) <= 2
+        assert abs(green - _GREEN) <= 2
+        assert abs(blue - 153) <= 2
 
 
 @pytest.fixture
@@ -248,7 +251,8 @@ def test_an_elevated_session_lists_the_layer_while_it_holds_it(vk_layer, monkeyp
     registry = _FakeRegistry(existing=[(0x200, x86)])            # someone else listed the 32-bit one already
     monkeypatch.setitem(sys.modules, "winreg", registry)
     monkeypatch.setattr(vk_layer, "elevated", lambda: True)
-    assert vk_layer.hold() and vk_layer.hold()
+    assert vk_layer.hold()
+    assert vk_layer.hold()
     assert registry.values == {(0x100, x64), (0x200, x86)}
     vk_layer.release()
     assert (0x100, x64) in registry.values                     # one session still holds it
@@ -438,15 +442,16 @@ def _picture_cases(gpu_targets, mode, cases):
     if not (_framehook.available() and _framehook.LIBRARY_32.is_file() and _vk_layer.shipped()):
         pytest.skip("the frame hook libraries are not built (scripts/build_frame_hook.py)")
     with desktop.BackgroundDesktop(mode=mode) as session:
-        pids = {label: session.launch([str(gpu_targets / arch / f"{program}.exe"), f"ac-gpu-{label}", "90",
-                                       *extra])["pid"]
+        renderers = {label: gpu_targets / f"renderer-{label.replace(' ', '-')}.txt" for label, *_rest in cases}
+        pids = {label: session.launch([str(gpu_targets / arch / f"{program}.exe"), f"ac-gpu-{label}", "90", *extra,
+                                       *([str(renderers[label])] if program == "gl_clear" else [])])["pid"]
                 for label, arch, program, extra in cases}
         time.sleep(3.0)
         missed, ran, ran_labels = [], 0, set()
         for label, _arch, _program, _extra in cases:
             seen = _cleared_colour(session, f"ac-gpu-{label}")
             code = _exit_code(session, pids[label])
-            if code in _CANNOT_RUN:
+            if code in _CANNOT_RUN or (mode == "offscreen" and _software_opengl(renderers[label])):
                 continue                         # this machine cannot run it (it may have shown a window first)
             assert code == _STILL_ACTIVE, f"{label} ended with {code}"
             ran += 1
@@ -461,6 +466,12 @@ def _picture_cases(gpu_targets, mode, cases):
 
 
 _STILL_ACTIVE = 259
+
+
+def _software_opengl(renderer_file):
+    """Windows' own OpenGL (a machine with no GPU driver, as CI runners): it draws only the part of a window
+    that is on a screen, so a parked window is black; such programs need the hidden mode."""
+    return renderer_file.is_file() and "GDI Generic" in renderer_file.read_text(encoding="utf-8", errors="replace")
 
 
 def _exit_code(session, pid):

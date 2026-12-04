@@ -311,8 +311,8 @@ ignore_missing_imports = true
 # Our own signatures and logic stay checked; only calls into these libraries go
 # unchecked, which is where they already were before the scope widened.
 module = [
-    # [gui]
-    "PySide6", "PySide6.*",
+    # [gui] (shiboken6 ships with PySide6)
+    "PySide6", "PySide6.*", "shiboken6", "shiboken6.*",
     # [webrtc] / [signaling] / [discovery]
     "aiortc", "aiortc.*", "av", "av.*",
     "fastapi", "fastapi.*", "uvicorn", "uvicorn.*",

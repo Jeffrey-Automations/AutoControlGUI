@@ -5,6 +5,7 @@ types into it, presses keys to save, and checks the user's foreground window
 never changed: the promise the feature makes.
 """
 import base64
+import importlib.util
 import ctypes
 import io
 import os
@@ -19,6 +20,8 @@ from je_auto_control.utils.background_desktop import commands, desktop, sessions
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 _WINDOWS = sys.platform == "win32"
+#: UI Automation needs comtypes (the [accessibility] extra); the live tests read controls only with it.
+_UIA = importlib.util.find_spec("comtypes") is not None
 
 
 class _FakeCapture:
@@ -193,7 +196,8 @@ def test_only_a_window_of_the_desktop_is_ever_chosen():
 def test_a_chord_is_its_modifiers_and_its_key():
     from je_auto_control.utils.background_desktop._windows import MODIFIERS
     held, key = desktop._chord("Ctrl+Shift+Tab")
-    assert held == MODIFIERS["ctrl"] + MODIFIERS["shift"] and key == desktop._virtual_key("tab")
+    assert held == MODIFIERS["ctrl"] + MODIFIERS["shift"]
+    assert key == desktop._virtual_key("tab")
     assert desktop._chord("enter") == ((), desktop._virtual_key("enter"))
     with pytest.raises(BackgroundDesktopError, match="not a modifier"):
         desktop._chord("q+s")
@@ -266,8 +270,10 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
         assert window, hidden.windows()
         time.sleep(0.5)
         picture = hidden.capture(window["window"])
-        assert not picture.blank and picture.image.size == tuple(window["rect"][2:])
-        assert any(control["role"] == "window" for control in hidden.controls(window["window"], max_depth=1))
+        assert not picture.blank
+        assert picture.image.size == tuple(window["rect"][2:])
+        if _UIA:
+            assert any(control["role"] == "window" for control in hidden.controls(window["window"], max_depth=1))
         hidden.type_text(window["window"], "typed unseen")
         hidden.press_key(window["window"], "ctrl+s")             # Ctrl held in the program's own key state
         assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "typed unseen"
@@ -306,10 +312,14 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
         assert set(parked.screen_state()) == {"display", "session_locked", "composed"}
         argv, pages, profile = parked._chromium_argv(  # pylint: disable=protected-access  # reason: no browser here
             ["browser.exe", "--flag", "https://example.test/"])
-        assert pages == ["https://example.test/"] and "--no-startup-window" in argv and "--flag" in argv
-        assert f"--user-data-dir={profile}" in argv and os.path.isdir(profile)   # or a running browser takes it
+        assert pages == ["https://example.test/"]
+        assert "--no-startup-window" in argv
+        assert "--flag" in argv
+        assert f"--user-data-dir={profile}" in argv   # or a running browser takes it
+        assert os.path.isdir(profile)
         app_argv = parked._electron_argv(["app.exe", "--app-flag", "file.txt"])  # pylint: disable=protected-access
-        assert app_argv[:3] == ["app.exe", "--app-flag", "file.txt"] and "--remote-debugging-port=0" in app_argv
+        assert app_argv[:3] == ["app.exe", "--app-flag", "file.txt"]
+        assert "--remote-debugging-port=0" in app_argv
         assert "--no-startup-window" not in app_argv                            # an app opens its own windows
         with pytest.raises(BackgroundDesktopError):
             parked.launch(["x.exe"], chromium=True, electron=True)
@@ -326,11 +336,12 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
         owner = ctypes.c_ulong()
         user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(owner))
         assert owner.value != pid
-        # A window never activated has no keyboard focus: typing goes where the last click went.
-        field = next(c for c in parked.controls(hwnd) if c["depth"] >= 2 and c["rect"][2] > 100
-                     and 10 < c["rect"][3] < 40 and c["role"] in ("pane", "edit"))
-        parked.click(hwnd, *field["center"])
-        parked.type_text(hwnd, "parked")
-        parked.press_key(hwnd, "enter")
-        assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"
+        if _UIA:    # the entry is found through UI Automation
+            # A window never activated has no keyboard focus: typing goes where the last click went.
+            field = next(c for c in parked.controls(hwnd) if c["depth"] >= 2 and c["rect"][2] > 100
+                         and 10 < c["rect"][3] < 40 and c["role"] in ("pane", "edit"))
+            parked.click(hwnd, *field["center"])
+            parked.type_text(hwnd, "parked")
+            parked.press_key(hwnd, "enter")
+            assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"
     assert not os.path.exists(profile)

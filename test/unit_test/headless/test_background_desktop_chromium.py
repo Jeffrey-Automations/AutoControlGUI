@@ -164,6 +164,7 @@ def _poll(read, seconds: float = 20.0):
 @pytest.mark.skipif(not _WINDOWS or not _installed_chromium(), reason="needs Chrome or Edge on Windows")
 def test_a_browser_on_a_hidden_desktop_is_driven_and_seen_through_devtools(tmp_path, monkeypatch):
     from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    pytest.importorskip("comtypes", reason="the page's field is found through UI Automation ([accessibility])")
     # Chrome started with a scratch USERPROFILE (as the suite sets it) exits without opening DevTools.
     monkeypatch.setenv("USERPROFILE", _real_profile_folder() or os.environ["USERPROFILE"])
     page = tmp_path / "page.html"

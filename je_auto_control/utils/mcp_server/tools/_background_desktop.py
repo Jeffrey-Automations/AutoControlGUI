@@ -68,7 +68,9 @@ def _blank_hint(screen: Any) -> str:
         return (" -- the user's display is off, so Windows composes nothing, and this window is not one pictured "
                 "from inside its program (OpenGL, Direct3D, Vulkan); reopen with wake_display=true (the desktop "
                 "is then on show) or wait for it, and read the controls meanwhile.")
-    return " -- the window drew nothing yet; capture again in a moment, or read the controls."
+    return (" -- the window drew nothing yet; capture again in a moment, or read the controls. An OpenGL program "
+            "on a machine without a GPU driver (Windows' software OpenGL) draws nothing parked off-screen: open "
+            "the desktop with mode=hidden for it.")
 
 
 def click(session: str, x: int, y: int, window: Any = None, button: str = "left",

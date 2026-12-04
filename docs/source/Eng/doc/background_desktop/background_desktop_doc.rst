@@ -330,6 +330,10 @@ Limits
 * **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
   Automation's invoke alike: move the focus with ``tab`` and press ``space``,
   or use the shortcut it is bound to.
+* **Windows' software OpenGL** (``GDI Generic``: a machine with no GPU driver,
+  such as a CI runner) draws only the part of a window that is on a screen, so
+  an OpenGL window parked off-screen stays black, inside the program too; use
+  the hidden mode there, where it is pictured.
 * **ARM64 hardware** was not available: the ARM64 libraries were built and
   their backend run on x64, but they were not run on an ARM64 machine. On ARM64
   the portable backend misses a caller that kept a function's address from

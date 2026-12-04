@@ -1,7 +1,8 @@
-/* gl_clear <title> <seconds>: a window cleared by OpenGL to (25, g, 153), g changing each frame; built 32-bit
-   too, for the 32-bit frame hook. A test target of test_background_desktop_framehook.py, compiled there with MSVC. */
+/* gl_clear <title> <seconds> [<renderer file>]: a window cleared by OpenGL to (25, g, 153), g changing each
+   frame; the renderer's name is written to the file when one is given. Built 32-bit too, for the 32-bit frame hook. A test target of test_background_desktop_framehook.py, compiled there with MSVC. */
 #include <windows.h>
 #include <GL/gl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include "gpu_colour.h"
 
@@ -18,6 +19,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     pfd.nSize = sizeof(pfd); pfd.nVersion = 1; pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER; pfd.cColorBits = 32;
     SetPixelFormat(dc, ChoosePixelFormat(dc, &pfd), &pfd);
     if (!wglMakeCurrent(dc, wglCreateContext(dc))) return 2;
+    if (argc > 3) {
+        FILE *renderer = _wfopen(argv[3], L"w");
+        if (renderer != NULL) { fputs((const char *)glGetString(GL_RENDERER), renderer); fclose(renderer); }
+    }
     end = GetTickCount() + (DWORD)(seconds * 1000);
     while (GetTickCount() < end) {
         float c[4];
