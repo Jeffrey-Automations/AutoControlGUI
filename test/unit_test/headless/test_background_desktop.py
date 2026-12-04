@@ -36,7 +36,7 @@ class _FakeDesktop:
 
     created = 0
 
-    def __init__(self, name=None, mode="hidden") -> None:
+    def __init__(self, name=None, mode="hidden", wake_display=False) -> None:
         _FakeDesktop.created += 1
         self.name = name or f"fake-{_FakeDesktop.created}"
         self.mode = mode
@@ -188,6 +188,23 @@ def test_only_a_window_of_the_desktop_is_ever_chosen():
         choose_window([], None)
 
 
+@pytest.mark.skipif(not _WINDOWS, reason="Windows key codes")
+def test_a_chord_is_its_modifiers_and_its_key():
+    from je_auto_control.utils.background_desktop._windows import MODIFIERS
+    held, key = desktop._chord("Ctrl+Shift+Tab")
+    assert held == MODIFIERS["ctrl"] + MODIFIERS["shift"] and key == desktop._virtual_key("tab")
+    assert desktop._chord("enter") == ((), desktop._virtual_key("enter"))
+    with pytest.raises(BackgroundDesktopError, match="not a modifier"):
+        desktop._chord("q+s")
+
+
+def test_a_blank_capture_says_why():
+    from je_auto_control.utils.mcp_server.tools._background_desktop import _blank_hint
+    assert "mode=offscreen" in _blank_hint(None)
+    assert "locked" in _blank_hint({"display": "on", "session_locked": True})
+    assert "wake_display" in _blank_hint({"display": "off", "session_locked": False})
+
+
 @pytest.mark.skipif(not _WINDOWS, reason="PrintWindow capture")
 def test_a_single_colour_client_area_is_blank():
     from je_auto_control.utils.background_desktop._capture import is_blank
@@ -205,6 +222,7 @@ def save():
     open(sys.argv[1], "w", encoding="utf-8").write(entry.get()); root.destroy()
 tk.Button(root, text="Save", command=save).pack()
 entry.bind("<Return>", lambda _event: save())
+root.bind("<Control-s>", lambda _event: save())
 root.after(20000, root.destroy); root.mainloop()
 '''
 
@@ -240,8 +258,7 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
         assert not picture.blank and picture.image.size == tuple(window["rect"][2:])
         assert any(control["role"] == "window" for control in hidden.controls(window["window"], max_depth=1))
         hidden.type_text(window["window"], "typed unseen")
-        hidden.press_key(window["window"], "tab")
-        hidden.press_key(window["window"], "space")
+        hidden.press_key(window["window"], "ctrl+s")             # Ctrl held in the program's own key state
         assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "typed unseen"
     assert hidden.closed
     assert user32.GetForegroundWindow() == foreground
@@ -275,6 +292,10 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
     with desktop.BackgroundDesktop(mode="offscreen") as parked:
         assert "--force-renderer-accessibility" in parked.chromium_flags()
         assert any(flag.startswith("--window-position=") for flag in parked.chromium_flags())
+        assert set(parked.screen_state()) == {"display", "session_locked", "composed"}
+        stand_in = parked.launch([sys.executable, "-c", "import time; time.sleep(30)"], chromium=True)
+        profile = next(part.split("=", 1)[1] for part in stand_in["argv"] if part.startswith("--user-data-dir="))
+        assert os.path.isdir(profile)          # its own profile, or a running browser would take the request
         pid = parked.launch([sys.executable, str(script), str(saved)])["pid"]
         window = _poll(lambda: next((w for w in parked.windows() if w["title"] == "ac-background-desktop-test"),
                                     None))
@@ -295,3 +316,4 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
         parked.type_text(hwnd, "parked")
         parked.press_key(hwnd, "enter")
         assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"
+    assert not os.path.exists(profile)

@@ -63,7 +63,7 @@ Wayland NORMAL 輸入透過受管理的子程序執行 libei 與 portal 呼叫�
 
 受管理的 Agent 任務與跨主機傳輸包含實驗性功能；採用前請查看實作紀錄與專案進度中的驗收狀態。
 
-在 Windows 上，agent 可以手動測試應用程式而不碰你的畫面：`BackgroundDesktop`（`AC_background_desktop_*` 指令、`ac_background_desktop_*` MCP 工具與「背景桌面」分頁）會開一個隱藏桌面、把應用程式啟動在那裡，再用視窗訊息輸入文字、點擊與按鍵，你的游標、鍵盤焦點與前景視窗都維持原樣。畫面來自 `PrintWindow`，控制項透過 UI Automation 讀取與設定（`set_text`、`invoke`）。Qt、Chromium 等以 GPU 繪製的視窗在隱藏桌面上擷取會是空白，所以 `mode="offscreen"` 改把它們跑在你的桌面上、停放在所有螢幕邊緣之外：以最小化啟動並在看不到的地方還原、從不畫到螢幕上、不出現在工作列、拿走焦點時立刻還回去，session 開著時螢幕也不會自動關閉（螢幕關閉或工作階段鎖定時 Windows 不合成任何東西）。Chromium 瀏覽器以 `chromium=True` 啟動。關閉 session 會結束在裡面啟動的程式。請見[背景桌面](../docs/source/Zh/doc/background_desktop/background_desktop_doc.rst)。
+在 Windows 上，agent 可以手動測試應用程式而不碰你的畫面：`BackgroundDesktop`（`AC_background_desktop_*` 指令、`ac_background_desktop_*` MCP 工具與「背景桌面」分頁）會開一個隱藏桌面、把應用程式啟動在那裡，再用視窗訊息輸入文字、點擊與按鍵，你的游標、鍵盤焦點與前景視窗都維持原樣。畫面來自 `PrintWindow`，控制項透過 UI Automation 讀取與設定（`set_text`、`invoke`）。Qt、Chromium 等以 GPU 繪製的視窗在隱藏桌面上擷取會是空白，所以 `mode="offscreen"` 改把它們跑在你的桌面上、停放在所有螢幕邊緣之外：以最小化啟動並在看不到的地方還原、從不畫到螢幕上、不出現在工作列、拿走焦點時立刻還回去，session 開著時螢幕也不會自動關閉（螢幕關閉或工作階段鎖定時 Windows 不合成任何東西）。Chromium 瀏覽器以 `chromium=True` 啟動，並會用自己的設定檔，避免你開著的瀏覽器接走請求。`ctrl+s` 之類的組合鍵把修飾鍵按在程式自己的鍵盤狀態裡，不會動到你的。螢幕外擷取空白時會說明是螢幕關閉還是工作階段鎖定，`wake_display=True` 可以把關閉的螢幕打開。關閉 session 會結束在裡面啟動的程式。請見[背景桌面](../docs/source/Zh/doc/background_desktop/background_desktop_doc.rst)。
 
 主機選定的語意 target 支援 `semantic` 完成條件，以新讀回核對已記錄的目標身分及期望欄位。此條件不授予記憶體存取權，也不啟用原生 target。詳見[語意完成驗證](../docs/process_memory_contract.md#semantic-completion)。
 

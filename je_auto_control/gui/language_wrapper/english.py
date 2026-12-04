@@ -2276,4 +2276,5 @@ english_word_dict.update({
     "bgd_set_text_btn": "Set text in selected control",
     "bgd_invoke_btn": "Invoke selected control",
     "bgd_no_control": "Select a control in the list first.",
+    "bgd_wake_label": "Off-screen: turn the display back on if it is off (your desktop is then on show)",
 })

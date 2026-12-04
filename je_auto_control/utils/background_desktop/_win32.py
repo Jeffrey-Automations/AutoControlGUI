@@ -31,6 +31,11 @@ WM_SETFOCUS = 0x0007
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_CHAR = 0x0102
+WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
+WM_NULL = 0x0000
+SMTO_ABORTIFHUNG = 0x0002
+VK_MENU = 0x12
 MAPVK_VK_TO_VSC = 0
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -160,6 +165,10 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.PostMessageW, bool_, hwnd, uint, wintypes.WPARAM, wintypes.LPARAM)
     _declare(user32.GetGUIThreadInfo, bool_, wintypes.DWORD, ctypes.POINTER(GuiThreadInfo))
     _declare(user32.MapVirtualKeyW, uint, uint, uint)
+    _declare(user32.GetKeyboardState, bool_, ctypes.c_void_p)
+    _declare(user32.SetKeyboardState, bool_, ctypes.c_void_p)
+    _declare(user32.SendMessageTimeoutW, wintypes.LPARAM, hwnd, uint, wintypes.WPARAM, wintypes.LPARAM, uint, uint,
+             ctypes.POINTER(wintypes.DWORD))
     _declare(user32.GetWindowDC, wintypes.HDC, hwnd)
     _declare(user32.ReleaseDC, ctypes.c_int, hwnd, wintypes.HDC)
     _declare(user32.PrintWindow, bool_, hwnd, wintypes.HDC, uint)

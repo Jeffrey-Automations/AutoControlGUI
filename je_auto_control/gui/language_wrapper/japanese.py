@@ -2269,4 +2269,5 @@ japanese_word_dict.update({
     "bgd_set_text_btn": "選択したコントロールに文字を設定",
     "bgd_invoke_btn": "選択したコントロールを実行",
     "bgd_no_control": "先に一覧からコントロールを選んでください。",
+    "bgd_wake_label": "画面外: ディスプレイがオフならオンにする（デスクトップが表示されます）",
 })

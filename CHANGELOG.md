@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Background desktops: `press_key` takes chords (`ctrl+s`, `alt+f4`), held in the program's own keyboard
+  state after everything posted earlier is handled; `launch(chromium=True)` gives the browser a temporary
+  profile of its own unless `--user-data-dir` is given (a running browser took the request before);
+  off-screen sessions report `screen_state()` / the capture's `screen` (display on/off/dimmed, session
+  locked), and `open_background_desktop(..., wake_display=True)` turns a display that is off back on.
+
 - Background desktops gained `mode="offscreen"` for GPU-drawn applications (Qt, Chromium, games), which
   capture blank on a hidden desktop: the program runs on the user's desktop with its windows parked past
   the screens' edge, off the taskbar, the focus handed back and the display kept on. New `set_text` /
