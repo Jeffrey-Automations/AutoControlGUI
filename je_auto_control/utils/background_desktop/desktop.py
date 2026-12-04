@@ -191,17 +191,22 @@ class BackgroundDesktop:
             raise BackgroundDesktopError(f"background desktop {self.name} is closed")
 
     def launch(self, argv: Sequence[Any], working_directory: Optional[str] = None,
-               chromium: bool = False) -> Dict[str, Any]:
+               chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
         """Start a program on this desktop (an argv list, no shell); its windows open here. Returns its pid.
 
-        ``chromium`` appends :meth:`chromium_flags` for a Chromium browser or a Chromium-based app.
+        ``chromium`` is for a Chromium browser (Chrome, Edge), ``electron`` for an app built on Electron:
+        either is then driven through DevTools (see ``_chromium``).
         """
         from je_auto_control.utils.background_desktop import _win32
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
+        if chromium and electron:
+            raise BackgroundDesktopError("a program is a Chromium browser or an Electron app, not both")
         pages: List[str] = []
         if chromium:
             cleaned, pages, profile = self._chromium_argv(cleaned)
+        elif electron:
+            cleaned = self._electron_argv(cleaned)
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
@@ -225,6 +230,18 @@ class BackgroundDesktop:
         if chromium:
             self._thread.call(self._chromium.open_pages, profile, pages)
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
+
+    def _electron_argv(self, argv: List[str]) -> List[str]:
+        """An Electron app's argv for this session: its own arguments as they were, then DevTools on a port
+        of its own and a profile of its own (an app that allows one instance would otherwise hand the
+        launch to a copy the user has open). It opens its windows itself, so it is not started windowless."""
+        cleaned = [*argv, *self.chromium_flags(), "--remote-debugging-port=0"]
+        profile = _named_profile(cleaned)
+        if profile is None:
+            profile = self._chromium_profile()
+            cleaned.append(f"--user-data-dir={profile}")
+        self._chromium.add(profile)
+        return cleaned
 
     def _chromium_argv(self, argv: List[str]) -> Tuple[List[str], List[str], str]:
         """A Chromium browser's argv for this session: DevTools on a port of its own, a profile of its own,

@@ -291,7 +291,8 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                     fields=_background_session(
                         FieldSpec("argv", FieldType.JSON, placeholder='["notepad.exe"]'),
                         FieldSpec("working_directory", FieldType.FILE_PATH, optional=True),
-                        FieldSpec("chromium", FieldType.BOOL, optional=True, default=False)),
+                        FieldSpec("chromium", FieldType.BOOL, optional=True, default=False),
+                        FieldSpec("electron", FieldType.BOOL, optional=True, default=False)),
                     description="Start a program there from an argv list (no shell)."),
         CommandSpec("AC_background_desktop_windows", _BACKGROUND_DESKTOP, "Background Desktop Windows",
                     fields=_background_session(),

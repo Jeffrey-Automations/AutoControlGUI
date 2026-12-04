@@ -29,9 +29,9 @@ def ac_list() -> Dict[str, Any]:
 
 
 def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None,
-              chromium: Any = False) -> Dict[str, Any]:
+              chromium: Any = False, electron: Any = False) -> Dict[str, Any]:
     """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
-    return sessions.background_launch(session, _argv(argv), working_directory, bool(chromium))
+    return sessions.background_launch(session, _argv(argv), working_directory, bool(chromium), bool(electron))
 
 
 def ac_windows(session: str) -> Dict[str, Any]:

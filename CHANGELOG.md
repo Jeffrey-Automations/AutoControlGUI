@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Background desktops drive Electron apps through DevTools too (`launch(..., electron=True)`, the
+  `electron` argument of `AC_background_desktop_launch` and its MCP tool, a GUI check box). On Linux,
+  AT-SPI text is read up to its `CharacterCount`: GTK 4 answered the open-ended read with nothing.
+
 - Background desktops on Linux: `BackgroundDesktop()` there is an Xvfb display of the session's own
   (`XvfbDesktop`), reachable only with a random cookie, with programs told to use X11 even on Wayland;
   pictures from the X server (OpenGL included), clicks, text, keys and chords through XTEST, and

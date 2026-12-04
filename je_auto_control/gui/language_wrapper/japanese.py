@@ -2270,4 +2270,5 @@ japanese_word_dict.update({
     "bgd_invoke_btn": "選択したコントロールを実行",
     "bgd_no_control": "先に一覧からコントロールを選んでください。",
     "bgd_wake_label": "画面外: ディスプレイがオフならオンにする（デスクトップが表示されます）",
+    "bgd_electron_label": "Electron アプリ（VS Code、Discord など）: DevTools で操作",
 })

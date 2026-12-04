@@ -203,8 +203,15 @@ class _AtspiConnection:
         return bool(reply and reply[0])
 
     def text(self, reference: Reference) -> Optional[str]:
+        """The accessible's whole text, or ``None`` when it has no Text interface.
+
+        Asked from 0 to its ``CharacterCount``: GTK 4 answers an end of -1 ("to the end", which GTK 3 and
+        Qt accept) with an empty string.
+        """
         try:
-            reply = self._call(reference, _TEXT, "GetText", "ii", [0, -1])
+            count = self.property(reference, "CharacterCount", _TEXT)
+            end = int(count) if isinstance(count, int) and count >= 0 else -1
+            reply = self._call(reference, _TEXT, "GetText", "ii", [0, end])
         except DBusError:
             return None
         return str(reply[0]) if reply else None

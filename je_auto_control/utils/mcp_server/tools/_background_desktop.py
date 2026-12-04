@@ -31,9 +31,10 @@ def list_desktops() -> Dict[str, Any]:
     return _commands().ac_list()
 
 
-def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False) -> Dict[str, Any]:
+def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False,
+           electron: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop."""
-    return _commands().ac_launch(session, argv, working_directory, chromium)
+    return _commands().ac_launch(session, argv, working_directory, chromium, electron)
 
 
 def windows(session: str) -> Dict[str, Any]:
@@ -133,10 +134,12 @@ def background_desktop_tools() -> List[MCPTool]:
             description=("Start a program on a background desktop from an argv list (no shell); its windows "
                          "open there. Returns {pid}. chromium=true for Chrome, Edge or another Chromium "
                          "browser: it is then driven through DevTools, never takes the focus, and shows its "
-                         "pages on a hidden desktop too (no offscreen mode needed). Not for Electron apps."),
+                         "pages on a hidden desktop too (no offscreen mode needed). electron=true for an app "
+                         "built on Electron (VS Code, Discord ...): driven through DevTools the same way; use "
+                         "the hidden mode for it."),
             input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
                                  "working_directory": {"type": "string", "format": "path"},
-                                 "chromium": {"type": "boolean"}},
+                                 "chromium": {"type": "boolean"}, "electron": {"type": "boolean"}},
                                 required=["session", "argv"]),
             handler=launch, annotations=DESTRUCTIVE,
         ),

@@ -43,8 +43,8 @@ class _FakeDesktop:
         self.calls = []
         self.closed = False
 
-    def launch(self, argv, working_directory=None, chromium=False):
-        self.calls.append(("launch", list(argv), working_directory, chromium))
+    def launch(self, argv, working_directory=None, chromium=False, electron=False):
+        self.calls.append(("launch", list(argv), working_directory, chromium, electron))
         return {"pid": 42, "argv": list(argv), "desktop": self.name}
 
     def processes(self):
@@ -135,10 +135,12 @@ def test_commands_coerce_their_json_arguments(fake_sessions):
     commands.ac_set_text(session, "4", 5, "hi")
     commands.ac_invoke(session, 6, "7", window="Target")
     commands.ac_launch(session, ["browser.exe"], chromium=1)
+    commands.ac_launch(session, ["app.exe", "--x"], electron="yes")
     fake = sessions._session(session)  # pylint: disable=protected-access  # reason: inspect the stand-in
     assert fake.calls == [("click", "Target", 12, 30, "left", True), ("controls", None, 3, 9),
                           ("set_text", None, 4, 5, "hi"), ("invoke", "Target", 6, 7),
-                          ("launch", ["browser.exe"], None, True)]
+                          ("launch", ["browser.exe"], None, True, False),
+                          ("launch", ["app.exe", "--x"], None, False, True)]
     with pytest.raises(BackgroundDesktopError):
         commands.ac_launch(session, "notepad.exe --one-string")
 
@@ -295,6 +297,11 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
             ["browser.exe", "--flag", "https://example.test/"])
         assert pages == ["https://example.test/"] and "--no-startup-window" in argv and "--flag" in argv
         assert f"--user-data-dir={profile}" in argv and os.path.isdir(profile)   # or a running browser takes it
+        app_argv = parked._electron_argv(["app.exe", "--app-flag", "file.txt"])  # pylint: disable=protected-access
+        assert app_argv[:3] == ["app.exe", "--app-flag", "file.txt"] and "--remote-debugging-port=0" in app_argv
+        assert "--no-startup-window" not in app_argv                            # an app opens its own windows
+        with pytest.raises(BackgroundDesktopError):
+            parked.launch(["x.exe"], chromium=True, electron=True)
         pid = parked.launch([sys.executable, str(script), str(saved)])["pid"]
         window = _poll(lambda: next((w for w in parked.windows() if w["title"] == "ac-background-desktop-test"),
                                     None))

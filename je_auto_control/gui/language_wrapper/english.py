@@ -2277,4 +2277,5 @@ english_word_dict.update({
     "bgd_invoke_btn": "Invoke selected control",
     "bgd_no_control": "Select a control in the list first.",
     "bgd_wake_label": "Off-screen: turn the display back on if it is off (your desktop is then on show)",
+    "bgd_electron_label": "Electron app (VS Code, Discord …): drive it through DevTools",
 })
