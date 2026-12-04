@@ -143,6 +143,7 @@ class WindowParker:
         self._watching: Dict[int, threading.Event] = {}
         self._hooks: List[Any] = []
         self._taskbar: Optional[_TaskbarList] = None
+        self.display: Any = None
         self._restored: Set[int] = set()
         self._restores: "queue.Queue[Optional[int]]" = queue.Queue()
         self._reclaim_until = 0.0
@@ -190,6 +191,8 @@ class WindowParker:
         self._thread_id = int(api.kernel32.GetCurrentThreadId())
         api.kernel32.SetThreadExecutionState(_ES_CONTINUOUS | _ES_DISPLAY_REQUIRED)    # held while this thread runs
         self._taskbar = _TaskbarList()
+        from je_auto_control.utils.background_desktop._screen import DisplayWatcher
+        self.display = DisplayWatcher()
         self._user_foreground = api.user32.GetForegroundWindow()
         self._callback = _win32.WINEVENTPROC(self._on_event)
         # System-wide only what is rare (a window made or shown, the foreground moving); everything a
@@ -208,6 +211,8 @@ class WindowParker:
                     autocontrol_logger.warning("window parker could not handle a message: %r", error)
         finally:
             api.kernel32.SetThreadExecutionState(_ES_CONTINUOUS)
+            if self.display is not None:
+                self.display.close()
             api.user32.KillTimer(None, self._sweep_timer)
             if self._reclaim_timer:
                 api.user32.KillTimer(None, self._reclaim_timer)

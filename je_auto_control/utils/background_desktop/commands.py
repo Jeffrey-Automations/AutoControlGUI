@@ -12,10 +12,10 @@ def _argv(argv: Any) -> List[str]:
     return [str(part) for part in argv or []]
 
 
-def ac_open(name: Optional[str] = None, mode: str = "hidden") -> Dict[str, Any]:
+def ac_open(name: Optional[str] = None, mode: str = "hidden", wake_display: Any = False) -> Dict[str, Any]:
     """``AC_background_desktop_open``: open a background desktop (``hidden`` or ``offscreen``); returns its
     ``session``."""
-    return sessions.open_background_desktop(name, str(mode))
+    return sessions.open_background_desktop(name, str(mode), bool(wake_display))
 
 
 def ac_close(session: str) -> Dict[str, Any]:
@@ -57,7 +57,7 @@ def ac_type(session: str, text: str, window: Any = None) -> Dict[str, Any]:
 
 
 def ac_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
-    """``AC_background_desktop_key``: press one named key in a window's focused control."""
+    """``AC_background_desktop_key``: press one named key or chord (``ctrl+s``) in a window's focused control."""
     return sessions.background_press_key(session, window, str(key))
 
 

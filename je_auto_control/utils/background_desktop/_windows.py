@@ -8,7 +8,7 @@ A posted message changes neither the user's cursor nor their keyboard focus.
 import ctypes
 import sys
 from ctypes import wintypes
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop import _win32
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
@@ -28,6 +28,19 @@ _EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D
 _KEY_UP_FLAGS = (1 << 30) | (1 << 31)
 _EXTENDED_FLAG = 1 << 24
 _MAX_CHILD_DEPTH = 32
+_CONTEXT_FLAG = 1 << 29                              # a key message's "Alt is down" bit
+_KEY_DOWN_BIT = 0x80
+#: The longest one empty message waits for an answer while draining a thread's posted messages.
+_CHORD_WAIT_MS = 2000
+#: Extra empty messages sent when draining: for what handling the counted ones posted in turn.
+_DRAIN_SLACK = 3
+#: The most empty messages one drain sends, however many were counted.
+_DRAIN_LIMIT = 5000
+#: Messages posted to each thread and not yet known to be handled; the desktop's thread alone uses it.
+_pending: Dict[int, int] = {}
+#: A modifier's name and the keys marked held for it (the generic code and the left-hand one).
+MODIFIERS: Dict[str, Tuple[int, ...]] = {"ctrl": (0x11, 0xA2), "shift": (0x10, 0xA0), "alt": (0x12, 0xA4),
+                                         "win": (0x5B,)}
 #: The child window each top-level window was last clicked in: where typing goes when Windows reports no
 #: keyboard focus inside it, as for a window never activated (off-screen mode). Only the desktop's thread
 #: reads or writes it.
@@ -142,7 +155,7 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     point = _client_point(target, screen_x, screen_y)
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
-    post = _win32.api().user32.PostMessageW
+    post = _post
     if len(_clicked_in) >= _CLICKED_LIMIT:
         _clicked_in.clear()
     _clicked_in[top] = target
@@ -176,7 +189,7 @@ def focused_window(top: int) -> int:
         return int(info.hwndFocus)
     clicked = _clicked_in.get(top)
     target = clicked if clicked is not None and _inside(top, clicked) else top
-    user32.PostMessageW(target, _win32.WM_SETFOCUS, 0, 0)
+    _post(target, _win32.WM_SETFOCUS, 0, 0)
     return target
 
 
@@ -184,21 +197,88 @@ def type_text(top: int, text: str) -> Dict[str, Any]:
     """Type ``text`` into the focused control of a window as posted ``WM_CHAR`` messages (UTF-16 units)."""
     target = focused_window(top)
     encoded = text.replace("\r\n", "\r").replace("\n", "\r").encode("utf-16-le")
-    post = _win32.api().user32.PostMessageW
+    post = _post
     for index in range(0, len(encoded), 2):
         post(target, _win32.WM_CHAR, int.from_bytes(encoded[index:index + 2], "little"), 1)
     return {"window": top, "target": target, "characters": len(encoded) // 2}
 
 
-def press_key(top: int, virtual_key: int) -> Dict[str, Any]:
-    """Press and release one key in the focused control of a window, as posted key messages."""
-    target = focused_window(top)
+def _post_key(target: int, virtual_key: int, alt_held: bool) -> None:
     user32 = _win32.api().user32
     scan = user32.MapVirtualKeyW(virtual_key, _win32.MAPVK_VK_TO_VSC) & 0xFF
     lparam = 1 | (scan << 16) | (_EXTENDED_FLAG if virtual_key in _EXTENDED_KEYS else 0)
-    user32.PostMessageW(target, _win32.WM_KEYDOWN, virtual_key, lparam)
-    user32.PostMessageW(target, _win32.WM_KEYUP, virtual_key, lparam | _KEY_UP_FLAGS)
-    return {"window": top, "target": target, "virtual_key": virtual_key}
+    down, up = (_win32.WM_SYSKEYDOWN, _win32.WM_SYSKEYUP) if alt_held else (_win32.WM_KEYDOWN, _win32.WM_KEYUP)
+    if alt_held:
+        lparam |= _CONTEXT_FLAG
+    _post(target, down, virtual_key, lparam)
+    _post(target, up, virtual_key, lparam | _KEY_UP_FLAGS)
+
+
+def _post(hwnd: int, message: int, wparam: int, lparam: int) -> None:
+    """Post a message, counting it against its thread for :func:`drain`."""
+    _win32.api().user32.PostMessageW(hwnd, message, wparam, lparam)
+    thread_id, _pid = _process_of(hwnd)
+    _pending[thread_id] = _pending.get(thread_id, 0) + 1
+
+
+def drain(hwnd: int) -> None:
+    """Return once the window's thread has handled every message posted to it from here.
+
+    A posted message is never acknowledged, but a sent one is handled whenever the thread next fetches
+    a message, and each fetch takes at most one posted message off its queue: as many empty messages
+    sent one after another as were posted, and a few more for what handling them posted in turn (a
+    typed character from a key), leave none of them waiting. Stops early if the program does not answer.
+    """
+    thread_id, _pid = _process_of(hwnd)
+    result = wintypes.DWORD()
+    for _ in range(min(_pending.pop(thread_id, 0), _DRAIN_LIMIT) + _DRAIN_SLACK):
+        if not _win32.api().user32.SendMessageTimeoutW(hwnd, _win32.WM_NULL, 0, 0, _win32.SMTO_ABORTIFHUNG,
+                                                       _CHORD_WAIT_MS, ctypes.byref(result)):
+            return
+
+
+def _with_keys_held(target: int, held: Sequence[int], post: Callable[[], None]) -> None:
+    """Run ``post`` while the target's thread sees ``held`` as pressed.
+
+    A posted key message changes no keyboard state, and a program asks ``GetKeyState`` whether Ctrl is
+    down. This thread's input state is joined to the target thread's (``AttachThreadInput``), the keys
+    are marked down in that shared state, and put back once the target has handled what was posted.
+    Only the two joined threads see it: the keyboard the user types on, and every other program's
+    view of it, are unchanged.
+    """
+    api = _win32.api()
+    user32 = api.user32
+    mine = api.kernel32.GetCurrentThreadId()
+    theirs = user32.GetWindowThreadProcessId(target, None)
+    if not user32.AttachThreadInput(mine, theirs, True):
+        raise BackgroundDesktopError("could not share the program's keyboard state to hold a modifier")
+    try:
+        state = (ctypes.c_ubyte * 256)()
+        user32.GetKeyboardState(state)
+        saved = bytes(state)
+        for key in held:
+            state[key] |= _KEY_DOWN_BIT
+        drain(target)                     # keys posted earlier must not be read with the modifier held
+        user32.SetKeyboardState(state)
+        try:
+            post()
+            drain(target)                 # nor the chord's own key without it
+        finally:
+            user32.SetKeyboardState((ctypes.c_ubyte * 256).from_buffer_copy(saved))
+    finally:
+        user32.AttachThreadInput(mine, theirs, False)
+
+
+def press_key(top: int, virtual_key: int, modifiers: Sequence[int] = ()) -> Dict[str, Any]:
+    """Press and release one key in the focused control of a window, as posted key messages, with
+    ``modifiers`` (virtual-key codes of Ctrl, Shift, Alt, Win) held for it."""
+    target = focused_window(top)
+    alt_held = _win32.VK_MENU in modifiers
+    if modifiers:
+        _with_keys_held(target, modifiers, lambda: _post_key(target, virtual_key, alt_held))
+    else:
+        _post_key(target, virtual_key, False)
+    return {"window": top, "target": target, "virtual_key": virtual_key, "modifiers": list(modifiers)}
 
 
 def window_origin(top: int) -> Tuple[int, int]:

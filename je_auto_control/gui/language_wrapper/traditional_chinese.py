@@ -2215,4 +2215,5 @@ traditional_chinese_word_dict.update({
     "bgd_set_text_btn": "在選取的控制項設定文字",
     "bgd_invoke_btn": "觸發選取的控制項",
     "bgd_no_control": "請先在清單中選一個控制項。",
+    "bgd_wake_label": "螢幕外：螢幕關閉時把它打開（你的桌面會因此顯示出來）",
 })

@@ -16,9 +16,9 @@ def _commands() -> Any:
     return commands
 
 
-def open_desktop(name: Any = None, mode: str = "hidden") -> Dict[str, Any]:
+def open_desktop(name: Any = None, mode: str = "hidden", wake_display: bool = False) -> Dict[str, Any]:
     """Open a background desktop."""
-    return _commands().ac_open(name, mode)
+    return _commands().ac_open(name, mode, wake_display)
 
 
 def close_desktop(session: str) -> Dict[str, Any]:
@@ -47,11 +47,23 @@ def capture(session: str, window: Any = None) -> List[MCPContent]:
     image = result.pop("png_base64")
     facts = ", ".join(f"{key}={value}" for key, value in result.items())
     if result.get("blank"):
-        facts += (" -- the window did not paint for the capture. On a hidden desktop Qt, Chromium and other "
-                  "GPU-drawn windows never do: read ac_background_desktop_controls, or open the desktop with "
-                  "mode=offscreen. Off-screen it means the user's display is off or the session is locked, "
-                  "when Windows composes nothing; the controls still read.")
+        facts += _blank_hint(result.get("screen"))
     return [MCPContent.image_block(image), MCPContent.text_block(facts)]
+
+
+def _blank_hint(screen: Any) -> str:
+    """Why a capture came back blank, and what to do: from the session's screen state when it has one."""
+    if not screen:
+        return (" -- the window did not paint for the capture. On a hidden desktop Qt, Chromium and other "
+                "GPU-drawn windows never do: read ac_background_desktop_controls, or open the desktop with "
+                "mode=offscreen.")
+    if screen.get("session_locked"):
+        return (" -- the user's session is locked, so Windows composes nothing and GPU-drawn windows have no "
+                "picture until it is unlocked; the controls still read.")
+    if screen.get("display") == "off":
+        return (" -- the user's display is off, so Windows composes nothing; reopen with wake_display=true "
+                "(the desktop is then on show) or wait for it, and read the controls meanwhile.")
+    return " -- the window drew nothing yet; capture again in a moment, or read the controls."
 
 
 def click(session: str, x: int, y: int, window: Any = None, button: str = "left",
@@ -95,9 +107,12 @@ def background_desktop_tools() -> List[MCPTool]:
                          "mode=hidden (default): a desktop of its own. mode=offscreen: for Qt, Chromium, "
                          "Electron and other GPU-drawn apps, which capture blank when hidden; their windows "
                          "run on the user's desktop parked past the screens' edge, off the taskbar, and "
-                         "focus is handed back if they take it."),
+                         "focus is handed back if they take it. Off-screen pictures need the user's display on "
+                         "and the session unlocked; wake_display=true turns a display that is off back on "
+                         "(the user's desktop is then on show)."),
             input_schema=schema({"name": {"type": "string"},
-                                 "mode": {"type": "string", "enum": ["hidden", "offscreen"]}}),
+                                 "mode": {"type": "string", "enum": ["hidden", "offscreen"]},
+                                 "wake_display": {"type": "boolean"}}),
             handler=open_desktop, annotations=SIDE_EFFECT_ONLY,
         ),
         MCPTool(
@@ -158,8 +173,9 @@ def background_desktop_tools() -> List[MCPTool]:
         ),
         MCPTool(
             name="ac_background_desktop_key",
-            description=("Press one named key (enter, tab, escape, f5, left, space ...) in the focused control "
-                         "of a background desktop's window. Modifier chords are not supported."),
+            description=("Press one named key (enter, tab, escape, f5, left, space ...) or chord (ctrl+s, alt+f4, "
+                         "ctrl+shift+tab) in the focused control of a background desktop's window. Modifiers "
+                         "are held in the program's own keyboard state, never the user's."),
             input_schema=schema({"session": _SESSION, "key": {"type": "string"}, "window": _WINDOW},
                                 required=["session", "key"]),
             handler=press_key, annotations=DESTRUCTIVE,

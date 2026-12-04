@@ -44,8 +44,13 @@ desktop, where its pictures exist, and its windows are kept out of the way:
 * Its windows are taken off the taskbar.
 * While the session is open, the display is kept from turning off. Windows
   composes nothing while the display is off or the session is locked, and
-  GPU-drawn windows then capture blank; the display cannot be woken once it is
-  off, so open the session while the screen is on.
+  GPU-drawn windows then capture blank. ``screen_state()`` says which
+  (``display``: on, off or dimmed; ``session_locked``), and an off-screen
+  capture carries it as ``screen``. Opening with ``wake_display=True`` turns a
+  display that is off back on with a mouse event that moves nothing; the
+  user's desktop is then on show, so it is off unless asked for. A locked
+  session cannot be helped from inside it: Windows composes only the lock
+  screen until the user unlocks.
 
 Measured on Windows 11 with a separate process watching: a Qt window with an
 OpenGL area was never drawn on a screen and never held the foreground. Edge,
@@ -71,6 +76,14 @@ Seeing and driving
   desktop the user is looking at. Text and keys go to the control with the
   keyboard focus; a window never activated (off-screen) has none, so they go
   where the last click went, which is told it has the focus first.
+* **Chords** such as ``ctrl+s``, ``alt+f4`` or ``ctrl+shift+tab`` hold their
+  modifiers in the program's own keyboard state: this thread's input state is
+  joined to the program's (``AttachThreadInput``) and the keys are marked down
+  there (``SetKeyboardState``) only while the program handles the chord. The
+  keyboard the user types on is not touched. Everything posted to the program
+  before is handled first, so text typed just before is not read with Ctrl
+  held: as many empty messages are sent as were posted, since each message the
+  program fetches lets one sent message through.
 * **set_text** and **invoke** act through UI Automation instead: set an edit's
   value, or press a button, flip a check box or choose an item, at a point of
   the picture. Nothing is typed or clicked, so they work where input does not
@@ -78,18 +91,21 @@ Seeing and driving
   program that activates itself when clicked stays in the background.
 * **Chromium.** Launch Chrome, Edge or another Chromium browser with
   ``chromium=True``: its page is exposed to UI Automation, it keeps drawing
-  while nothing shows it, and off-screen it opens at the parking place (it
-  places its own window rather than starting minimized).
+  while nothing shows it, it gets a profile of its own (deleted at close)
+  unless ``--user-data-dir`` is given, since otherwise a browser the user has
+  open takes the request and shows it, and off-screen it opens at the parking
+  place (it places its own window rather than starting minimized).
 
 Limits
 ------
 
-* **Clicks some toolkits ignore.** A Tk button ignores posted clicks (it checks
-  the real pointer): use ``invoke``, or move the focus with ``tab`` and press
-  ``space``.
-* **No modifier chords.** Posted key messages do not change the keyboard state,
-  so ``ctrl+s`` cannot be sent; use the application's menus, keys without
-  modifiers, or ``invoke``.
+* **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
+  Automation's invoke alike: move the focus with ``tab`` and press ``space``,
+  or use the shortcut it is bound to.
+* **A locked session** composes nothing, so off-screen GPU windows capture
+  blank until the user unlocks; their controls still read.
+* **Chromium takes the focus briefly** when it starts and when a page element
+  is set or invoked (handed back at once, 10-50 ms after starting).
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
 

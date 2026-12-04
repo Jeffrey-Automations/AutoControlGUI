@@ -24,7 +24,8 @@ _sessions: Dict[str, BackgroundDesktop] = {}
 _lock = threading.Lock()
 
 
-def open_background_desktop(name: Optional[str] = None, mode: str = "hidden") -> Dict[str, Any]:
+def open_background_desktop(name: Optional[str] = None, mode: str = "hidden",
+                            wake_display: bool = False) -> Dict[str, Any]:
     """Open a background desktop and keep it; ``session`` names it in every later call.
 
     ``mode="offscreen"`` is for applications that draw through the GPU (Qt, Chromium, games), which
@@ -35,7 +36,7 @@ def open_background_desktop(name: Optional[str] = None, mode: str = "hidden") ->
             raise BackgroundDesktopError(f"{MAX_SESSIONS} background desktops are open already; close one first")
         if name and name in _sessions:
             raise BackgroundDesktopError(f"background desktop {name!r} is open already")
-        desktop = BackgroundDesktop(name or None, mode)
+        desktop = BackgroundDesktop(name or None, mode, bool(wake_display))
         _sessions[desktop.name] = desktop
     return {"session": desktop.name, "mode": desktop.mode}
 
@@ -95,8 +96,11 @@ def background_capture(session: str, window: Any = None, file_path: Optional[str
     and Chromium windows do not on a hidden desktop: read its controls, or
     open the desktop with ``mode="offscreen"``.
     """
-    capture = _session(session).capture(window)
+    desktop = _session(session)
+    capture = desktop.capture(window)
     result = capture.describe()
+    if desktop.mode == "offscreen":
+        result["screen"] = desktop.screen_state()
     if file_path:
         saved = os.path.realpath(os.fspath(file_path))
         if not os.path.isdir(os.path.dirname(saved) or "."):

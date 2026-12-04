@@ -82,7 +82,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._table = QTableWidget(0, len(_COLUMNS))
         self._picture = _Picture()
         self._controls = QListWidget()
-        self._mode, self._chromium = QComboBox(), QCheckBox()
+        self._mode, self._chromium, self._wake = QComboBox(), QCheckBox(), QCheckBox()
         for mode in _MODES:
             self._mode.addItem(mode, mode)
         self._status = QLabel()
@@ -99,6 +99,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         root = QVBoxLayout(self)
         form = QFormLayout()
         form.addRow(self._tr(QLabel(), "bgd_mode_label"), self._mode)
+        form.addRow("", self._tr(self._wake, "bgd_wake_label"))
         form.addRow(self._tr(QLabel(), "bgd_command_label"), self._command)
         form.addRow("", self._tr(self._chromium, "bgd_chromium_label"))
         form.addRow(self._tr(QLabel(), "bgd_directory_label"), self._directory)
@@ -175,8 +176,8 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
 
     def _open(self) -> None:
         if self._session is None:
-            self._run(functools.partial(sessions.open_background_desktop, None, self._mode.currentData()),
-                      self._opened)
+            self._run(functools.partial(sessions.open_background_desktop, None, self._mode.currentData(),
+                                        self._wake.isChecked()), self._opened)
 
     def _opened(self, result: Dict[str, Any]) -> None:
         self._session = result["session"]

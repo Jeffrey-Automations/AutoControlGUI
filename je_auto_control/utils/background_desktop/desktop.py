@@ -22,11 +22,14 @@ its own, a screen capture) does not work in the hidden mode.
 import ctypes
 import os
 import re
+import shutil
 import subprocess  # nosec B404  # reason: list2cmdline only, to quote an argv list for CreateProcessW
 import sys
+import tempfile
 import threading
+import time
 import uuid
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
@@ -39,6 +42,9 @@ DEFAULT_MAX_NODES = 400
 #: ``offscreen``: the user's desktop, windows parked past the screens' edge (GPU windows capture).
 MODES = ("hidden", "offscreen")
 _PER_MONITOR_AWARE_V2 = -4
+_PROFILE_REMOVE_TRIES = 10
+_FIRST_STATE_WAIT_S = 1.0
+_PROFILE_REMOVE_WAIT_S = 0.2
 
 
 def background_desktop_support() -> Dict[str, Any]:
@@ -47,6 +53,19 @@ def background_desktop_support() -> Dict[str, Any]:
         return {"available": True, "platform": sys.platform, "reason": ""}
     return {"available": False, "platform": sys.platform,
             "reason": "background desktops need Windows; on Linux run the application under Xvfb instead"}
+
+
+def _checked_name(name: Optional[str]) -> str:
+    checked = name or f"autocontrol-{uuid.uuid4().hex[:12]}"
+    if not _NAME_PATTERN.match(checked):
+        raise BackgroundDesktopError("a desktop name is 1-64 letters, digits, '-' or '_'")
+    return checked
+
+
+def _checked_mode(mode: str) -> str:
+    if mode not in MODES:
+        raise BackgroundDesktopError(f"mode is one of {MODES}, not {mode!r}")
+    return mode
 
 
 def _clean_argv(argv: Sequence[Any]) -> List[str]:
@@ -85,31 +104,39 @@ class BackgroundDesktop:
     _processes: Dict[int, Any]
     _closed: bool
 
-    def __init__(self, name: Optional[str] = None, mode: str = "hidden") -> None:
+    def __init__(self, name: Optional[str] = None, mode: str = "hidden", wake_display: bool = False) -> None:
         """Create the desktop (``name`` defaults to a fresh ``autocontrol-…`` name; ``mode`` is one of
-        :data:`MODES`)."""
+        :data:`MODES`).
+
+        ``wake_display`` (off-screen only) turns the user's display back on if it is off, since nothing
+        is composed, and GPU-drawn windows have no picture, while it is: the desktop is then on show.
+        """
         if sys.platform != "win32":     # spelled out so type checkers skip the rest elsewhere
             raise BackgroundDesktopError(background_desktop_support()["reason"])
         from je_auto_control.utils.background_desktop import _win32
-        from je_auto_control.utils.background_desktop._worker import DesktopThread
-        self.name = name or f"autocontrol-{uuid.uuid4().hex[:12]}"
-        if not _NAME_PATTERN.match(self.name):
-            raise BackgroundDesktopError("a desktop name is 1-64 letters, digits, '-' or '_'")
-        if mode not in MODES:
-            raise BackgroundDesktopError(f"mode is one of {MODES}, not {mode!r}")
-        self.mode = mode
+        self.name, self.mode = _checked_name(name), _checked_mode(mode)
         self._api = _win32.api()
         self._lock = threading.Lock()
         self._processes: Dict[int, Any] = {}
+        self._profiles: List[str] = []
         self._closed = False
         self._handle = self._parker = None
-        if mode == "hidden":
+        self._open_place()
+        autocontrol_logger.info("background desktop %s opened (%s)", self.name, mode)
+        if wake_display and self._parker is not None:
+            self._wake_if_dark()
+
+    def _open_place(self) -> None:
+        """Hidden: create the desktop. Both: the job, the parker (off-screen) and the thread that works."""
+        from je_auto_control.utils.background_desktop import _win32
+        from je_auto_control.utils.background_desktop._worker import DesktopThread
+        if self.mode == "hidden":
             self._handle = self._api.user32.CreateDesktopW(self.name, None, None, 0, _win32.GENERIC_ALL, None)
             if not self._handle:
                 raise BackgroundDesktopError(f"CreateDesktopW failed (error {_win32.last_error()})")
         try:
             self._job = self._make_job()
-            if mode == "offscreen":
+            if self.mode == "offscreen":
                 from je_auto_control.utils.background_desktop._offscreen import WindowParker
                 self._parker = WindowParker(self._job)
             self._thread = DesktopThread(self._attach, self.name)
@@ -118,7 +145,6 @@ class BackgroundDesktop:
                 self._parker.stop()
             self._release_handles()
             raise
-        autocontrol_logger.info("background desktop %s opened (%s)", self.name, mode)
 
     def _attach(self) -> Optional[str]:
         from je_auto_control.utils.background_desktop import _win32
@@ -162,6 +188,8 @@ class BackgroundDesktop:
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
         if chromium:
             cleaned += self.chromium_flags()
+            if not any(part.startswith("--user-data-dir") for part in cleaned):
+                cleaned.append(f"--user-data-dir={self._chromium_profile()}")
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
@@ -183,6 +211,34 @@ class BackgroundDesktop:
         with self._lock:
             self._processes[int(info.dwProcessId)] = info.hProcess
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
+
+    def screen_state(self) -> Dict[str, Any]:
+        """Whether the user's screen is being composed: ``display`` (on, off, dimmed, unknown) and
+        ``session_locked``. Off-screen, a GPU-drawn window has a picture only while it is."""
+        from je_auto_control.utils.background_desktop._screen import session_locked
+        display = getattr(getattr(self._parker, "display", None), "state", "unknown")
+        return {"display": display, "session_locked": session_locked(),
+                "composed": display in ("on", "dimmed") and not session_locked()}
+
+    def _wake_if_dark(self) -> None:
+        from je_auto_control.utils.background_desktop._screen import wake_display
+        watcher = self._parker.display
+        deadline = time.monotonic() + _FIRST_STATE_WAIT_S        # Windows reports the state on registering
+        while watcher.state == "unknown" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if watcher.state == "off" and not wake_display(watcher):
+            autocontrol_logger.warning("background desktop %s: the display did not come back on", self.name)
+
+    def _chromium_profile(self) -> str:
+        """A fresh profile folder, deleted when the session closes.
+
+        Without a profile of its own a Chromium browser hands the request to the one the user already
+        has open, which then opens it in a window on the user's screen, and the launched process exits.
+        """
+        folder = tempfile.mkdtemp(prefix="autocontrol-chromium-")
+        with self._lock:
+            self._profiles.append(folder)
+        return folder
 
     def chromium_flags(self) -> List[str]:
         """Switches that make a Chromium browser behave here.
@@ -260,10 +316,11 @@ class BackgroundDesktop:
         return self._thread.call(_windows.type_text, self._resolve(window), str(text))
 
     def press_key(self, window: Any, key: str) -> Dict[str, Any]:
-        """Press one named key (``enter``, ``tab``, ``f5``, ``left`` …) in the window's focused control."""
+        """Press one named key (``enter``, ``tab``, ``f5``, ``left`` …) or chord (``ctrl+s``, ``alt+f4``,
+        ``ctrl+shift+tab``) in the window's focused control."""
         from je_auto_control.utils.background_desktop import _windows
-        virtual_key = _virtual_key(key)
-        return {**self._thread.call(_windows.press_key, self._resolve(window), virtual_key), "key": key}
+        modifiers, virtual_key = _chord(key)
+        return {**self._thread.call(_windows.press_key, self._resolve(window), virtual_key, modifiers), "key": key}
 
     def set_text(self, window: Any, x: int, y: int, text: str) -> Dict[str, Any]:
         """Set the text of the control at (``x``, ``y``) of the window's picture, through UI Automation.
@@ -307,8 +364,21 @@ class BackgroundDesktop:
         if self._parker is not None:
             self._parker.stop()
         self._release_handles()
+        self._remove_profiles()
         autocontrol_logger.info("background desktop %s closed", self.name)
         return {"desktop": self.name, "closed": True, "launched": launched}
+
+    def _remove_profiles(self) -> None:
+        """Delete the Chromium profiles made for this session; a browser just killed may hold a file a moment."""
+        for folder in self._profiles:
+            for _attempt in range(_PROFILE_REMOVE_TRIES):
+                shutil.rmtree(folder, ignore_errors=True)
+                if not os.path.exists(folder):
+                    break
+                time.sleep(_PROFILE_REMOVE_WAIT_S)
+            else:
+                autocontrol_logger.warning("could not delete the Chromium profile %s", folder)
+        self._profiles = []
 
     def _release_handles(self) -> None:
         kernel32 = self._api.kernel32
@@ -329,6 +399,22 @@ class BackgroundDesktop:
 
     def __exit__(self, *_exc: Any) -> None:
         self.close()
+
+
+def _chord(key: str) -> Tuple[Tuple[int, ...], int]:
+    """``ctrl+shift+s`` as (the modifier keys to hold, the key's code)."""
+    from je_auto_control.utils.background_desktop._windows import MODIFIERS
+    parts = [part.strip().lower() for part in str(key).split("+")]
+    if len(parts) == 1 or not all(parts):           # one key, or "+" itself
+        return (), _virtual_key(key)
+    *names, last = parts
+    held: List[int] = []
+    for name in names:
+        name = {"control": "ctrl", "menu": "alt", "cmd": "win", "meta": "win", "super": "win"}.get(name, name)
+        if name not in MODIFIERS:
+            raise BackgroundDesktopError(f"{name!r} in {key!r} is not a modifier (ctrl, shift, alt, win)")
+        held.extend(MODIFIERS[name])
+    return tuple(held), _virtual_key(last)
 
 
 def _virtual_key(key: str) -> int:

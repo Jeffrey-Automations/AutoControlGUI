@@ -40,8 +40,8 @@ def fake_sessions(monkeypatch):
     calls = []
     windows = [{"window": 77, "title": "Target", "class_name": "X", "pid": 5, "rect": [0, 0, 60, 40]}]
     monkeypatch.setattr(sessions, "open_background_desktop",
-                        lambda name=None, mode="hidden":
-                        calls.append(("open", mode)) or {"session": "s1", "mode": mode})
+                        lambda name=None, mode="hidden", wake=False:
+                        calls.append(("open", mode, wake)) or {"session": "s1", "mode": mode})
     monkeypatch.setattr(sessions, "background_launch",
                         lambda session, argv, directory=None, chromium=False:
                         calls.append(("launch", argv, chromium)) or {"pid": 5})
@@ -72,9 +72,10 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
     tab = BackgroundDesktopTab()
     try:
         tab._mode.setCurrentIndex(tab._mode.findData("offscreen"))
+        tab._wake.setChecked(True)
         _act(tab, "bgd_open_btn")()
         assert _pump(qapp, lambda: tab._session == "s1")
-        assert fake_sessions[0] == ("open", "offscreen")
+        assert fake_sessions[0] == ("open", "offscreen", True)
         tab._command.setText("notepad.exe notes.txt")
         tab._chromium.setChecked(True)
         _act(tab, "bgd_launch_btn")()
