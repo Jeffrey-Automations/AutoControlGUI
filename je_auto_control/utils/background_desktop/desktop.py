@@ -58,6 +58,13 @@ def background_desktop_support() -> Dict[str, Any]:
             "reason": "background desktops need Windows, or Linux with Xvfb"}
 
 
+def _launch_environment() -> Any:
+    """The environment block a launched program gets (the Vulkan layer enabled), or ``None`` to inherit."""
+    from je_auto_control.utils.background_desktop import _framehook
+    environment = _framehook.launch_environment(os.environ)
+    return None if environment is None else _framehook.environment_block(environment)
+
+
 def _checked_name(name: Optional[str]) -> str:
     checked = name or f"autocontrol-{uuid.uuid4().hex[:12]}"
     if not _NAME_PATTERN.match(checked):
@@ -214,8 +221,11 @@ class BackgroundDesktop:
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
         flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW
+        environment = _launch_environment()
+        if environment is not None:
+            flags |= _win32.CREATE_UNICODE_ENVIRONMENT
         kernel32 = self._api.kernel32
-        if not kernel32.CreateProcessW(None, command_line, None, None, False, flags, None, cwd,
+        if not kernel32.CreateProcessW(None, command_line, None, None, False, flags, environment, cwd,
                                        ctypes.byref(startup), ctypes.byref(info)):
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r} (error {_win32.last_error()})")
         try:

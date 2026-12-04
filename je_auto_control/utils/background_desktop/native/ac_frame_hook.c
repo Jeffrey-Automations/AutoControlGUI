@@ -6,79 +6,56 @@
  * a hidden desktop, is never composed, yet the program keeps drawing. The library copies one frame
  * when asked, just before the program hands it to Windows:
  *
- *   OpenGL     SwapBuffers and wglSwapBuffers are wrapped, and the back buffer is read with glReadPixels
- *              (the program's read framebuffer, pack buffer and pack state are put back after);
- *   Direct3D11 the DXGI swap chain's Present and Present1 are wrapped, and the back buffer is copied
- *              through a staging texture.
+ *   OpenGL      SwapBuffers and wglSwapBuffers are wrapped, and the back buffer is read with
+ *               glReadPixels (the program's read framebuffer, pack buffer and pack state are put back);
+ *   Direct3D 11 the DXGI swap chain's Present and Present1 are wrapped, and the back buffer is copied
+ *               through a staging texture;
+ *   Direct3D 12 the same Present wrappers copy the current back buffer into a readback buffer on the
+ *               program's own direct queue (remembered by wrapping ExecuteCommandLists), so the copy
+ *               runs after what the program drew, and wait for it with a fence.
  *
- * The wrappers are inline hooks (MinHook, vendored unmodified in minhook/, BSD 2-clause), so every
- * caller is caught: one that found the function through GetProcAddress as much as one that imports it.
+ * Vulkan has a layer of its own (ac_vk_layer.c). The wrappers are inline hooks (MinHook, vendored
+ * unmodified in minhook/, BSD 2-clause), so every caller is caught: one that found the function
+ * through GetProcAddress as much as one that imports it.
  *
  * Nothing is copied unless AutoControl asked for a frame, so a program pays nothing otherwise. The
- * request and the frame travel through a section named Local\AutoControlFrameHook_<pid>: a header the
- * caller writes a request number and a window into, and the pixels after it.
+ * request and the frame travel through the section ac_frame_shared.h describes.
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <GL/gl.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
 #include "minhook/include/MinHook.h"
+#include "ac_frame_shared.h"
 
-#define HOOK_MAGIC 0x4B484641L              /* "AFHK" */
-#define HEADER_BYTES 64
-#define MAX_PIXEL_BYTES (4096L * 4096L * 4L) /* 64 MB: a 4096 x 4096 frame */
-#define FORMAT_BGRA 1
-#define FORMAT_RGBA 2
 #define GL_BGRA_EXT_VALUE 0x80E1
 #define GL_READ_FRAMEBUFFER_VALUE 0x8CA8
 #define GL_READ_FRAMEBUFFER_BINDING_VALUE 0x8CAA
 #define GL_PIXEL_PACK_BUFFER_VALUE 0x88EB
 #define GL_PIXEL_PACK_BUFFER_BINDING_VALUE 0x88ED
-#define PRESENT_SLOT 8
-#define PRESENT1_SLOT 22
-
-typedef struct {
-    volatile LONG magic;
-    volatile LONG request;       /* written by AutoControl: ask for one more frame */
-    volatile LONG served;        /* written here: the request a frame was copied for */
-    volatile LONG window;        /* written by AutoControl: the top-level window wanted */
-    volatile LONG width, height, stride, format, bottom_up, status;
-    LONG reserved[6];
-} FrameHeader;
+#define PRESENT_SLOT 8                      /* IDXGISwapChain::Present */
+#define PRESENT1_SLOT 22                    /* IDXGISwapChain1::Present1 */
+#define EXECUTE_SLOT 10                     /* ID3D12CommandQueue::ExecuteCommandLists */
+#define COPY_WAIT_MS 2000
 
 typedef BOOL (WINAPI *SwapFn)(HDC);
 typedef void (APIENTRY *BindFn)(GLenum, GLuint);
 typedef HRESULT (STDMETHODCALLTYPE *PresentFn)(IDXGISwapChain *, UINT, UINT);
 typedef HRESULT (STDMETHODCALLTYPE *Present1Fn)(IDXGISwapChain1 *, UINT, UINT, const DXGI_PRESENT_PARAMETERS *);
+typedef void (STDMETHODCALLTYPE *ExecuteFn)(ID3D12CommandQueue *, UINT, ID3D12CommandList *const *);
+typedef HRESULT (WINAPI *CreateDeviceFn)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
 
 static FrameHeader *g_header;
-static BYTE *g_pixels;
 static SwapFn g_gdi_swap, g_wgl_swap;
 static PresentFn g_present;
 static Present1Fn g_present1;
+static ExecuteFn g_execute;
+static ID3D12CommandQueue *g_queue;         /* the last direct queue that ran the program's work (held) */
+static SRWLOCK g_queue_lock = SRWLOCK_INIT;
 static CRITICAL_SECTION g_lock;
-
-static BOOL wanted(HWND window)
-{
-    if (g_header == NULL || g_header->request == g_header->served || window == NULL) {
-        return FALSE;
-    }
-    return (LONG)(LONG_PTR)GetAncestor(window, GA_ROOT) == g_header->window || g_header->window == 0;
-}
-
-static void publish(LONG width, LONG height, LONG stride, LONG format, LONG bottom_up, LONG status)
-{
-    g_header->width = width;
-    g_header->height = height;
-    g_header->stride = stride;
-    g_header->format = format;
-    g_header->bottom_up = bottom_up;
-    g_header->status = status;
-    MemoryBarrier();
-    g_header->served = g_header->request;
-}
 
 /* ---- OpenGL -------------------------------------------------------------------------------- */
 
@@ -134,19 +111,20 @@ static void serve_gl(HDC dc)
     RECT client;
     LONG width, height;
     GlReadState state;
-    if (!wanted(window) || wglGetCurrentContext() == NULL || !GetClientRect(window, &client)) {
+    if (!ac_wanted(g_header, window) || wglGetCurrentContext() == NULL || !GetClientRect(window, &client)
+        || !ac_claim(g_header)) {
         return;
     }
     width = client.right - client.left;
     height = client.bottom - client.top;
     EnterCriticalSection(&g_lock);
-    if (width <= 0 || height <= 0 || (LONGLONG)width * height * 4 > MAX_PIXEL_BYTES) {
-        publish(0, 0, 0, 0, 0, 2);
+    if (!ac_fits(width, height)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
     } else {
         gl_take_over(&state);
-        glReadPixels(0, 0, width, height, GL_BGRA_EXT_VALUE, GL_UNSIGNED_BYTE, g_pixels);
+        glReadPixels(0, 0, width, height, GL_BGRA_EXT_VALUE, GL_UNSIGNED_BYTE, ac_pixels(g_header));
         gl_give_back(&state);
-        publish(width, height, width * 4, FORMAT_BGRA, 1, 0);
+        ac_publish(g_header, width, height, FORMAT_BGRA, 1, STATUS_OK);
     }
     LeaveCriticalSection(&g_lock);
 }
@@ -178,7 +156,7 @@ static void hook_gl(void)
     hook_export(L"opengl32.dll", "wglSwapBuffers", (void *)hooked_wgl_swap, (void **)&g_wgl_swap);
 }
 
-/* ---- Direct3D 11 --------------------------------------------------------------------------- */
+/* ---- DXGI formats and rows ----------------------------------------------------------------- */
 
 static LONG dxgi_format(DXGI_FORMAT format)
 {
@@ -195,60 +173,282 @@ static LONG dxgi_format(DXGI_FORMAT format)
     }
 }
 
-static void copy_mapped(const D3D11_MAPPED_SUBRESOURCE *mapped, UINT width, UINT height)
+static void copy_rows(const BYTE *source, SIZE_T pitch, UINT width, UINT height)
 {
     UINT row;
     for (row = 0; row < height; row++) {
-        CopyMemory(g_pixels + (SIZE_T)row * width * 4, (BYTE *)mapped->pData + (SIZE_T)row * mapped->RowPitch,
-                   (SIZE_T)width * 4);
+        CopyMemory(ac_pixels(g_header) + (SIZE_T)row * width * 4, source + (SIZE_T)row * pitch, (SIZE_T)width * 4);
     }
 }
 
-static void serve_dxgi(IDXGISwapChain *chain)
+/* ---- Direct3D 11 --------------------------------------------------------------------------- */
+
+/* The frame of a Direct3D 11 swap chain; FALSE (nothing published) when it is not one. */
+static BOOL serve_d3d11(IDXGISwapChain *chain)
 {
-    DXGI_SWAP_CHAIN_DESC description;
     ID3D11Texture2D *back = NULL, *staging = NULL;
     ID3D11Device *device = NULL;
     ID3D11DeviceContext *context = NULL;
     D3D11_TEXTURE2D_DESC texture;
     D3D11_MAPPED_SUBRESOURCE mapped;
-    LONG format;
-    if (FAILED(IDXGISwapChain_GetDesc(chain, &description)) || !wanted(description.OutputWindow)) {
-        return;
-    }
+    LONG format, status = STATUS_FAILED;
     if (FAILED(IDXGISwapChain_GetBuffer(chain, 0, &IID_ID3D11Texture2D, (void **)&back))) {
-        return;                                 /* Direct3D 12 or another API: not served */
+        return FALSE;
     }
     ID3D11Texture2D_GetDesc(back, &texture);
     format = dxgi_format(texture.Format);
-    EnterCriticalSection(&g_lock);
-    if (format == 0 || texture.SampleDesc.Count != 1
-        || (LONGLONG)texture.Width * texture.Height * 4 > MAX_PIXEL_BYTES) {
-        publish(0, 0, 0, 0, 0, 2);
-    } else {
-        ID3D11Texture2D_GetDevice(back, &device);
-        ID3D11Device_GetImmediateContext(device, &context);
-        texture.Usage = D3D11_USAGE_STAGING;
-        texture.BindFlags = 0;
-        texture.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        texture.MiscFlags = 0;
-        texture.MipLevels = 1;
-        texture.ArraySize = 1;
-        if (SUCCEEDED(ID3D11Device_CreateTexture2D(device, &texture, NULL, &staging))) {
-            ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging, (ID3D11Resource *)back);
-            if (SUCCEEDED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0,
-                                                  &mapped))) {
-                copy_mapped(&mapped, texture.Width, texture.Height);
-                ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging, 0);
-                publish((LONG)texture.Width, (LONG)texture.Height, (LONG)texture.Width * 4, format, 0, 0);
-            }
-            ID3D11Texture2D_Release(staging);
+    if (format == 0 || texture.SampleDesc.Count != 1 || !ac_fits(texture.Width, texture.Height)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
+        ID3D11Texture2D_Release(back);
+        return TRUE;
+    }
+    ID3D11Texture2D_GetDevice(back, &device);
+    ID3D11Device_GetImmediateContext(device, &context);
+    texture.Usage = D3D11_USAGE_STAGING;
+    texture.BindFlags = 0;
+    texture.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    texture.MiscFlags = 0;
+    texture.MipLevels = 1;
+    texture.ArraySize = 1;
+    if (SUCCEEDED(ID3D11Device_CreateTexture2D(device, &texture, NULL, &staging))) {
+        ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging, (ID3D11Resource *)back);
+        if (SUCCEEDED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+            copy_rows((const BYTE *)mapped.pData, mapped.RowPitch, texture.Width, texture.Height);
+            ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging, 0);
+            status = STATUS_OK;
         }
-        ID3D11DeviceContext_Release(context);
-        ID3D11Device_Release(device);
+        ID3D11Texture2D_Release(staging);
+    }
+    ac_publish(g_header, status == STATUS_OK ? (LONG)texture.Width : 0,
+               status == STATUS_OK ? (LONG)texture.Height : 0, format, 0, status);
+    ID3D11DeviceContext_Release(context);
+    ID3D11Device_Release(device);
+    ID3D11Texture2D_Release(back);
+    return TRUE;
+}
+
+/* ---- Direct3D 12 --------------------------------------------------------------------------- */
+
+static void remember_queue(ID3D12CommandQueue *queue)
+{
+    D3D12_COMMAND_QUEUE_DESC description;
+    ID3D12CommandQueue *old = NULL;
+    if (queue == g_queue) {
+        return;
+    }
+    ID3D12CommandQueue_GetDesc(queue, &description);
+    if (description.Type != D3D12_COMMAND_LIST_TYPE_DIRECT) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_queue_lock);
+    if (g_queue != queue) {
+        ID3D12CommandQueue_AddRef(queue);
+        old = g_queue;
+        g_queue = queue;
+    }
+    ReleaseSRWLockExclusive(&g_queue_lock);
+    if (old != NULL) {
+        ID3D12CommandQueue_Release(old);
+    }
+}
+
+static void STDMETHODCALLTYPE hooked_execute(ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *lists)
+{
+    remember_queue(queue);
+    g_execute(queue, count, lists);
+}
+
+/* The remembered queue, with a reference of the caller's, when it belongs to `device`. */
+static ID3D12CommandQueue *queue_of(ID3D12Device *device)
+{
+    ID3D12CommandQueue *queue;
+    ID3D12Device *owner = NULL;
+    AcquireSRWLockShared(&g_queue_lock);
+    queue = g_queue;
+    if (queue != NULL) {
+        ID3D12CommandQueue_AddRef(queue);
+    }
+    ReleaseSRWLockShared(&g_queue_lock);
+    if (queue == NULL) {
+        return NULL;
+    }
+    if (SUCCEEDED(ID3D12CommandQueue_GetDevice(queue, &IID_ID3D12Device, (void **)&owner))) {
+        ID3D12Device_Release(owner);
+        if (owner == device) {
+            return queue;
+        }
+    }
+    ID3D12CommandQueue_Release(queue);
+    return NULL;
+}
+
+static void transition(ID3D12GraphicsCommandList *list, ID3D12Resource *resource, D3D12_RESOURCE_STATES before,
+                       D3D12_RESOURCE_STATES after)
+{
+    D3D12_RESOURCE_BARRIER barrier;
+    ZeroMemory(&barrier, sizeof(barrier));
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore = before;
+    barrier.Transition.StateAfter = after;
+    ID3D12GraphicsCommandList_ResourceBarrier(list, 1, &barrier);
+}
+
+static ID3D12Resource *readback_buffer(ID3D12Device *device, UINT64 bytes)
+{
+    D3D12_HEAP_PROPERTIES heap;
+    D3D12_RESOURCE_DESC description;
+    ID3D12Resource *buffer = NULL;
+    ZeroMemory(&heap, sizeof(heap));
+    ZeroMemory(&description, sizeof(description));
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    description.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    description.Width = bytes;
+    description.Height = 1;
+    description.DepthOrArraySize = 1;
+    description.MipLevels = 1;
+    description.SampleDesc.Count = 1;
+    description.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(ID3D12Device_CreateCommittedResource(device, &heap, D3D12_HEAP_FLAG_NONE, &description,
+                                                    D3D12_RESOURCE_STATE_COPY_DEST, NULL, &IID_ID3D12Resource,
+                                                    (void **)&buffer))) {
+        return NULL;
+    }
+    return buffer;
+}
+
+/* Record and run the copy of `back` into `buffer` on `queue`, and wait for it. */
+static BOOL run_copy(ID3D12Device *device, ID3D12CommandQueue *queue, ID3D12Resource *back, ID3D12Resource *buffer,
+                     const D3D12_PLACED_SUBRESOURCE_FOOTPRINT *footprint)
+{
+    ID3D12CommandAllocator *allocator = NULL;
+    ID3D12GraphicsCommandList *list = NULL;
+    ID3D12Fence *fence = NULL;
+    D3D12_TEXTURE_COPY_LOCATION target, source;
+    HANDLE done = CreateEventW(NULL, FALSE, FALSE, NULL);
+    BOOL copied = FALSE;
+    if (done != NULL
+        && SUCCEEDED(ID3D12Device_CreateCommandAllocator(device, D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                         &IID_ID3D12CommandAllocator, (void **)&allocator))
+        && SUCCEEDED(ID3D12Device_CreateCommandList(device, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, NULL,
+                                                    &IID_ID3D12GraphicsCommandList, (void **)&list))
+        && SUCCEEDED(ID3D12Device_CreateFence(device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence,
+                                              (void **)&fence))) {
+        ID3D12CommandList *lists[1];
+        target.pResource = buffer;
+        target.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        target.PlacedFootprint = *footprint;
+        source.pResource = back;
+        source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        source.SubresourceIndex = 0;
+        transition(list, back, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        ID3D12GraphicsCommandList_CopyTextureRegion(list, &target, 0, 0, 0, &source, NULL);
+        transition(list, back, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PRESENT);
+        if (SUCCEEDED(ID3D12GraphicsCommandList_Close(list))) {
+            lists[0] = (ID3D12CommandList *)list;
+            g_execute(queue, 1, lists);
+            copied = SUCCEEDED(ID3D12CommandQueue_Signal(queue, fence, 1))
+                && SUCCEEDED(ID3D12Fence_SetEventOnCompletion(fence, 1, done))
+                && WaitForSingleObject(done, COPY_WAIT_MS) == WAIT_OBJECT_0;
+        }
+    }
+    if (fence != NULL) {
+        ID3D12Fence_Release(fence);
+    }
+    if (list != NULL) {
+        ID3D12GraphicsCommandList_Release(list);
+    }
+    if (allocator != NULL) {
+        ID3D12CommandAllocator_Release(allocator);
+    }
+    if (done != NULL) {
+        CloseHandle(done);
+    }
+    return copied;
+}
+
+static LONG read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture)
+{
+    ID3D12Device *device = NULL;
+    ID3D12CommandQueue *queue;
+    ID3D12Resource *buffer;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
+    UINT rows;
+    UINT64 row_bytes, total;
+    D3D12_RANGE range;
+    void *data;
+    LONG status = STATUS_FAILED;
+    if (g_execute == NULL || FAILED(ID3D12Resource_GetDevice(back, &IID_ID3D12Device, (void **)&device))) {
+        return STATUS_FAILED;
+    }
+    queue = queue_of(device);
+    if (queue != NULL) {
+        ID3D12Device_GetCopyableFootprints(device, texture, 0, 1, 0, &footprint, &rows, &row_bytes, &total);
+        buffer = readback_buffer(device, total);
+        if (buffer != NULL) {
+            if (run_copy(device, queue, back, buffer, &footprint)) {
+                range.Begin = 0;
+                range.End = (SIZE_T)total;
+                if (SUCCEEDED(ID3D12Resource_Map(buffer, 0, &range, &data))) {
+                    copy_rows((const BYTE *)data + footprint.Offset, footprint.Footprint.RowPitch,
+                              (UINT)texture->Width, texture->Height);
+                    range.End = 0;
+                    ID3D12Resource_Unmap(buffer, 0, &range);
+                    status = STATUS_OK;
+                }
+            }
+            ID3D12Resource_Release(buffer);
+        }
+        ID3D12CommandQueue_Release(queue);
+    }
+    ID3D12Device_Release(device);
+    return status;
+}
+
+/* The frame of a Direct3D 12 swap chain; FALSE (nothing published) when it is not one. */
+static BOOL serve_d3d12(IDXGISwapChain *chain)
+{
+    IDXGISwapChain3 *chain3 = NULL;
+    ID3D12Resource *back = NULL;
+    D3D12_RESOURCE_DESC texture;
+    LONG format, status;
+    if (FAILED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain3, (void **)&chain3))) {
+        return FALSE;
+    }
+    if (FAILED(IDXGISwapChain3_GetBuffer(chain3, IDXGISwapChain3_GetCurrentBackBufferIndex(chain3),
+                                         &IID_ID3D12Resource, (void **)&back))) {
+        IDXGISwapChain3_Release(chain3);
+        return FALSE;
+    }
+    ID3D12Resource_GetDesc(back, &texture);
+    format = dxgi_format(texture.Format);
+    if (format == 0 || texture.SampleDesc.Count != 1 || !ac_fits((LONGLONG)texture.Width, texture.Height)) {
+        status = STATUS_UNSUPPORTED;
+    } else {
+        status = read_d3d12(back, &texture);
+    }
+    ac_publish(g_header, status == STATUS_OK ? (LONG)texture.Width : 0, status == STATUS_OK ? (LONG)texture.Height : 0,
+               format, 0, status);
+    ID3D12Resource_Release(back);
+    IDXGISwapChain3_Release(chain3);
+    return TRUE;
+}
+
+/* ---- Present ------------------------------------------------------------------------------- */
+
+static void serve_dxgi(IDXGISwapChain *chain)
+{
+    DXGI_SWAP_CHAIN_DESC description;
+    if (FAILED(IDXGISwapChain_GetDesc(chain, &description)) || !ac_wanted(g_header, description.OutputWindow)
+        || !ac_claim(g_header)) {
+        return;
+    }
+    EnterCriticalSection(&g_lock);
+    if (!serve_d3d11(chain) && !serve_d3d12(chain)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_NO_API);
     }
     LeaveCriticalSection(&g_lock);
-    ID3D11Texture2D_Release(back);
 }
 
 static HRESULT STDMETHODCALLTYPE hooked_present(IDXGISwapChain *chain, UINT interval, UINT flags)
@@ -303,30 +503,38 @@ static void hook_dxgi(void)
     DestroyWindow(window);
 }
 
+/* Make a throwaway Direct3D 12 queue only to find ExecuteCommandLists, which every queue shares. */
+static void hook_d3d12(void)
+{
+    HMODULE d3d12 = GetModuleHandleW(L"d3d12.dll");
+    CreateDeviceFn create = d3d12 != NULL ? (CreateDeviceFn)(void *)GetProcAddress(d3d12, "D3D12CreateDevice") : NULL;
+    ID3D12Device *device = NULL;
+    ID3D12CommandQueue *queue = NULL;
+    D3D12_COMMAND_QUEUE_DESC description;
+    if (create == NULL || FAILED(create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device))) {
+        return;                                 /* the program draws no Direct3D 12 */
+    }
+    ZeroMemory(&description, sizeof(description));
+    description.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    if (SUCCEEDED(ID3D12Device_CreateCommandQueue(device, &description, &IID_ID3D12CommandQueue, (void **)&queue))) {
+        MH_CreateHook((*(void ***)queue)[EXECUTE_SLOT], (void *)hooked_execute, (void **)&g_execute);
+        ID3D12CommandQueue_Release(queue);
+    }
+    ID3D12Device_Release(device);
+}
+
 /* ---- set up -------------------------------------------------------------------------------- */
 
 static DWORD WINAPI start(LPVOID unused)
 {
-    wchar_t name[64];
-    HANDLE section;
-    BYTE *view;
     (void)unused;
-    wsprintfW(name, L"Local\\AutoControlFrameHook_%lu", GetCurrentProcessId());
-    section = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
-    if (section == NULL) {
+    g_header = ac_open_section();
+    if (g_header == NULL || MH_Initialize() != MH_OK) {
         return 1;                               /* AutoControl makes the section before loading us */
-    }
-    view = (BYTE *)MapViewOfFile(section, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
-    if (view == NULL) {
-        return 1;
-    }
-    g_pixels = view + HEADER_BYTES;
-    g_header = (FrameHeader *)view;
-    if (MH_Initialize() != MH_OK) {
-        return 1;
     }
     hook_gl();
     hook_dxgi();
+    hook_d3d12();
     if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
         return 1;
     }

@@ -93,7 +93,12 @@ find = { namespaces = false }
 "je_auto_control" = ["py.typed"]
 "je_auto_control.utils.background_desktop" = [
     "native/ac_frame_hook_x64.dll",
+    "native/ac_vk_layer_x64.dll",
+    "native/ac_vk_layer_x64.json",
     "native/ac_frame_hook.c",
+    "native/ac_vk_layer.c",
+    "native/ac_frame_shared.h",
+    "native/vulkan/LICENSE.md",
     "native/minhook/LICENSE.txt",
 ]
 "je_auto_control.utils.remote_desktop" = [

@@ -1,0 +1,11 @@
+{
+    "file_format_version": "1.2.0",
+    "layer": {
+        "name": "VK_LAYER_AUTOCONTROL_frame_hook",
+        "type": "GLOBAL",
+        "library_path": ".\\ac_vk_layer_x64.dll",
+        "api_version": "1.4.335",
+        "implementation_version": "1",
+        "description": "AutoControl background desktop: reads a frame the program presents when AutoControl asks for one"
+    }
+}

@@ -249,8 +249,8 @@ The shared-desktop helper waits for the user to be idle because it drives the de
 using. For testing an application by hand, `BackgroundDesktop` avoids the wait altogether: it opens
 a hidden desktop, launches the application there and drives it by posted window messages, so the
 user's cursor, keyboard focus and foreground window never change. Agents reach it through the
-`ac_background_desktop_*` MCP tools or the `AC_background_desktop_*` commands; OpenGL and Direct3D 11
-programs are pictured from inside themselves where Windows composes nothing, other GPU-drawn windows
+`ac_background_desktop_*` MCP tools or the `AC_background_desktop_*` commands; OpenGL, Direct3D 11 and 12
+and Vulkan programs are pictured from inside themselves where Windows composes nothing, other GPU-drawn windows
 capture blank on the hidden desktop, so `mode=offscreen` runs them on the user's desktop parked past the
 screens' edge, with the focus handed back if they take it. It is a separate
 surface, not a managed-task target: it grants no task authority and records no task receipts. See
