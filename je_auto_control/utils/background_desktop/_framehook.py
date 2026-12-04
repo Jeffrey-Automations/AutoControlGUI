@@ -3,17 +3,21 @@
 A window created while the user's session is locked, or one on a hidden desktop, is never composed, so
 ``PrintWindow`` returns nothing for a program that draws through the GPU, although the program keeps
 drawing (measured: an OpenGL loop's ``glReadPixels`` read every frame right while the session was
-locked). ``native/ac_frame_hook_x64.dll`` (built from ``ac_frame_hook.c`` by
-``scripts/build_frame_hook.py``) is then loaded into that program and copies one frame when asked,
-just before the program hands it to Windows: OpenGL through ``SwapBuffers``, Direct3D 11 and 12
-through the swap chain's ``Present``. A Vulkan program calls its driver through pointers no wrapper
-reaches, so the Vulkan layer ``native/ac_vk_layer_x64.dll`` is enabled for every program the session
-launches (:func:`launch_environment`) and answers the same requests from ``vkQueuePresentKHR``.
+locked). ``native/ac_frame_hook_<arch>.dll`` (built from ``ac_frame_hook.c`` by
+``scripts/build_frame_hook.py``, for 64-bit and 32-bit programs) is then loaded into that program
+(``_inject``) and copies one frame when asked, just before the program hands it to Windows: OpenGL
+through ``SwapBuffers``, Direct3D 9 through its ``Present`` functions, Direct3D 11 and 12 through the
+swap chain's ``Present``. A Vulkan program calls its driver through pointers no wrapper reaches, so a
+Vulkan layer (``_vk_layer``) is enabled in every program the session launches and answers the same
+requests from ``vkQueuePresentKHR``. HDR frames are converted to 8 bits inside the program.
 
-Only a 64-bit program held in the session's own job is ever loaded into: once a picture came back
-blank, or at once on a hidden desktop for a program that has OpenGL or Direct3D 11 loaded (there Windows
-pictures such a window white or not at all). The request and the frame pass through a section only this
-user's processes can open. ``AUTOCONTROL_NO_FRAME_HOOK=1`` turns all of it off.
+Only a program held in the session's own job is ever loaded into. A program the session launches gets the
+library before it runs a line of its own (:meth:`InsideFrames.launching`), so the hook sees what the
+program tells its swap chains from the start (an HDR10 colour space is said once, early); any other
+program of the job gets it when a picture of it comes back blank, or at once on a hidden desktop when it
+has a GPU API loaded (there Windows pictures such a window white or not at all). The request and the
+frame pass through a section only this user's processes can open. ``AUTOCONTROL_NO_FRAME_HOOK=1`` turns
+all of it off.
 """
 import ctypes
 import os
@@ -22,8 +26,9 @@ import sys
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any, Callable, Dict, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Optional, Set, Tuple
 
+from je_auto_control.utils.background_desktop import _inject
 from je_auto_control.utils.background_desktop._picture import DesktopCapture
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
@@ -33,10 +38,8 @@ if sys.platform != "win32":
 
 NATIVE = Path(__file__).resolve().parent / "native"
 LIBRARY = NATIVE / "ac_frame_hook_x64.dll"
-#: The Vulkan layer, its manifest (found through VK_ADD_LAYER_PATH, which names the folder) and its name.
-LAYER = NATIVE / "ac_vk_layer_x64.dll"
-LAYER_MANIFEST = NATIVE / "ac_vk_layer_x64.json"
-LAYER_NAME = "VK_LAYER_AUTOCONTROL_frame_hook"
+#: The frame hook a 32-bit program gets.
+LIBRARY_32 = NATIVE / "ac_frame_hook_x86.dll"
 #: The section's layout, as ``ac_frame_hook.c`` writes it.
 HEADER_BYTES = 64
 MAX_PIXEL_BYTES = 4096 * 4096 * 4
@@ -52,10 +55,14 @@ TRIAL_WAIT_S = 1.0
 #: when asked, as Qt does, otherwise never swaps).
 REPAINT_EVERY_S = 0.25
 _POLL_S = 0.01
+#: How long a launched 32-bit program is given to load its kernel32 before the hook is loaded later.
+KERNEL32_WAIT_S = 5.0
+#: How long a launched 64-bit program is held while the hook sets itself up in it.
+EARLY_READY_S = 5.0
+_PAGE_READWRITE, _SEC_RESERVE, _MEM_COMMIT = 0x04, 0x04000000, 0x1000
 _RDW_INVALIDATE, _RDW_ALLCHILDREN = 0x0001, 0x0080
 #: Modules whose presence makes a program draw through the GPU in a way the hook reads.
-GPU_MODULES = frozenset({"opengl32.dll", "d3d11.dll", "d3d12.dll", "vulkan-1.dll"})
-_ACCESS = 0x0002 | 0x0008 | 0x0010 | 0x0020 | 0x0400 | 0x00100000   # create thread, VM op/read/write, query, sync
+GPU_MODULES = frozenset({"opengl32.dll", "d3d9.dll", "d3d11.dll", "d3d12.dll", "vulkan-1.dll"})
 _QUERY_AND_READ = 0x0400 | 0x0010   # PROCESS_QUERY_INFORMATION, PROCESS_VM_READ
 _LIST_MODULES_ALL = 0x03
 _MAX_MODULES = 1024
@@ -68,17 +75,8 @@ def _kernel32() -> Any:
         "CreateFileMappingW": (handle, [handle, ctypes.c_void_p, dword, dword, dword, wintypes.LPCWSTR]),
         "MapViewOfFile": (ctypes.c_void_p, [handle, dword, dword, dword, ctypes.c_size_t]),
         "UnmapViewOfFile": (bool_, [ctypes.c_void_p]),
+        "VirtualAlloc": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_size_t, dword, dword]),
         "OpenProcess": (handle, [dword, bool_, dword]),
-        "IsWow64Process2": (bool_, [handle, ctypes.POINTER(wintypes.USHORT), ctypes.POINTER(wintypes.USHORT)]),
-        "VirtualAllocEx": (ctypes.c_void_p, [handle, ctypes.c_void_p, ctypes.c_size_t, dword, dword]),
-        "VirtualFreeEx": (bool_, [handle, ctypes.c_void_p, ctypes.c_size_t, dword]),
-        "WriteProcessMemory": (bool_, [handle, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
-                                       ctypes.POINTER(ctypes.c_size_t)]),
-        "GetModuleHandleW": (wintypes.HMODULE, [wintypes.LPCWSTR]),
-        "GetProcAddress": (ctypes.c_void_p, [wintypes.HMODULE, ctypes.c_char_p]),
-        "CreateRemoteThread": (handle, [handle, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p,
-                                        dword, ctypes.POINTER(dword)]),
-        "WaitForSingleObject": (dword, [handle, dword]),
         "K32EnumProcessModulesEx": (bool_, [handle, ctypes.c_void_p, dword, ctypes.POINTER(dword), dword]),
         "K32GetModuleBaseNameW": (dword, [handle, wintypes.HMODULE, wintypes.LPWSTR, dword]),
         "CloseHandle": (bool_, [handle]),
@@ -90,7 +88,8 @@ def _kernel32() -> Any:
 
 
 def draws_on_gpu(pid: int) -> bool:
-    """Whether a process has loaded a module the hook reads frames of (OpenGL or Direct3D 11)."""
+    """Whether a process has loaded a module the hook or the layer reads frames of (OpenGL, Direct3D 9, 11 or
+    12, Vulkan), 64-bit or 32-bit."""
     kernel32 = _kernel32()
     process = kernel32.OpenProcess(_QUERY_AND_READ, False, pid)
     if not process:
@@ -128,30 +127,64 @@ def available() -> bool:
     return sys.maxsize > 2 ** 32 and LIBRARY.is_file()
 
 
-class FrameHook:
-    """The frame hook loaded into one program, and the section its frames come through."""
+def library_for(machine: int) -> Path:
+    """The frame hook a program of this machine (``_inject.machine_of``) loads."""
+    if machine == _inject.MACHINE_I386:
+        if not LIBRARY_32.is_file():
+            raise BackgroundDesktopError("the 32-bit frame hook library is not built")
+        return LIBRARY_32
+    if machine != 0:
+        raise BackgroundDesktopError(f"no frame hook for a program of machine {machine:#x}")
+    return LIBRARY
 
-    def __init__(self, pid: int) -> None:
-        """Make the section, load the library into ``pid`` and wait until it is ready."""
+
+class FrameHook:
+    """The frame hook of one program, and the section its frames come through.
+
+    The section is reserved, not committed: a program asked for no frame is charged for nothing but the
+    header, and the hook commits the pages a frame takes as it writes one.
+    """
+
+    def __init__(self, pid: int, load: bool = True) -> None:
+        """Make the section and, with ``load``, load the library into ``pid`` and wait until it is ready
+        (without, :meth:`load` does it later: a launched program is still suspended)."""
         if not available():
             raise BackgroundDesktopError("frames from inside a program need 64-bit Python and the frame hook library")
         self.pid = pid
+        self.loaded = False
         self._kernel32 = _kernel32()
         size = HEADER_BYTES + MAX_PIXEL_BYTES
-        self._section = self._kernel32.CreateFileMappingW(wintypes.HANDLE(-1), None, 0x04, 0, size,
-                                                          f"Local\\AutoControlFrameHook_{pid}")
+        self._section = self._kernel32.CreateFileMappingW(wintypes.HANDLE(-1), None, _PAGE_READWRITE | _SEC_RESERVE,
+                                                          0, size, f"Local\\AutoControlFrameHook_{pid}")
         if not self._section:
             raise BackgroundDesktopError(f"could not make the frame section (error {ctypes.get_last_error()})")
         self._view = self._kernel32.MapViewOfFile(self._section, 0x0002 | 0x0004, 0, 0, size)
-        if not self._view:
+        if not self._view or not self._kernel32.VirtualAlloc(self._view, HEADER_BYTES, _MEM_COMMIT, _PAGE_READWRITE):
             self.close()
             raise BackgroundDesktopError("could not map the frame section")
-        try:
-            self._load()
-            self._wait_ready()
-        except BaseException:
-            self.close()
-            raise
+        if load:
+            try:
+                self.load()
+                self._wait_ready()
+            except BaseException:
+                self.close()
+                raise
+
+    def load(self, kernel32_wait_s: float = 0.0) -> None:
+        """Load the frame hook that fits the program's architecture into it. A 32-bit program is found its
+        ``LoadLibraryW`` through its own kernel32, which a program just started may still be loading: it
+        is waited for up to ``kernel32_wait_s``."""
+        machine = _inject.machine_of(self.pid)
+        deadline = time.monotonic() + kernel32_wait_s
+        while True:
+            try:
+                _inject.load_library(self.pid, library_for(machine), machine)
+                break
+            except BackgroundDesktopError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(_POLL_S / 2)
+        self.loaded = True
 
     def _header(self) -> Tuple[int, ...]:
         return _FIELDS.unpack(ctypes.string_at(self._view, _FIELDS.size))
@@ -159,39 +192,8 @@ class FrameHook:
     def _set(self, index: int, value: int) -> None:
         ctypes.c_int32.from_address(self._view + 4 * index).value = value
 
-    def _load(self) -> None:
-        """Load the library into the program with a thread of its own running ``LoadLibraryW``."""
-        kernel32 = self._kernel32
-        process = kernel32.OpenProcess(_ACCESS, False, self.pid)
-        if not process:
-            raise BackgroundDesktopError(f"could not open process {self.pid} (error {ctypes.get_last_error()})")
-        try:
-            machine, native = wintypes.USHORT(), wintypes.USHORT()
-            if kernel32.IsWow64Process2(process, ctypes.byref(machine), ctypes.byref(native)) and machine.value:
-                raise BackgroundDesktopError(f"process {self.pid} is 32-bit: frames come only from 64-bit programs")
-            path = ctypes.create_unicode_buffer(str(LIBRARY))
-            size = ctypes.sizeof(path)
-            remote = kernel32.VirtualAllocEx(process, None, size, 0x1000 | 0x2000, 0x04)
-            if not remote:
-                raise BackgroundDesktopError("could not reserve memory in the program")
-            try:
-                kernel32.WriteProcessMemory(process, remote, path, size, None)
-                load = kernel32.GetProcAddress(kernel32.GetModuleHandleW("kernel32.dll"), b"LoadLibraryW")
-                thread = kernel32.CreateRemoteThread(process, None, 0, load, remote, 0, None)
-                if not thread:
-                    raise BackgroundDesktopError(f"could not start the loader in process {self.pid} "
-                                                 f"(error {ctypes.get_last_error()})")
-                # Whether it loaded is told by the ready mark it writes (_wait_ready): the thread's exit code
-                # is only the low half of the module's address, which can be 0 for a loaded module.
-                kernel32.WaitForSingleObject(thread, int(LOAD_WAIT_S * 1000))
-                kernel32.CloseHandle(thread)
-            finally:
-                kernel32.VirtualFreeEx(process, remote, 0, 0x8000)
-        finally:
-            kernel32.CloseHandle(process)
-
-    def _wait_ready(self) -> None:
-        deadline = time.monotonic() + LOAD_WAIT_S
+    def _wait_ready(self, wait_s: float = LOAD_WAIT_S) -> None:
+        deadline = time.monotonic() + wait_s
         while self._header()[0] != _MAGIC:
             if time.monotonic() > deadline:
                 raise BackgroundDesktopError(f"the frame hook in process {self.pid} did not start")
@@ -201,6 +203,21 @@ class FrameHook:
         """The next frame the program draws for ``window`` as a Pillow RGB image; ``None`` if none came
         (it draws nothing new, or through an API the hook does not read)."""
         from PIL import Image
+        if not self.loaded:
+            self.load()
+        self._wait_ready()
+        if not self._served(window, wait_s):
+            return None
+        _magic, _request, _served, _window, width, height, stride, pixel_format, bottom_up, status = self._header()
+        if status != 0 or width <= 0 or height <= 0:
+            return None
+        pixels = ctypes.string_at(self._view + HEADER_BYTES, stride * height)
+        mode = "BGRX" if pixel_format == _FORMAT_BGRA else "RGBX"
+        return Image.frombytes("RGB", (width, height), pixels, "raw", mode, stride, -1 if bottom_up else 1)
+
+    def _served(self, window: int, wait_s: float) -> bool:
+        """Ask for one frame of ``window`` and wait until the program served it, asking it to repaint now
+        and then; ``False`` if it did not within ``wait_s``."""
         request = self._header()[1] + 1
         self._set(3, window & 0xFFFFFFFF if window < 2 ** 31 else window - 2 ** 32)
         self._set(1, request)
@@ -209,17 +226,12 @@ class FrameHook:
         while self._header()[2] != request:
             now = time.monotonic()
             if now - start > wait_s:
-                return None
+                return False
             if now - repainted >= REPAINT_EVERY_S:
                 ask_repaint(window)
                 repainted = now
             time.sleep(_POLL_S)
-        _magic, _request, _served, _window, width, height, stride, pixel_format, bottom_up, status = self._header()
-        if status != 0 or width <= 0 or height <= 0:
-            return None
-        pixels = ctypes.string_at(self._view + HEADER_BYTES, stride * height)
-        mode = "BGRX" if pixel_format == _FORMAT_BGRA else "RGBX"
-        return Image.frombytes("RGB", (width, height), pixels, "raw", mode, stride, -1 if bottom_up else 1)
+        return True
 
     def close(self) -> None:
         """Let go of the section (the library stays in the program, idle, until it ends with the session)."""
@@ -234,36 +246,6 @@ class FrameHook:
 def environment_allows() -> bool:
     """``AUTOCONTROL_NO_FRAME_HOOK=1`` turns frames from inside programs off."""
     return os.environ.get("AUTOCONTROL_NO_FRAME_HOOK", "") != "1"
-
-
-def _joined(base: Mapping[str, str], name: str, value: str, separator: str) -> str:
-    present = base.get(name, "")
-    return f"{present}{separator}{value}" if present else value
-
-
-def launch_environment(base: Mapping[str, str]) -> Optional[Dict[str, str]]:
-    """The environment a launched program gets so the Vulkan loader enables the layer in it, or ``None``
-    (inherit as it is) when the layer is not shipped or frames from inside programs are turned off.
-
-    The loader takes the layer's folder from ``VK_ADD_LAYER_PATH`` and enables it by name through
-    ``VK_LOADER_LAYERS_ENABLE`` (and ``VK_INSTANCE_LAYERS`` for loaders older than 1.3.234). Nothing is
-    registered on the machine: only programs started with this environment load it.
-    """
-    if not (available() and LAYER.is_file() and LAYER_MANIFEST.is_file() and environment_allows()):
-        return None
-    environment = dict(base)
-    environment["VK_ADD_LAYER_PATH"] = _joined(base, "VK_ADD_LAYER_PATH", str(NATIVE), os.pathsep)
-    environment["VK_LOADER_LAYERS_ENABLE"] = _joined(base, "VK_LOADER_LAYERS_ENABLE", LAYER_NAME, ",")
-    environment["VK_INSTANCE_LAYERS"] = _joined(base, "VK_INSTANCE_LAYERS", LAYER_NAME, os.pathsep)
-    return environment
-
-
-def environment_block(environment: Mapping[str, str]) -> Any:
-    """A Unicode environment block for ``CreateProcessW``: sorted ``name=value`` strings, each ended by a
-    NUL, and one more NUL after the last."""
-    entries = sorted(environment.items(), key=lambda item: item[0].upper())
-    text = "".join(f"{name}={value}\0" for name, value in entries if name and "=" not in name) + "\0"
-    return ctypes.create_unicode_buffer(text, len(text))
 
 
 class InsideFrames:
@@ -285,6 +267,37 @@ class InsideFrames:
         if picture.blank:
             return True
         return hidden and window not in self._no_frames and draws_on_gpu(pid)
+
+    def launching(self, pid: int) -> None:
+        """A program the session is launching, still suspended: make its section, and load the hook into
+        a 64-bit program now. The thread that loads it is the program's first to run, so it starts the
+        process (its static imports, GPU modules among them, load) and the hook is set up before the
+        program's own thread runs a line; the caller resumes the program after this returns."""
+        if not (available() and environment_allows()) or pid in self._hooks:
+            return
+        try:
+            hook = self._hooks[pid] = FrameHook(pid, load=False)
+        except BackgroundDesktopError as error:
+            autocontrol_logger.info("no frame section for process %s: %s", pid, error)
+            return
+        if _inject.machine_of(pid) != 0:
+            return                      # 32-bit: its kernel32 is not there yet (:meth:`launched`)
+        try:
+            hook.load()
+            hook._wait_ready(EARLY_READY_S)
+        except BackgroundDesktopError as error:
+            autocontrol_logger.info("the frame hook did not set up in process %s before it ran: %s", pid, error)
+
+    def launched(self, pid: int) -> None:
+        """The program has been let run: load the hook into a program it is not in yet (a 32-bit one, as
+        soon as its kernel32 is there)."""
+        hook = self._hooks.get(pid)
+        if hook is None or hook.loaded:
+            return
+        try:
+            hook.load(KERNEL32_WAIT_S)
+        except BackgroundDesktopError as error:
+            autocontrol_logger.info("the frame hook did not load into process %s at launch: %s", pid, error)
 
     def fill(self, window: int, pid: int, picture: DesktopCapture) -> Optional[DesktopCapture]:
         """``picture`` with its client area replaced by the frame the program draws, or ``None``."""

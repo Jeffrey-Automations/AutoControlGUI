@@ -21,6 +21,7 @@
 #include "vulkan/include/vulkan/vulkan.h"
 #include "vulkan/include/vulkan/vk_layer.h"
 #include "ac_frame_shared.h"
+#include "ac_frame_convert.h"
 
 #define LAYER_EXPORT /* exported by name through the linker (scripts/build_frame_hook.py) */
 #define MAX_INSTANCES 8
@@ -98,6 +99,7 @@ typedef struct {
     HWND window;
     uint32_t family;
     VkFormat format;
+    VkColorSpaceKHR space;
     VkExtent2D extent;
     BOOL readable;                          /* the images can be copied from */
 } Record;
@@ -473,6 +475,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_create_swapchain(VkDevice device, co
     record.handle = (uint64_t)*swapchain;
     record.owner = known;
     record.format = info->imageFormat;
+    record.space = info->imageColorSpace;
     record.extent = info->imageExtent;
     record.readable = (readable.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0
         && info->imageArrayLayers == 1;
@@ -495,20 +498,44 @@ static VKAPI_ATTR void VKAPI_CALL layer_destroy_swapchain(VkDevice device, VkSwa
 
 /* ---- the copy ------------------------------------------------------------------------------ */
 
-static LONG vk_format(VkFormat format)
+/* How a swap chain format's pixels are read; FALSE for a format that is not. */
+static BOOL vk_kind(VkFormat format, PixelKind *kind)
 {
     switch (format) {
     case VK_FORMAT_B8G8R8A8_UNORM:
     case VK_FORMAT_B8G8R8A8_SRGB:
-        return FORMAT_BGRA;
+        *kind = PIXELS_BGRA8;
+        return TRUE;
     case VK_FORMAT_R8G8B8A8_UNORM:
     case VK_FORMAT_R8G8B8A8_SRGB:
     case VK_FORMAT_A8B8G8R8_UNORM_PACK32:
     case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
-        return FORMAT_RGBA;
+        *kind = PIXELS_RGBA8;
+        return TRUE;
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+        *kind = PIXELS_RGB10A2;
+        return TRUE;
+    case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+        *kind = PIXELS_BGR10A2;
+        return TRUE;
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+        *kind = PIXELS_RGBA16F;
+        return TRUE;
     default:
-        return 0;
+        return FALSE;
     }
+}
+
+/* How a swap chain's values are encoded, from the colour space it was made with. */
+static Curve vk_curve(VkColorSpaceKHR space, PixelKind kind)
+{
+    if (space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+        return CURVE_PQ;
+    }
+    if (space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT || kind == PIXELS_RGBA16F) {
+        return CURVE_LINEAR;
+    }
+    return CURVE_SDR;
 }
 
 static BOOL memory_type(const Device *known, uint32_t allowed, uint32_t *type)
@@ -665,11 +692,17 @@ static void record_copy(Device *known, VkImage image, VkExtent2D extent)
 
 /* Copy one presented image after the program's semaphores; *signal is what the present then waits on. */
 static LONG copy_image(Device *known, VkQueue queue, uint32_t family, const VkPresentInfoKHR *present,
-                       VkImage image, VkExtent2D extent, VkSemaphore *signal)
+                       VkImage image, const Record *target, VkSemaphore *signal)
 {
     VkPipelineStageFlags stages[MAX_WAITS];
     VkSubmitInfo submit;
-    VkDeviceSize size = (VkDeviceSize)extent.width * extent.height * 4;
+    VkExtent2D extent = target->extent;
+    PixelKind kind = PIXELS_BGRA8;
+    UINT pixel_bytes;
+    VkDeviceSize size;
+    vk_kind(target->format, &kind);
+    pixel_bytes = ac_pixel_bytes(kind);
+    size = (VkDeviceSize)extent.width * extent.height * pixel_bytes;
     void *data;
     uint32_t index;
     if (present->waitSemaphoreCount > MAX_WAITS || !ensure_objects(known, family) || !ensure_buffer(known, size)) {
@@ -697,10 +730,12 @@ static LONG copy_image(Device *known, VkQueue queue, uint32_t family, const VkPr
         return STATUS_FAILED;
     }
     if (known->wait_fences(known->device, 1, &known->fence, VK_TRUE, COPY_WAIT_NS) != VK_SUCCESS
+        || !ac_room(g_header, (SIZE_T)extent.width * extent.height * 4)
         || known->map(known->device, known->buffer_memory, 0, size, 0, &data) != VK_SUCCESS) {
         return STATUS_FAILED;
     }
-    CopyMemory(ac_pixels(g_header), data, (SIZE_T)size);
+    ac_convert_rows(ac_pixels(g_header), (const BYTE *)data, (SIZE_T)extent.width * pixel_bytes, extent.width,
+                    extent.height, kind, vk_curve(target->space, kind));
     known->unmap(known->device, known->buffer_memory);
     return STATUS_OK;
 }
@@ -712,7 +747,8 @@ static VkSemaphore serve(VkQueue queue, const VkPresentInfoKHR *present)
     VkImage images[MAX_IMAGES];
     uint32_t index, count = MAX_IMAGES;
     VkSemaphore signal = VK_NULL_HANDLE;
-    LONG format, status;
+    PixelKind kind;
+    LONG status;
     Device *known;
     if (!recall(g_queues, (uint64_t)queue, &presenter)) {
         return VK_NULL_HANDLE;
@@ -723,17 +759,16 @@ static VkSemaphore serve(VkQueue queue, const VkPresentInfoKHR *present)
             || !ac_wanted(g_header, target.window) || !ac_claim(g_header)) {
             continue;
         }
-        format = vk_format(target.format);
-        if (format == 0 || !target.readable || !ac_fits(target.extent.width, target.extent.height)
+        if (!vk_kind(target.format, &kind) || !target.readable || !ac_fits(target.extent.width, target.extent.height)
             || known->swapchain_images(known->device, present->pSwapchains[index], &count, images) < 0
             || present->pImageIndices[index] >= count) {
             ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
             return VK_NULL_HANDLE;
         }
         status = copy_image(known, queue, presenter.family, present, images[present->pImageIndices[index]],
-                            target.extent, &signal);
+                            &target, &signal);
         ac_publish(g_header, status == STATUS_OK ? (LONG)target.extent.width : 0,
-                   status == STATUS_OK ? (LONG)target.extent.height : 0, format, 0, status);
+                   status == STATUS_OK ? (LONG)target.extent.height : 0, FORMAT_BGRA, 0, status);
         return signal;
     }
     return VK_NULL_HANDLE;

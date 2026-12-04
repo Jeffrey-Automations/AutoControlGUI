@@ -1,20 +1,30 @@
-/* vk_clear <title> <seconds>: a window cleared by Vulkan to (25, g, 153), g changing each frame. Functions come from
-   vkGetDeviceProcAddr, as most programs get them, so nothing goes through the loader's exports. */
+/* vk_clear <title> <seconds> [<format>]: a window cleared by Vulkan to (25, g, 153) in sRGB, g changing each
+   frame. format: 0 B8G8R8A8 (default), 1 A2B10G10R10 SDR, 2 A2B10G10R10 HDR10, 3 R16G16B16A16 float
+   extended linear sRGB; exits 6 where the surface offers no such format. Functions come from
+   vkGetDeviceProcAddr, as most programs get them, so nothing goes through the loader's exports.
+   A test target of test_background_desktop_framehook.py, compiled there with MSVC. */
 #define VK_USE_PLATFORM_WIN32_KHR
 #define VK_NO_PROTOTYPES
 #include <windows.h>
 #include <stdlib.h>
 #include <vulkan/vulkan.h>
+#include "gpu_colour.h"
+#define NO_FORMAT 6
+static const VkFormat FORMATS[4] = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+                                    VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
+static const VkColorSpaceKHR SPACES[4] = {VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+                                          VK_COLOR_SPACE_HDR10_ST2084_EXT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT};
+static const Encoding ENCODINGS[4] = {ENCODE_SDR, ENCODE_SDR, ENCODE_PQ, ENCODE_LINEAR};
 #define I(name) PFN_##name name = (PFN_##name)gipa(inst, #name)
 #define D(name) PFN_##name name = (PFN_##name)gdpa(dev, #name)
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
 {
     int argc, frame = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    double seconds = argc > 2 ? _wtof(argv[2]) : 20; DWORD end; MSG msg; WNDCLASSW wc = {0}; HWND hwnd;
+    double seconds = argc > 2 ? _wtof(argv[2]) : 20; int format = argc > 3 ? _wtoi(argv[3]) % 4 : 0; DWORD end; MSG msg; WNDCLASSW wc = {0}; HWND hwnd;
     HMODULE lib = LoadLibraryW(L"vulkan-1.dll");
     PFN_vkGetInstanceProcAddr gipa = (PFN_vkGetInstanceProcAddr)GetProcAddress(lib, "vkGetInstanceProcAddr");
     VkInstance inst = VK_NULL_HANDLE; VkDevice dev; VkSurfaceKHR surface; VkPhysicalDevice pds[8]; uint32_t npd = 8, family = 0, i, n;
-    const char *iext[] = {"VK_KHR_surface", "VK_KHR_win32_surface"}; const char *dext[] = {"VK_KHR_swapchain"};
+    const char *iext[] = {"VK_KHR_surface", "VK_KHR_win32_surface", "VK_EXT_swapchain_colorspace"}; const char *dext[] = {"VK_KHR_swapchain"};
     VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
     VkWin32SurfaceCreateInfoKHR sci = {VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
     float prio = 1; VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
@@ -30,8 +40,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
     hwnd = CreateWindowExW(0, wc.lpszClassName, argc > 1 ? argv[1] : L"ac-vk", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 400, 300, NULL, NULL, hi, NULL);
     {
         PFN_vkCreateInstance vkCreateInstance = (PFN_vkCreateInstance)gipa(NULL, "vkCreateInstance");
-        app.apiVersion = VK_API_VERSION_1_1; ici.pApplicationInfo = &app; ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = iext;
-        if (vkCreateInstance(&ici, NULL, &inst) != VK_SUCCESS) return 3;
+        app.apiVersion = VK_API_VERSION_1_1; ici.pApplicationInfo = &app; ici.enabledExtensionCount = format >= 2 ? 3 : 2; ici.ppEnabledExtensionNames = iext;
+        if (vkCreateInstance(&ici, NULL, &inst) != VK_SUCCESS) return format >= 2 ? NO_FORMAT : 3;
     }
     {
         I(vkCreateWin32SurfaceKHR); I(vkEnumeratePhysicalDevices); I(vkGetPhysicalDeviceQueueFamilyProperties); I(vkGetPhysicalDeviceSurfaceSupportKHR);
@@ -50,8 +60,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
             if (caps.currentExtent.width == 0) Sleep(50);
         } while (caps.currentExtent.width == 0);
         vkGetPhysicalDeviceSurfaceFormatsKHR(pds[0], surface, &nf, formats);
-        swci.imageFormat = formats[0].format; swci.imageColorSpace = formats[0].colorSpace;
-        for (i = 0; i < nf; i++) if (formats[i].format == VK_FORMAT_B8G8R8A8_UNORM) { swci.imageFormat = formats[i].format; swci.imageColorSpace = formats[i].colorSpace; }
+        swci.imageFormat = VK_FORMAT_UNDEFINED;
+        for (i = 0; i < nf; i++) if (formats[i].format == FORMATS[format] && formats[i].colorSpace == SPACES[format]) { swci.imageFormat = formats[i].format; swci.imageColorSpace = formats[i].colorSpace; }
+        if (swci.imageFormat == VK_FORMAT_UNDEFINED) return NO_FORMAT;
     }
     gdpa = (PFN_vkGetDeviceProcAddr)gipa(inst, "vkGetDeviceProcAddr");
     {
@@ -80,7 +91,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
             b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = images[n]; b.subresourceRange = range;
             b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
-            colour.float32[0] = 25 / 255.f; colour.float32[1] = ((frame * 23) % 256) / 255.f; colour.float32[2] = 153 / 255.f; colour.float32[3] = 1;
+            target_colour(frame, ENCODINGS[format], colour.float32);
             vkCmdClearColorImage(cb, images[n], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &colour, 1, &range);
             b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = 0;
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);

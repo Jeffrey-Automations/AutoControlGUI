@@ -8,15 +8,23 @@
  *
  *   OpenGL      SwapBuffers and wglSwapBuffers are wrapped, and the back buffer is read with
  *               glReadPixels (the program's read framebuffer, pack buffer and pack state are put back);
+ *   Direct3D 9  in ac_frame_d3d9.c;
  *   Direct3D 11 the DXGI swap chain's Present and Present1 are wrapped, and the back buffer is copied
  *               through a staging texture;
  *   Direct3D 12 the same Present wrappers copy the current back buffer into a readback buffer on the
  *               program's own direct queue (remembered by wrapping ExecuteCommandLists), so the copy
  *               runs after what the program drew, and wait for it with a fence.
  *
- * Vulkan has a layer of its own (ac_vk_layer.c). The wrappers are inline hooks (MinHook, vendored
- * unmodified in minhook/, BSD 2-clause), so every caller is caught: one that found the function
- * through GetProcAddress as much as one that imports it.
+ * HDR back buffers (10-bit, 16-bit float) are converted to 8 bits (ac_frame_convert.c); the colour
+ * space a program gives its swap chain is remembered by wrapping SetColorSpace1. Vulkan has a layer of
+ * its own (ac_vk_layer.c). The wrappers are inline hooks (MinHook, vendored unmodified in minhook/,
+ * BSD 2-clause), so every caller is caught: one that found the function through GetProcAddress as much
+ * as one that imports it.
+ *
+ * AutoControl loads the library as a program it launched starts (and into any other program of the
+ * session when a picture comes back blank), so it is there before the program makes its swap chains.
+ * It brings no GPU module of its own into the program: each API is hooked once its module is loaded,
+ * the ones already there at once and the rest as the loader announces them (LdrRegisterDllNotification).
  *
  * Nothing is copied unless AutoControl asked for a frame, so a program pays nothing otherwise. The
  * request and the frame travel through the section ac_frame_shared.h describes.
@@ -27,9 +35,9 @@
 #include <GL/gl.h>
 #include <d3d11.h>
 #include <d3d12.h>
-#include <dxgi1_4.h>
+#include <dxgi1_6.h>
 #include "minhook/include/MinHook.h"
-#include "ac_frame_shared.h"
+#include "ac_frame_hook.h"
 
 #define GL_BGRA_EXT_VALUE 0x80E1
 #define GL_READ_FRAMEBUFFER_VALUE 0x8CA8
@@ -38,24 +46,85 @@
 #define GL_PIXEL_PACK_BUFFER_BINDING_VALUE 0x88ED
 #define PRESENT_SLOT 8                      /* IDXGISwapChain::Present */
 #define PRESENT1_SLOT 22                    /* IDXGISwapChain1::Present1 */
+#define SET_COLOR_SPACE_SLOT 38             /* IDXGISwapChain3::SetColorSpace1 */
 #define EXECUTE_SLOT 10                     /* ID3D12CommandQueue::ExecuteCommandLists */
 #define COPY_WAIT_MS 2000
+#define COLOR_SPACES 32                     /* swap chains whose colour space is remembered */
+#define LDR_DLL_LOADED 1
+
+/* OpenGL is called through pointers taken from the program's opengl32.dll once it has one. */
+typedef void (APIENTRY *GetIntegerFn)(GLenum, GLint *);
+typedef void (APIENTRY *ReadBufferFn)(GLenum);
+typedef void (APIENTRY *PixelStoreFn)(GLenum, GLint);
+typedef void (APIENTRY *ReadPixelsFn)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+typedef PROC (WINAPI *GetProcFn)(LPCSTR);
+typedef HGLRC (WINAPI *CurrentContextFn)(void);
+static GetIntegerFn gl_get_integer;
+static ReadBufferFn gl_read_buffer;
+static PixelStoreFn gl_pixel_store;
+static ReadPixelsFn gl_read_pixels;
+static GetProcFn gl_get_proc;
+static CurrentContextFn gl_current_context;
+#define glGetIntegerv gl_get_integer
+#define glReadBuffer gl_read_buffer
+#define glPixelStorei gl_pixel_store
+#define glReadPixels gl_read_pixels
+#define wglGetProcAddress gl_get_proc
+#define wglGetCurrentContext gl_current_context
+
+/* The loader's notification of a module loaded (ntdll's LdrRegisterDllNotification). */
+typedef struct {
+    USHORT length, maximum;
+    PWSTR buffer;
+} LoaderString;
+typedef struct {
+    ULONG flags;
+    const LoaderString *full_name;
+    const LoaderString *base_name;
+    PVOID base;
+    ULONG size;
+} LoadedModule;
+typedef VOID (CALLBACK *NotificationFn)(ULONG, const LoadedModule *, PVOID);
+typedef LONG (NTAPI *RegisterNotificationFn)(ULONG, NotificationFn, PVOID, PVOID *);
+typedef HRESULT (WINAPI *CreateD3D11Fn)(IDXGIAdapter *, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL *,
+                                        UINT, UINT, const DXGI_SWAP_CHAIN_DESC *, IDXGISwapChain **,
+                                        ID3D11Device **, D3D_FEATURE_LEVEL *, ID3D11DeviceContext **);
 
 typedef BOOL (WINAPI *SwapFn)(HDC);
 typedef void (APIENTRY *BindFn)(GLenum, GLuint);
 typedef HRESULT (STDMETHODCALLTYPE *PresentFn)(IDXGISwapChain *, UINT, UINT);
 typedef HRESULT (STDMETHODCALLTYPE *Present1Fn)(IDXGISwapChain1 *, UINT, UINT, const DXGI_PRESENT_PARAMETERS *);
+typedef HRESULT (STDMETHODCALLTYPE *ColorSpaceFn)(IDXGISwapChain3 *, DXGI_COLOR_SPACE_TYPE);
 typedef void (STDMETHODCALLTYPE *ExecuteFn)(ID3D12CommandQueue *, UINT, ID3D12CommandList *const *);
 typedef HRESULT (WINAPI *CreateDeviceFn)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
 
-static FrameHeader *g_header;
+typedef struct {
+    void *chain;
+    DXGI_COLOR_SPACE_TYPE space;
+} ChainColorSpace;
+
+FrameHeader *g_header;
+CRITICAL_SECTION g_lock;
 static SwapFn g_gdi_swap, g_wgl_swap;
 static PresentFn g_present;
 static Present1Fn g_present1;
+static ColorSpaceFn g_set_color_space;
 static ExecuteFn g_execute;
 static ID3D12CommandQueue *g_queue;         /* the last direct queue that ran the program's work (held) */
 static SRWLOCK g_queue_lock = SRWLOCK_INIT;
-static CRITICAL_SECTION g_lock;
+static ChainColorSpace g_spaces[COLOR_SPACES];
+static LONG g_next_space;
+static SRWLOCK g_space_lock = SRWLOCK_INIT;
+
+void publish_rows(const BYTE *source, SIZE_T pitch, UINT width, UINT height, PixelKind kind, Curve curve)
+{
+    if (!ac_room(g_header, (SIZE_T)width * height * 4)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_FAILED);
+        return;
+    }
+    ac_convert_rows(ac_pixels(g_header), source, pitch, width, height, kind, curve);
+    ac_publish(g_header, (LONG)width, (LONG)height, FORMAT_BGRA, 0, STATUS_OK);
+}
 
 /* ---- OpenGL -------------------------------------------------------------------------------- */
 
@@ -120,6 +189,8 @@ static void serve_gl(HDC dc)
     EnterCriticalSection(&g_lock);
     if (!ac_fits(width, height)) {
         ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
+    } else if (!ac_room(g_header, (SIZE_T)width * height * 4)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_FAILED);
     } else {
         gl_take_over(&state);
         glReadPixels(0, 0, width, height, GL_BGRA_EXT_VALUE, GL_UNSIGNED_BYTE, ac_pixels(g_header));
@@ -141,10 +212,9 @@ static BOOL WINAPI hooked_wgl_swap(HDC dc)
     return g_wgl_swap(dc);
 }
 
-/* A hook on one exported function; FALSE when the module or the function is missing. */
-static BOOL hook_export(const wchar_t *module_name, const char *function, void *detour, void **original)
+/* A hook on one exported function of a module the program has loaded; FALSE when it has none. */
+static BOOL hook_export(HMODULE module, const char *function, void *detour, void **original)
 {
-    HMODULE module = LoadLibraryW(module_name);
     void *target = module != NULL ? (void *)GetProcAddress(module, function) : NULL;
     return target != NULL && MH_CreateHook(target, detour, original) == MH_OK;
 }
@@ -152,33 +222,117 @@ static BOOL hook_export(const wchar_t *module_name, const char *function, void *
 /* gdi32's SwapBuffers calls opengl32's wglSwapBuffers: a frame is served once, by whichever runs first. */
 static void hook_gl(void)
 {
-    hook_export(L"gdi32.dll", "SwapBuffers", (void *)hooked_gdi_swap, (void **)&g_gdi_swap);
-    hook_export(L"opengl32.dll", "wglSwapBuffers", (void *)hooked_wgl_swap, (void **)&g_wgl_swap);
+    HMODULE opengl = GetModuleHandleW(L"opengl32.dll");
+    if (opengl == NULL || g_wgl_swap != NULL) {
+        return;                                 /* no OpenGL yet, or hooked already */
+    }
+    gl_get_integer = (GetIntegerFn)(void *)GetProcAddress(opengl, "glGetIntegerv");
+    gl_read_buffer = (ReadBufferFn)(void *)GetProcAddress(opengl, "glReadBuffer");
+    gl_pixel_store = (PixelStoreFn)(void *)GetProcAddress(opengl, "glPixelStorei");
+    gl_read_pixels = (ReadPixelsFn)(void *)GetProcAddress(opengl, "glReadPixels");
+    gl_get_proc = (GetProcFn)(void *)GetProcAddress(opengl, "wglGetProcAddress");
+    gl_current_context = (CurrentContextFn)(void *)GetProcAddress(opengl, "wglGetCurrentContext");
+    if (gl_get_integer == NULL || gl_read_buffer == NULL || gl_pixel_store == NULL || gl_read_pixels == NULL
+        || gl_get_proc == NULL || gl_current_context == NULL) {
+        return;
+    }
+    hook_export(GetModuleHandleW(L"gdi32.dll"), "SwapBuffers", (void *)hooked_gdi_swap, (void **)&g_gdi_swap);
+    hook_export(opengl, "wglSwapBuffers", (void *)hooked_wgl_swap, (void **)&g_wgl_swap);
 }
 
-/* ---- DXGI formats and rows ----------------------------------------------------------------- */
+/* ---- DXGI formats and colour spaces -------------------------------------------------------- */
 
-static LONG dxgi_format(DXGI_FORMAT format)
+/* How a DXGI format's pixels are read; FALSE for a format that is not. */
+static BOOL dxgi_kind(DXGI_FORMAT format, PixelKind *kind)
 {
     switch (format) {
     case DXGI_FORMAT_B8G8R8A8_UNORM:
     case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
     case DXGI_FORMAT_B8G8R8X8_UNORM:
-        return FORMAT_BGRA;
+        *kind = PIXELS_BGRA8;
+        return TRUE;
     case DXGI_FORMAT_R8G8B8A8_UNORM:
     case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-        return FORMAT_RGBA;
+        *kind = PIXELS_RGBA8;
+        return TRUE;
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+        *kind = PIXELS_RGB10A2;
+        return TRUE;
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        *kind = PIXELS_RGBA16F;
+        return TRUE;
     default:
-        return 0;
+        return FALSE;
     }
 }
 
-static void copy_rows(const BYTE *source, SIZE_T pitch, UINT width, UINT height)
+static HRESULT STDMETHODCALLTYPE hooked_set_color_space(IDXGISwapChain3 *chain, DXGI_COLOR_SPACE_TYPE space)
 {
-    UINT row;
-    for (row = 0; row < height; row++) {
-        CopyMemory(ac_pixels(g_header) + (SIZE_T)row * width * 4, source + (SIZE_T)row * pitch, (SIZE_T)width * 4);
+    HRESULT result = g_set_color_space(chain, space);
+    int index;
+    if (SUCCEEDED(result)) {
+        AcquireSRWLockExclusive(&g_space_lock);
+        for (index = 0; index < COLOR_SPACES && g_spaces[index].chain != chain; index++) {
+        }
+        if (index == COLOR_SPACES) {
+            index = g_next_space;
+            g_next_space = (g_next_space + 1) % COLOR_SPACES;
+        }
+        g_spaces[index].chain = chain;
+        g_spaces[index].space = space;
+        ReleaseSRWLockExclusive(&g_space_lock);
     }
+    return result;
+}
+
+/* The colour space the display a swap chain shows on is in: HDR10 while Windows' HDR is on for it. */
+static DXGI_COLOR_SPACE_TYPE display_space(IDXGISwapChain *chain)
+{
+    IDXGIOutput *output = NULL;
+    IDXGIOutput6 *output6 = NULL;
+    DXGI_OUTPUT_DESC1 desc;
+    DXGI_COLOR_SPACE_TYPE space = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    if (FAILED(IDXGISwapChain_GetContainingOutput(chain, &output))) {
+        return space;                           /* a window on no display (hidden, parked): SDR */
+    }
+    if (SUCCEEDED(IDXGIOutput_QueryInterface(output, &IID_IDXGIOutput6, (void **)&output6))) {
+        if (SUCCEEDED(IDXGIOutput6_GetDesc1(output6, &desc))) {
+            space = desc.ColorSpace;
+        }
+        IDXGIOutput6_Release(output6);
+    }
+    IDXGIOutput_Release(output);
+    return space;
+}
+
+/* How a swap chain's values are encoded: 16-bit float is scRGB; 10-bit is HDR10 when the program said so
+   (SetColorSpace1, seen since the hook was loaded) or, when it said nothing the hook saw, when the display
+   it shows on is in HDR. */
+static Curve chain_curve(IDXGISwapChain *chain, PixelKind kind)
+{
+    IDXGISwapChain3 *chain3 = NULL;
+    DXGI_COLOR_SPACE_TYPE space = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    BOOL seen = FALSE;
+    int index;
+    if (kind == PIXELS_RGBA16F) {
+        return CURVE_LINEAR;
+    }
+    if (kind != PIXELS_RGB10A2 || FAILED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain3, (void **)&chain3))) {
+        return CURVE_SDR;
+    }
+    AcquireSRWLockShared(&g_space_lock);
+    for (index = 0; index < COLOR_SPACES; index++) {
+        if (g_spaces[index].chain == (void *)chain3) {
+            space = g_spaces[index].space;
+            seen = TRUE;
+        }
+    }
+    ReleaseSRWLockShared(&g_space_lock);
+    IDXGISwapChain3_Release(chain3);
+    if (!seen) {
+        space = display_space(chain);
+    }
+    return space == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ? CURVE_PQ : CURVE_SDR;
 }
 
 /* ---- Direct3D 11 --------------------------------------------------------------------------- */
@@ -191,13 +345,13 @@ static BOOL serve_d3d11(IDXGISwapChain *chain)
     ID3D11DeviceContext *context = NULL;
     D3D11_TEXTURE2D_DESC texture;
     D3D11_MAPPED_SUBRESOURCE mapped;
-    LONG format, status = STATUS_FAILED;
+    PixelKind kind;
+    BOOL published = FALSE;
     if (FAILED(IDXGISwapChain_GetBuffer(chain, 0, &IID_ID3D11Texture2D, (void **)&back))) {
         return FALSE;
     }
     ID3D11Texture2D_GetDesc(back, &texture);
-    format = dxgi_format(texture.Format);
-    if (format == 0 || texture.SampleDesc.Count != 1 || !ac_fits(texture.Width, texture.Height)) {
+    if (!dxgi_kind(texture.Format, &kind) || texture.SampleDesc.Count != 1 || !ac_fits(texture.Width, texture.Height)) {
         ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
         ID3D11Texture2D_Release(back);
         return TRUE;
@@ -213,14 +367,16 @@ static BOOL serve_d3d11(IDXGISwapChain *chain)
     if (SUCCEEDED(ID3D11Device_CreateTexture2D(device, &texture, NULL, &staging))) {
         ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging, (ID3D11Resource *)back);
         if (SUCCEEDED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &mapped))) {
-            copy_rows((const BYTE *)mapped.pData, mapped.RowPitch, texture.Width, texture.Height);
+            publish_rows((const BYTE *)mapped.pData, mapped.RowPitch, texture.Width, texture.Height, kind,
+                         chain_curve(chain, kind));
             ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging, 0);
-            status = STATUS_OK;
+            published = TRUE;
         }
         ID3D11Texture2D_Release(staging);
     }
-    ac_publish(g_header, status == STATUS_OK ? (LONG)texture.Width : 0,
-               status == STATUS_OK ? (LONG)texture.Height : 0, format, 0, status);
+    if (!published) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_FAILED);
+    }
     ID3D11DeviceContext_Release(context);
     ID3D11Device_Release(device);
     ID3D11Texture2D_Release(back);
@@ -368,7 +524,8 @@ static BOOL run_copy(ID3D12Device *device, ID3D12CommandQueue *queue, ID3D12Reso
     return copied;
 }
 
-static LONG read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture)
+/* Copy a Direct3D 12 back buffer out and publish it; FALSE when the copy failed. */
+static BOOL read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture, PixelKind kind, Curve curve)
 {
     ID3D12Device *device = NULL;
     ID3D12CommandQueue *queue;
@@ -378,9 +535,9 @@ static LONG read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture)
     UINT64 row_bytes, total;
     D3D12_RANGE range;
     void *data;
-    LONG status = STATUS_FAILED;
+    BOOL published = FALSE;
     if (g_execute == NULL || FAILED(ID3D12Resource_GetDevice(back, &IID_ID3D12Device, (void **)&device))) {
-        return STATUS_FAILED;
+        return FALSE;
     }
     queue = queue_of(device);
     if (queue != NULL) {
@@ -391,11 +548,11 @@ static LONG read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture)
                 range.Begin = 0;
                 range.End = (SIZE_T)total;
                 if (SUCCEEDED(ID3D12Resource_Map(buffer, 0, &range, &data))) {
-                    copy_rows((const BYTE *)data + footprint.Offset, footprint.Footprint.RowPitch,
-                              (UINT)texture->Width, texture->Height);
+                    publish_rows((const BYTE *)data + footprint.Offset, footprint.Footprint.RowPitch,
+                                 (UINT)texture->Width, texture->Height, kind, curve);
                     range.End = 0;
                     ID3D12Resource_Unmap(buffer, 0, &range);
-                    status = STATUS_OK;
+                    published = TRUE;
                 }
             }
             ID3D12Resource_Release(buffer);
@@ -403,7 +560,7 @@ static LONG read_d3d12(ID3D12Resource *back, const D3D12_RESOURCE_DESC *texture)
         ID3D12CommandQueue_Release(queue);
     }
     ID3D12Device_Release(device);
-    return status;
+    return published;
 }
 
 /* The frame of a Direct3D 12 swap chain; FALSE (nothing published) when it is not one. */
@@ -412,7 +569,7 @@ static BOOL serve_d3d12(IDXGISwapChain *chain)
     IDXGISwapChain3 *chain3 = NULL;
     ID3D12Resource *back = NULL;
     D3D12_RESOURCE_DESC texture;
-    LONG format, status;
+    PixelKind kind;
     if (FAILED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain3, (void **)&chain3))) {
         return FALSE;
     }
@@ -422,14 +579,12 @@ static BOOL serve_d3d12(IDXGISwapChain *chain)
         return FALSE;
     }
     ID3D12Resource_GetDesc(back, &texture);
-    format = dxgi_format(texture.Format);
-    if (format == 0 || texture.SampleDesc.Count != 1 || !ac_fits((LONGLONG)texture.Width, texture.Height)) {
-        status = STATUS_UNSUPPORTED;
-    } else {
-        status = read_d3d12(back, &texture);
+    if (!dxgi_kind(texture.Format, &kind) || texture.SampleDesc.Count != 1
+        || !ac_fits((LONGLONG)texture.Width, texture.Height)) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_UNSUPPORTED);
+    } else if (!read_d3d12(back, &texture, kind, chain_curve(chain, kind))) {
+        ac_publish(g_header, 0, 0, 0, 0, STATUS_FAILED);
     }
-    ac_publish(g_header, status == STATUS_OK ? (LONG)texture.Width : 0, status == STATUS_OK ? (LONG)texture.Height : 0,
-               format, 0, status);
     ID3D12Resource_Release(back);
     IDXGISwapChain3_Release(chain3);
     return TRUE;
@@ -464,37 +619,56 @@ static HRESULT STDMETHODCALLTYPE hooked_present1(IDXGISwapChain1 *chain, UINT in
     return g_present1(chain, interval, flags, parameters);
 }
 
-/* Make a throwaway swap chain only to find the Present functions every DXGI swap chain shares. */
-static void hook_dxgi(void)
+static HWND probe_window(void)
 {
     WNDCLASSW window_class = {0};
-    HWND window;
-    DXGI_SWAP_CHAIN_DESC description = {0};
-    IDXGISwapChain *chain = NULL;
-    IDXGISwapChain1 *chain1 = NULL;
-    ID3D11Device *device = NULL;
-    ID3D11DeviceContext *context = NULL;
-    if (GetModuleHandleW(L"dxgi.dll") == NULL) {
-        return;                                 /* the program draws no Direct3D */
-    }
     window_class.lpfnWndProc = DefWindowProcW;
     window_class.hInstance = GetModuleHandleW(NULL);
     window_class.lpszClassName = L"AutoControlFrameHookProbe";
     RegisterClassW(&window_class);
-    window = CreateWindowExW(0, window_class.lpszClassName, L"", WS_POPUP, 0, 0, 8, 8, NULL, NULL,
-                             window_class.hInstance, NULL);
+    return CreateWindowExW(0, window_class.lpszClassName, L"", WS_POPUP, 0, 0, 8, 8, NULL, NULL,
+                           window_class.hInstance, NULL);
+}
+
+/* Make a throwaway swap chain only to find the functions every DXGI swap chain shares. */
+static void hook_dxgi(void)
+{
+    HWND window;
+    DXGI_SWAP_CHAIN_DESC description = {0};
+    IDXGISwapChain *chain = NULL;
+    IDXGISwapChain1 *chain1 = NULL;
+    IDXGISwapChain3 *chain3 = NULL;
+    ID3D11Device *device = NULL;
+    ID3D11DeviceContext *context = NULL;
+    HMODULE d3d11;
+    CreateD3D11Fn create;
+    if (GetModuleHandleW(L"dxgi.dll") == NULL || g_present != NULL) {
+        return;                                 /* no Direct3D 10 to 12 yet, or hooked already */
+    }
+    /* A program on Direct3D 12 alone has no d3d11.dll; it already has DXGI, which d3d11 only adds to. */
+    d3d11 = LoadLibraryW(L"d3d11.dll");
+    create = d3d11 != NULL ? (CreateD3D11Fn)(void *)GetProcAddress(d3d11, "D3D11CreateDeviceAndSwapChain") : NULL;
+    if (create == NULL) {
+        return;
+    }
+    window = probe_window();
     description.BufferCount = 1;
     description.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     description.OutputWindow = window;
     description.SampleDesc.Count = 1;
     description.Windowed = TRUE;
-    if (SUCCEEDED(D3D11CreateDeviceAndSwapChain(NULL, D3D_DRIVER_TYPE_WARP, NULL, 0, NULL, 0, D3D11_SDK_VERSION,
-                                                &description, &chain, &device, NULL, &context))) {
+    if (SUCCEEDED(create(NULL, D3D_DRIVER_TYPE_WARP, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &description, &chain,
+                         &device, NULL, &context))) {
         MH_CreateHook((*(void ***)chain)[PRESENT_SLOT], (void *)hooked_present, (void **)&g_present);
         if (SUCCEEDED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain1, (void **)&chain1))) {
             MH_CreateHook((*(void ***)chain1)[PRESENT1_SLOT], (void *)hooked_present1, (void **)&g_present1);
             IDXGISwapChain1_Release(chain1);
+        }
+        if (SUCCEEDED(IDXGISwapChain_QueryInterface(chain, &IID_IDXGISwapChain3, (void **)&chain3))) {
+            MH_CreateHook((*(void ***)chain3)[SET_COLOR_SPACE_SLOT], (void *)hooked_set_color_space,
+                          (void **)&g_set_color_space);
+            IDXGISwapChain3_Release(chain3);
         }
         IDXGISwapChain_Release(chain);
         ID3D11DeviceContext_Release(context);
@@ -511,8 +685,9 @@ static void hook_d3d12(void)
     ID3D12Device *device = NULL;
     ID3D12CommandQueue *queue = NULL;
     D3D12_COMMAND_QUEUE_DESC description;
-    if (create == NULL || FAILED(create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device))) {
-        return;                                 /* the program draws no Direct3D 12 */
+    if (create == NULL || g_execute != NULL
+        || FAILED(create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device))) {
+        return;                                 /* no Direct3D 12 yet, or hooked already */
     }
     ZeroMemory(&description, sizeof(description));
     description.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -525,21 +700,59 @@ static void hook_d3d12(void)
 
 /* ---- set up -------------------------------------------------------------------------------- */
 
+static HANDLE g_module_loaded;              /* set when a GPU module loads: hook it outside the loader lock */
+
+static void hook_all(void)
+{
+    hook_gl();
+    hook_d3d9();
+    hook_dxgi();
+    hook_d3d12();
+    MH_EnableHook(MH_ALL_HOOKS);
+}
+
+static BOOL gpu_module(const LoaderString *name)
+{
+    static const wchar_t *const modules[] = {L"opengl32.dll", L"d3d9.dll", L"dxgi.dll", L"d3d11.dll", L"d3d12.dll"};
+    size_t index;
+    for (index = 0; index < sizeof(modules) / sizeof(modules[0]); index++) {
+        if (CompareStringOrdinal(name->buffer, name->length / sizeof(wchar_t), modules[index], -1, TRUE) == CSTR_EQUAL) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* Called under the loader lock: only note the load; the hooking thread does the rest. */
+static VOID CALLBACK on_module(ULONG reason, const LoadedModule *module, PVOID context)
+{
+    (void)context;
+    if (reason == LDR_DLL_LOADED && module != NULL && module->base_name != NULL && gpu_module(module->base_name)) {
+        SetEvent(g_module_loaded);
+    }
+}
+
 static DWORD WINAPI start(LPVOID unused)
 {
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    RegisterNotificationFn subscribe = ntdll != NULL
+        ? (RegisterNotificationFn)(void *)GetProcAddress(ntdll, "LdrRegisterDllNotification") : NULL;
+    PVOID cookie = NULL;
     (void)unused;
     g_header = ac_open_section();
     if (g_header == NULL || MH_Initialize() != MH_OK) {
         return 1;                               /* AutoControl makes the section before loading us */
     }
-    hook_gl();
-    hook_dxgi();
-    hook_d3d12();
-    if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
-        return 1;
+    g_module_loaded = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (subscribe != NULL && g_module_loaded != NULL) {
+        subscribe(0, on_module, NULL, &cookie);
     }
+    hook_all();
     MemoryBarrier();
     g_header->magic = HOOK_MAGIC;               /* ready: AutoControl waits for this */
+    while (g_module_loaded != NULL && WaitForSingleObject(g_module_loaded, INFINITE) == WAIT_OBJECT_0) {
+        hook_all();                             /* a GPU module came later: hook what it brought */
+    }
     return 0;
 }
 
