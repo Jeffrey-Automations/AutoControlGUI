@@ -8,8 +8,9 @@ import ctypes
 import sys
 from ctypes import wintypes
 from dataclasses import dataclass
+from contextlib import contextmanager
 from functools import lru_cache
-from typing import Any
+from typing import Any, Iterator
 
 if sys.platform != "win32":
     raise ImportError("background desktops need Windows")
@@ -190,6 +191,7 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.GetWindowPlacement, bool_, hwnd, ctypes.POINTER(WindowPlacement))
     _declare(user32.SetWindowPlacement, bool_, hwnd, ctypes.POINTER(WindowPlacement))
     _declare(user32.SetThreadDpiAwarenessContext, ctypes.c_void_p, ctypes.c_void_p)
+    _declare(user32.GetWindowDpiAwarenessContext, ctypes.c_void_p, hwnd)
     _declare(user32.GetWindowLongPtrW, ctypes.c_ssize_t, hwnd, ctypes.c_int)
     _declare(user32.GetForegroundWindow, hwnd)
     _declare(user32.SetForegroundWindow, bool_, hwnd)
@@ -250,3 +252,32 @@ def window_text(hwnd: int, class_name: bool = False) -> str:
     user32 = api().user32
     (user32.GetClassNameW if class_name else user32.GetWindowTextW)(hwnd, buffer, len(buffer))
     return buffer.value
+
+
+@contextmanager
+def window_dpi(hwnd: int) -> Iterator[None]:
+    """Run the body with this thread as DPI aware as the window is.
+
+    A program that is not per-monitor DPI aware is scaled by Windows: its own coordinates and its own
+    painting are logical, smaller than the pixels it covers. Inside the body its rectangle and the bitmap
+    ``PrintWindow`` fills are in those logical units.
+    """
+    user32 = api().user32
+    previous = user32.SetThreadDpiAwarenessContext(user32.GetWindowDpiAwarenessContext(hwnd))
+    try:
+        yield
+    finally:
+        if previous:
+            user32.SetThreadDpiAwarenessContext(previous)
+
+
+def logical_scale(hwnd: int) -> float:
+    """The window's logical units per physical pixel: 1.0 unless Windows scales the program (0.8 for a
+    DPI-unaware program at 125 %)."""
+    user32 = api().user32
+    physical, logical = wintypes.RECT(), wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(physical))
+    with window_dpi(hwnd):
+        user32.GetWindowRect(hwnd, ctypes.byref(logical))
+    width = physical.right - physical.left
+    return (logical.right - logical.left) / width if width > 0 else 1.0

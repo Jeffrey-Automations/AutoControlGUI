@@ -124,6 +124,9 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     screen_x, screen_y = rect.left + x, rect.top + y
     target = _deepest_child(top, screen_x, screen_y)
     point = _client_point(target, screen_x, screen_y)
+    scale = _win32.logical_scale(top)
+    if scale != 1.0:            # a program Windows scales reads its messages in its own, logical units
+        point = wintypes.POINT(round(point.x * scale), round(point.y * scale))
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
     post = _post

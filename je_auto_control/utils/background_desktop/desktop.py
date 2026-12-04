@@ -101,6 +101,7 @@ class BackgroundDesktop:
     _api: Any
     _parker: Any
     _chromium: Any
+    _inside: Any
     _handle: Any
     _job: Any
     _thread: Any
@@ -130,6 +131,8 @@ class BackgroundDesktop:
         self._lock = threading.Lock()
         self._processes: Dict[int, Any] = {}
         self._profiles: List[str] = []
+        from je_auto_control.utils.background_desktop._framehook import InsideFrames
+        self._inside = InsideFrames(self._in_job)
         from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
         self._chromium = ChromiumRoutes()
         self._closed = False
@@ -347,7 +350,32 @@ class BackgroundDesktop:
         ``window`` is a handle from :meth:`windows`, text its title contains, or
         ``None`` for the frontmost window.
         """
-        return self._thread.call(self._chromium.capture, self._resolve(window))
+        hwnd = self._resolve(window)
+        picture = self._thread.call(self._chromium.capture, hwnd)
+        pid = self._pid_of(hwnd)
+        if self._inside.worth_trying(hwnd, pid, picture, self.mode == "hidden"):
+            return self._inside.fill(hwnd, pid, picture) or picture
+        return picture
+
+    def _pid_of(self, hwnd: int) -> int:
+        from ctypes import wintypes
+        pid = wintypes.DWORD()
+        self._api.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return int(pid.value)
+
+    def _in_job(self, pid: int) -> bool:
+        """Whether a process belongs to this session's job (a program it launched, or one of theirs)."""
+        from ctypes import wintypes
+        from je_auto_control.utils.background_desktop import _win32
+        handle = self._api.kernel32.OpenProcess(_win32.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        member = wintypes.BOOL(False)
+        try:
+            self._api.kernel32.IsProcessInJob(handle, self._job, ctypes.byref(member))
+        finally:
+            self._api.kernel32.CloseHandle(handle)
+        return bool(member.value)
 
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
@@ -411,6 +439,7 @@ class BackgroundDesktop:
         self._thread.stop()
         if self._parker is not None:
             self._parker.stop()
+        self._inside.close()
         self._release_handles()
         self._remove_profiles()
         autocontrol_logger.info("background desktop %s closed", self.name)

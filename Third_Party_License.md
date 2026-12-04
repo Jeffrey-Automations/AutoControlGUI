@@ -36,6 +36,12 @@ These are imported on first use; AutoControl degrades gracefully when any
 are absent (see `VLMNotAvailableError`, `AccessibilityNotAvailableError`,
 and the OCR engine's `pytesseract is required` error message).
 
+### Vendored source (built into a shipped library)
+
+| Component | Version | License | Purpose |
+|---|---|---|---|
+| [MinHook](https://github.com/TsudaKageyu/minhook) | 1.3.4 | BSD-2-Clause (includes Hacker Disassembler Engine, BSD-2-Clause) | Inline hooks of the background desktop's frame hook (`je_auto_control/utils/background_desktop/native/minhook/`, compiled into `ac_frame_hook_x64.dll`, Windows only) |
+
 ---
 
 ## Development-only dependencies
@@ -81,6 +87,7 @@ Local copies of upstream license texts are kept under `LICENSEs/` for:
 - `Numpy/` — NumPy (transitive via OpenCV)
 - `OpenCV/` — OpenCV (transitive via `je_open_cv`)
 - `Pillow/` — Pillow
+- `MinHook/` — MinHook and the Hacker Disassembler Engine (also beside its source, `native/minhook/LICENSE.txt`)
 - `python_xlib/` — python-Xlib
 
 If you redistribute AutoControl, include these notices alongside your

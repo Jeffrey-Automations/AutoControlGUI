@@ -91,6 +91,11 @@ find = { namespaces = false }
 
 [tool.setuptools.package-data]
 "je_auto_control" = ["py.typed"]
+"je_auto_control.utils.background_desktop" = [
+    "native/ac_frame_hook_x64.dll",
+    "native/ac_frame_hook.c",
+    "native/minhook/LICENSE.txt",
+]
 "je_auto_control.utils.remote_desktop" = [
     "web_viewer/*.html",
     "web_viewer/*.js",

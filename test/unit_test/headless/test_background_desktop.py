@@ -213,7 +213,7 @@ def test_the_session_lock_flag_is_read_past_the_records_padding():
 def test_a_blank_capture_says_why():
     from je_auto_control.utils.mcp_server.tools._background_desktop import _blank_hint
     assert "mode=offscreen" in _blank_hint(None)
-    assert "before the lock" in _blank_hint({"display": "on", "session_locked": True})
+    assert "created while locked" in _blank_hint({"display": "on", "session_locked": True})
     assert "wake_display" in _blank_hint({"display": "off", "session_locked": False})
 
 
