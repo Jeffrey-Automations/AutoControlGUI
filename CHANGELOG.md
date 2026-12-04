@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Background desktops read the session's lock from its WTS flag: the lock screen of Windows 10 and later
+  is a window of the user's own desktop, so the input-desktop check never saw a lock. While locked, a
+  window keeps its last picture but new GPU frames do not arrive; input, controls and DevTools-driven
+  browsers and Electron apps keep working (measured by locking the machine).
+
 - Background desktops drive Electron apps through DevTools too (`launch(..., electron=True)`, the
   `electron` argument of `AC_background_desktop_launch` and its MCP tool, a GUI check box). On Linux,
   AT-SPI text is read up to its `CharacterCount`: GTK 4 answered the open-ended read with nothing.

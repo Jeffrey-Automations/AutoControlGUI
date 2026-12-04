@@ -21,7 +21,8 @@ Pictures       Win32, WinForms, Tk; GPU-drawn windows          Everything, GPU-d
                (Qt, Chromium, Electron, games) are blank
 User's screen  Never touched                                   Never drawn on (see below)
 Focus          Never taken                                     Taken back if a program takes it
-Needs          Nothing                                         The display on and the session unlocked
+Needs          Nothing                                         The display on (and, for new GPU frames,
+                                                               the session unlocked)
 =============  ==============================================  ==============================================
 
 **hidden.** ``CreateDesktopW`` makes a second desktop in the interactive window
@@ -43,14 +44,19 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   back to the window the user had, and checked again for two seconds.
 * Its windows are taken off the taskbar.
 * While the session is open, the display is kept from turning off. Windows
-  composes nothing while the display is off or the session is locked, and
-  GPU-drawn windows then capture blank. ``screen_state()`` says which
-  (``display``: on, off or dimmed; ``session_locked``), and an off-screen
+  composes nothing while the display is off, and GPU-drawn windows then
+  capture blank. ``screen_state()`` says why (``display``: on, off or dimmed;
+  ``session_locked``, from the session's own lock flag), and an off-screen
   capture carries it as ``screen``. Opening with ``wake_display=True`` turns a
   display that is off back on with a mouse event that moves nothing; the
-  user's desktop is then on show, so it is off unless asked for. A locked
-  session cannot be helped from inside it: Windows composes only the lock
-  screen until the user unlocks.
+  user's desktop is then on show, so it is off unless asked for.
+* While the user's session is locked (measured by locking this machine):
+  a window keeps the picture it had before the lock, but frames a GPU-drawn
+  program draws while locked never reach it (an animated OpenGL window
+  captured black, the display on). Everything else still works: typing,
+  clicks, keys, controls, ``set_text`` and ``invoke`` reached the program in
+  both modes, and a browser or an Electron app driven through DevTools was
+  pictured as usual.
 
 Measured on Windows 11 with a separate process watching: a Qt window with an
 OpenGL area was never drawn on a screen and never held the foreground. Edge,
@@ -170,8 +176,10 @@ Limits
 * **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
   Automation's invoke alike: move the focus with ``tab`` and press ``space``,
   or use the shortcut it is bound to.
-* **A locked session** composes nothing, so off-screen GPU windows capture
-  blank until the user unlocks; their controls still read.
+* **A locked session** delivers no new frames of a GPU-drawn program (other
+  than a browser or Electron app through DevTools) until the user unlocks;
+  input and controls keep working. Only code injected into the program could
+  read its frames then, which this library does not do.
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
 * macOS has no background desktop.
