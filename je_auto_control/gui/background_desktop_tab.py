@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
+from je_auto_control.gui._qt_typed import decoded_image
 from je_auto_control.gui._slow_op import SlowOp
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
@@ -223,7 +224,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
                                         include_image=True), self._show_capture)
 
     def _show_capture(self, capture: Dict[str, Any]) -> None:
-        self._picture.show_image(QImage.fromData(base64.b64decode(capture["png_base64"]), "PNG"))
+        self._picture.show_image(decoded_image(base64.b64decode(capture["png_base64"]), "PNG"))
         if capture["blank"]:
             self._status_text.show("bgd_status_blank")
             self._read_controls()

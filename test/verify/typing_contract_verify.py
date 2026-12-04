@@ -73,6 +73,7 @@ PLATFORMS = ("win32", "linux", "darwin")
 EXTRAS_EXEMPT_FILE = Path(__file__).with_name("typing_extras_exempt.txt")
 EXTRAS_OVERRIDE_LINES = (
     '    "PySide6", "PySide6.*",\n',
+    '    "shiboken6", "shiboken6.*",\n',
     '    "aiortc", "aiortc.*", "av", "av.*",\n',
 )
 EXTRAS_PACKAGES = ("PySide6", "aiortc", "av")

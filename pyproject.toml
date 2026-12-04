@@ -312,7 +312,8 @@ ignore_missing_imports = true
 # unchecked, which is where they already were before the scope widened.
 module = [
     # [gui] (shiboken6 ships with PySide6)
-    "PySide6", "PySide6.*", "shiboken6", "shiboken6.*",
+    "PySide6", "PySide6.*",
+    "shiboken6", "shiboken6.*",
     # [webrtc] / [signaling] / [discovery]
     "aiortc", "aiortc.*", "av", "av.*",
     "fastapi", "fastapi.*", "uvicorn", "uvicorn.*",
