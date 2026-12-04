@@ -174,9 +174,12 @@ def test_a_browser_on_a_hidden_desktop_is_driven_and_seen_through_devtools(tmp_p
         window = _poll(lambda: next((w for w in hidden.windows() if w["title"].startswith("ac-cdp-test")),
                                     None))
         assert window, hidden.windows()
-        edits = _poll(lambda: [c for c in hidden.controls(window["window"], max_depth=30, max_nodes=2000)
-                               if c["role"] == "edit" and c["rect"][2] >= 200])
-        field = max(edits, key=lambda control: control["rect"][1])            # below the address bar
+        def edits() -> list:                       # the address bar is one; wait for the page's to be read too
+            found = [c for c in hidden.controls(window["window"], max_depth=30, max_nodes=2000)
+                     if c["role"] == "edit" and c["rect"][2] >= 200]
+            return found if len(found) >= 2 else []
+
+        field = max(_poll(edits), key=lambda control: control["rect"][1])     # below the address bar
         assert hidden.click(window["window"], *field["center"])["via"] == "devtools"   # a page loaded in the
         assert hidden.type_text(window["window"], "typed")["via"] == "devtools"      # background focuses nothing
         assert hidden.press_key(window["window"], "enter")["via"] == "devtools"

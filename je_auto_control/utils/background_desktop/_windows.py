@@ -90,35 +90,6 @@ def describe_windows(handles: List[int]) -> List[Dict[str, Any]]:
                         "rect": [rect.left, rect.top, width, height]})
     return windows
 
-def _by_handle(windows: List[Dict[str, Any]], wanted: int) -> int:
-    if any(entry["window"] == wanted for entry in windows):
-        return wanted
-    raise BackgroundDesktopError(f"window {wanted} is not a visible window of this background desktop")
-
-
-def _by_title(windows: List[Dict[str, Any]], text: str) -> int:
-    needle = text.casefold()
-    for entry in windows:
-        if needle in entry["title"].casefold():
-            return int(entry["window"])
-    raise BackgroundDesktopError(f"no window of this background desktop has a title containing {text!r}")
-
-
-def choose_window(windows: List[Dict[str, Any]], window: Any) -> int:
-    """The window a caller means: ``None`` the frontmost titled one, a handle that very window, text a title.
-
-    Only a window that is on this desktop is ever chosen, so no input can be
-    sent to a window of the user's own desktop through a handle passed in.
-    """
-    if not windows:
-        raise BackgroundDesktopError("the background desktop shows no window yet")
-    if window is None or window == "":
-        titled = [entry for entry in windows if entry["title"]]
-        return int((titled or windows)[0]["window"])
-    if isinstance(window, int) or (isinstance(window, str) and window.isdigit()):
-        return _by_handle(windows, int(window))
-    return _by_title(windows, str(window))
-
 def _client_point(hwnd: int, screen_x: int, screen_y: int) -> wintypes.POINT:
     point = wintypes.POINT(screen_x, screen_y)
     _win32.api().user32.ScreenToClient(hwnd, ctypes.byref(point))

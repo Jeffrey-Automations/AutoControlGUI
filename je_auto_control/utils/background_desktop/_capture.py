@@ -11,10 +11,10 @@ it reads the user's real screen at that spot.
 import ctypes
 import sys
 from ctypes import wintypes
-from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Tuple
 
 from je_auto_control.utils.background_desktop import _win32
+from je_auto_control.utils.background_desktop._picture import DesktopCapture, is_blank
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 if sys.platform != "win32":
@@ -22,22 +22,6 @@ if sys.platform != "win32":
 
 #: The largest window side captured; a bigger rectangle is not a real window.
 MAX_SIDE = 16384
-
-
-@dataclass(frozen=True)
-class DesktopCapture:
-    """One window's picture: ``image`` is a Pillow RGB image of the whole window, frame included."""
-
-    window: int
-    image: Any
-    rect: Tuple[int, int, int, int]
-    client_rect: Tuple[int, int, int, int]
-    blank: bool
-
-    def describe(self) -> Dict[str, Any]:
-        """The capture's facts as JSON-friendly values (no pixels)."""
-        return {"window": self.window, "width": self.rect[2], "height": self.rect[3], "rect": list(self.rect),
-                "client_rect": list(self.client_rect), "blank": self.blank}
 
 
 def _bgra_pixels(hwnd: int, width: int, height: int) -> bytes:
@@ -79,15 +63,6 @@ def _client_rect(hwnd: int, left: int, top: int) -> Tuple[int, int, int, int]:
     user32.GetClientRect(hwnd, ctypes.byref(rect))
     user32.ClientToScreen(hwnd, ctypes.byref(corner))
     return corner.x - left, corner.y - top, rect.right, rect.bottom
-
-
-def is_blank(image: Any, client_rect: Tuple[int, int, int, int]) -> bool:
-    """Whether a window's client area is a single colour, as a window that did not paint for ``PrintWindow`` is."""
-    x, y, width, height = client_rect
-    if width <= 0 or height <= 0:
-        return True
-    extrema: List[Tuple[int, int]] = image.crop((x, y, x + width, y + height)).getextrema()
-    return all(low == high for low, high in extrema)
 
 
 def capture_window(hwnd: int) -> DesktopCapture:

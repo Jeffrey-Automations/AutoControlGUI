@@ -311,8 +311,8 @@ class BackgroundDesktop:
         return self._thread.call(lambda: _windows.describe_windows(_windows.desktop_windows(self._handle)))
 
     def _resolve(self, window: Any) -> int:
-        from je_auto_control.utils.background_desktop import _windows
-        return _windows.choose_window(self.windows(), window)
+        from je_auto_control.utils.background_desktop._choose import choose_window
+        return choose_window(self.windows(), window)
 
     def capture(self, window: Any = None) -> Any:
         """A :class:`~je_auto_control.utils.background_desktop._capture.DesktopCapture` of one window.
