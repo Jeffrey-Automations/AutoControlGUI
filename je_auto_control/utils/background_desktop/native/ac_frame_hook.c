@@ -723,13 +723,20 @@ static BOOL gpu_module(const LoaderString *name)
     return FALSE;
 }
 
-/* Called under the loader lock: only note the load; the hooking thread does the rest. */
+/* Called under the loader lock: note the load for the hooking thread. Direct3DCreate9 alone is wrapped
+   here and now, before the program that loads d3d9.dll can call it (a plain Direct3D 9 program on a
+   desktop not on show needs its answer from the first call): the module is mapped and has run no code. */
 static VOID CALLBACK on_module(ULONG reason, const LoadedModule *module, PVOID context)
 {
     (void)context;
-    if (reason == LDR_DLL_LOADED && module != NULL && module->base_name != NULL && gpu_module(module->base_name)) {
-        SetEvent(g_module_loaded);
+    if (reason != LDR_DLL_LOADED || module == NULL || module->base_name == NULL || !gpu_module(module->base_name)) {
+        return;
     }
+    if (CompareStringOrdinal(module->base_name->buffer, module->base_name->length / sizeof(wchar_t), L"d3d9.dll", -1,
+                             TRUE) == CSTR_EQUAL) {
+        hook_d3d9_upgrade((HMODULE)module->base);
+    }
+    SetEvent(g_module_loaded);
 }
 
 static DWORD WINAPI start(LPVOID unused)

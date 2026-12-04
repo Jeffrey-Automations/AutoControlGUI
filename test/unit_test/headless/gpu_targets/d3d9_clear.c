@@ -31,6 +31,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
         if (d3d == NULL) return 2;
         if (FAILED(IDirect3D9_CreateDevice(d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev))) return 3;
     }
+    if (!ex) {   /* a managed texture, made and written as a plain Direct3D 9 program does (exits 7 if it cannot be) */
+        IDirect3DTexture9 *managed = NULL; D3DLOCKED_RECT locked;
+        if (FAILED(IDirect3DDevice9_CreateTexture(dev, 64, 64, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &managed, NULL))
+            || FAILED(IDirect3DTexture9_LockRect(managed, 0, &locked, NULL, 0))) return 7;
+        ((DWORD *)locked.pBits)[0] = 0xff1999aa;
+        IDirect3DTexture9_UnlockRect(managed, 0);
+        IDirect3DDevice9_SetTexture(dev, 0, (IDirect3DBaseTexture9 *)managed);
+    }
     end = GetTickCount() + (DWORD)(seconds * 1000);
     while (GetTickCount() < end) {
         float c[4];

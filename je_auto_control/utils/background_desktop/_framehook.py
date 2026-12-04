@@ -133,6 +133,9 @@ def library_for(machine: int) -> Path:
         if not LIBRARY_32.is_file():
             raise BackgroundDesktopError("the 32-bit frame hook library is not built")
         return LIBRARY_32
+    if machine == _inject.MACHINE_ARM64:
+        raise BackgroundDesktopError("a native ARM64 program has no frame hook (MinHook hooks x86 and x64 code "
+                                     "only); its controls are read as usual")
     if machine != 0:
         raise BackgroundDesktopError(f"no frame hook for a program of machine {machine:#x}")
     return LIBRARY
@@ -272,7 +275,8 @@ class InsideFrames:
         """A program the session is launching, still suspended: make its section, and load the hook into
         a 64-bit program now. The thread that loads it is the program's first to run, so it starts the
         process (its static imports, GPU modules among them, load) and the hook is set up before the
-        program's own thread runs a line; the caller resumes the program after this returns."""
+        program's own thread runs a line; the caller resumes the program after this returns. A 32-bit
+        program's process is started first by a thread of its own (``_inject.start_process``)."""
         if not (available() and environment_allows()) or pid in self._hooks:
             return
         try:
@@ -280,17 +284,18 @@ class InsideFrames:
         except BackgroundDesktopError as error:
             autocontrol_logger.info("no frame section for process %s: %s", pid, error)
             return
-        if _inject.machine_of(pid) != 0:
-            return                      # 32-bit: its kernel32 is not there yet (:meth:`launched`)
+        machine = _inject.machine_of(pid)
         try:
+            if machine == _inject.MACHINE_I386:
+                _inject.start_process(pid)     # its kernel32 loads; its own thread stays suspended
             hook.load()
             hook._wait_ready(EARLY_READY_S)
         except BackgroundDesktopError as error:
             autocontrol_logger.info("the frame hook did not set up in process %s before it ran: %s", pid, error)
 
     def launched(self, pid: int) -> None:
-        """The program has been let run: load the hook into a program it is not in yet (a 32-bit one, as
-        soon as its kernel32 is there)."""
+        """The program has been let run: load the hook into it if that could not be done before (as soon
+        as its kernel32 is there)."""
         hook = self._hooks.get(pid)
         if hook is None or hook.loaded:
             return

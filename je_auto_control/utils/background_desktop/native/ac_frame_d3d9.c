@@ -5,6 +5,8 @@
  * (found on a throwaway device, made only when the program has d3d9.dll loaded). Before the program's
  * present, the back buffer is resolved if it is multisampled (StretchRect into a plain render target),
  * copied into system memory (GetRenderTargetData) and published. None of it changes the device's state.
+ *
+ * A plain Direct3D 9 program on a desktop that is not on show is given 9Ex devices: ac_frame_d3d9ex.c.
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -32,6 +34,9 @@ static void *g_device_present_target[2];
 static DevicePresentExFn g_device_present_ex;
 static ChainPresentFn g_chain_present[2];
 static void *g_chain_present_target[2];
+
+/* A plain device made 9Ex where its desktop is not on show answers Present as a plain one would. */
+HRESULT d3d9_present_result(IDirect3DDevice9 *device, HRESULT result);
 
 static BOOL d3d9_kind(D3DFORMAT format, PixelKind *kind)
 {
@@ -174,14 +179,14 @@ static HRESULT STDMETHODCALLTYPE hooked_device_present_0(IDirect3DDevice9 *devic
                                                          const RECT *target, HWND window, const RGNDATA *dirty)
 {
     serve_device(device, window);
-    return g_device_present[0](device, source, target, window, dirty);
+    return d3d9_present_result(device, g_device_present[0](device, source, target, window, dirty));
 }
 
 static HRESULT STDMETHODCALLTYPE hooked_device_present_1(IDirect3DDevice9 *device, const RECT *source,
                                                          const RECT *target, HWND window, const RGNDATA *dirty)
 {
     serve_device(device, window);
-    return g_device_present[1](device, source, target, window, dirty);
+    return d3d9_present_result(device, g_device_present[1](device, source, target, window, dirty));
 }
 
 static HRESULT STDMETHODCALLTYPE hooked_device_present_ex(IDirect3DDevice9Ex *device, const RECT *source,
@@ -262,6 +267,7 @@ void hook_d3d9(void)
     HWND window;
     WNDCLASSW window_class = {0};
     static BOOL hooked;
+    hook_d3d9_upgrade(d3d9);
     if (hooked || create_ex == NULL || FAILED(create_ex(D3D_SDK_VERSION, &direct3d))) {
         return;                                 /* no Direct3D 9 yet, or hooked already */
     }

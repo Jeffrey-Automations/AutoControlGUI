@@ -14,9 +14,9 @@
 ``STARTUPINFO.lpDesktop`` 在上面啟動。沒有人在看它，所以那裡的任何東西都碰不到使用者：
 完全不碰使用者的畫面，也不會拿走焦點。但 Windows 只合成螢幕上的那個桌面：
 Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪製的視窗在那裡沒有畫面。
-以 OpenGL、Direct3D 9Ex、11、12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
-其他的（Qt Widgets 的軟體繪製）擷取結果是空白，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
-一般的 Direct3D 9 程式（不是 9Ex）在沒有顯示的桌面上建不出裝置：這是 Windows 拒絕的，這類程式請用 ``offscreen``。
+以 OpenGL、Direct3D 9 到 12 或 Vulkan 繪製的程式，這時改從程式內部取得畫面（見下方「從程式內部取得畫面」）；
+仍然擷取為空白的視窗，請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+以 GDI 繪製的視窗（包括 Qt Widgets）照常擷取得到。
 
 **offscreen。** 給以 GPU 繪製的應用程式，所有視窗都擷取得到。程式跑在使用者自己的桌面上，
 畫面因此存在，而它的視窗被移到看不到的地方：
@@ -121,7 +121,13 @@ Windows 不合成的視窗（隱藏桌面上的所有視窗、鎖定期間才建
   讀完後還原程式原本的讀取 framebuffer、pixel pack buffer 與 pack 狀態。
 * **Direct3D 9**：包住 ``IDirect3DDevice9::Present``、``IDirect3DDevice9Ex::PresentEx`` 與
   ``IDirect3DSwapChain9::Present``；多重取樣的後緩衝區先解析到一般的 render target（``StretchRect``），
-  再複製到系統記憶體（``GetRenderTargetData``）。
+  再複製到系統記憶體（``GetRenderTargetData``）。一般的 Direct3D 9 裝置遵循舊的「裝置遺失」規則：
+  桌面沒有顯示時（隱藏桌面、工作階段鎖定），核心回報桌面已切換，``CreateDevice`` 失敗，每次 ``Present`` 都會遺失裝置。
+  這時 ``Direct3DCreate9`` 改回傳 ``Direct3DCreate9Ex`` 物件，它建出的是到哪裡都能執行的 9Ex 裝置；
+  9Ex 裝置與一般裝置不同的地方，都調整成一般裝置的樣子：MANAGED 的材質、立體材質、立方體材質改在 DEFAULT pool
+  以 ``D3DUSAGE_DYNAMIC`` 建立（仍可鎖定），MANAGED 的頂點與索引緩衝區改在 DEFAULT pool 建立，
+  ``S_PRESENT_OCCLUDED`` 改回傳 ``S_OK``。``Direct3DCreate9`` 在 d3d9.dll 載入時就包住，程式還來不及呼叫。
+  桌面有顯示的程式完全不受影響。
 * **Direct3D 11**：包住 DXGI swap chain 的 ``Present`` 與 ``Present1``，經由 staging texture 複製後緩衝區
   （flip 與 blit 兩種 swap chain）。
 * **Direct3D 12**：同樣的包裝把當下的後緩衝區複製到 readback buffer。複製在程式自己的 direct queue 上執行
@@ -138,10 +144,13 @@ Vulkan 取 ``imageColorSpace``），沒有的話，Direct3D 取它所在螢幕�
 
 **32 位元程式**\ 使用為它們建置的程式庫（``ac_frame_hook_x86.dll``、``ac_vk_layer_x86.dll``）。
 64 位元的 Python 透過該程式自己的 ``LoadLibraryW`` 載入，位址從 32 位元 kernel32 的匯出表讀出。
+暫停中剛建立的 32 位元程式還沒有 kernel32，只有 32 位元的 ntdll（從它的映像對應中找出）：
+先在那個 ntdll 的 ``RtlExitUserThread`` 執行一條它自己的執行緒，啟動整個程序後結束，
+再於程式自己的執行緒仍暫停時載入程式庫。
 
 **載入時機。** session 啟動的程式在執行自己的第一行之前就載入程式庫：64 位元程式仍在暫停時，
 由它自己的一條執行緒載入（這條執行緒也會啟動整個程序，所以程式的靜態匯入都已就位），設定好之後才讓程式繼續，
-最多等五秒；32 位元程式在它的 kernel32 載入後立刻載入。所以程式一開始告訴 swap chain 的事，包括 HDR10 色彩空間，
+最多等五秒；32 位元程式在依上述方式啟動程序後同樣處理。所以程式一開始告訴 swap chain 的事，包括 HDR10 色彩空間，
 都看得到。程式庫不會替程式載入任何 GPU 模組：每個 API 在它的模組出現時才包住，依 loader 的通知
 （``LdrRegisterDllNotification``）。session 的 job 裡其他程式（它啟動的程式的子程序）在擷取結果空白時才載入。
 透過 DevTools 擷取的 Chromium 瀏覽器與 Electron App 不載入。
@@ -165,7 +174,7 @@ section 只保留位址，寫入畫面時才提交所需的分頁。
 絕不載入使用者自己執行的程式。``AUTOCONTROL_NO_FRAME_HOOK=1`` 可全部關閉。
 
 實測（64 位元與 32 位元，隱藏桌面與 offscreen 模式）：OpenGL（包括透過 ``ctypes`` 繪製、沒有可改寫匯入表的程式，
-以及有 OpenGL 區域的 Qt 視窗）；Direct3D 9 與 9Ex，含多重取樣；Direct3D 11 的 flip 與 blit swap chain、
+以及有 OpenGL 區域的 Qt 視窗）；Direct3D 9 與 9Ex，含多重取樣，以及在隱藏桌面上使用 MANAGED 材質的一般 Direct3D 9 程式；Direct3D 11 的 flip 與 blit swap chain、
 ``Present`` 與 ``Present1``、10 位元、HDR10 與 16 位元浮點後緩衝區；Direct3D 12；Vulkan，含 10 位元，
 函式取自 ``vkGetDeviceProcAddr``。每一個都擷取到程式畫的顏色，螢幕開著時每次 0.1 到 0.2 秒
 （擷取要等程式 present 下一格；螢幕關閉時 Windows 把測試程式放慢到約 0.7 秒 present 一次）。
@@ -173,7 +182,7 @@ section 只保留位址，寫入畫面時才提交所需的分頁。
 但本身沒有實際執行過。
 
 程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
-``ac_frame_convert.c`` 與 ``ac_vk_layer.c``，64 與 32 位元），隨套件發佈；所需的 Vulkan 標頭檔
+``ac_frame_d3d9ex.c``、``ac_frame_convert.c`` 與 ``ac_vk_layer.c``，64 與 32 位元），隨套件發佈；所需的 Vulkan 標頭檔
 （Khronos，Apache-2.0 或 MIT）收錄在 ``native/vulkan/``。
 
 限制
@@ -181,11 +190,9 @@ section 只保留位址，寫入畫面時才提交所需的分頁。
 
 * **有些工具組忽略點擊。** Tk 的按鈕對投遞的點擊與 UI Automation 的 invoke 都沒有反應：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
-* **一般的 Direct3D 9 程式**\ （不是 9Ex）在隱藏桌面上建不出裝置：這是 Windows 拒絕的，請改用 ``offscreen``。
-* **Qt Widgets 的軟體繪製**\ 在隱藏桌面上不是 GPU 繪製，擷取是空白；請讀控制項或改用 ``offscreen``。
-* **一啟動就設定 HDR10 色彩空間的 32 位元程式**\ 可能在程式庫載入前就設定了（它在啟動後才載入，不是在暫停時）；
-  這時它的畫面當作 SDR 讀取，除非它所在的螢幕是 HDR 模式。
-* **ARM64 程式**\ 無法從內部取得畫面（沒有為它們建置程式庫）。
+* **原生 ARM64 程式**\ （ARM64 版 Windows 上）無法從內部取得畫面：MinHook 只能攔 x86 與 x64 程式碼，
+  也沒有建置 ARM64 程式庫（建置的電腦沒有 ARM64 工具組）。AutoControl 會辨認這類程式，照原本方式擷取。
+  ARM64 版 Windows 上的 x64 與 x86 程式使用相同的程式庫；兩者都沒有在 ARM64 硬體上實測過。
 * **防毒軟體**\ 可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 * macOS 沒有背景桌面。
