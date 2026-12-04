@@ -28,6 +28,11 @@ _EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D
 _KEY_UP_FLAGS = (1 << 30) | (1 << 31)
 _EXTENDED_FLAG = 1 << 24
 _MAX_CHILD_DEPTH = 32
+#: The child window each top-level window was last clicked in: where typing goes when Windows reports no
+#: keyboard focus inside it, as for a window never activated (off-screen mode). Only the desktop's thread
+#: reads or writes it.
+_clicked_in: Dict[int, int] = {}
+_CLICKED_LIMIT = 256
 
 
 def _rect_of(hwnd: int) -> wintypes.RECT:
@@ -44,18 +49,23 @@ def _process_of(hwnd: int) -> Tuple[int, int]:
     return int(thread_id), int(pid.value)
 
 
-def list_windows(desktop: Any) -> List[Dict[str, Any]]:
-    """The visible top-level windows on ``desktop``, front to back, with title, class, process and rectangle."""
-    user32 = _win32.api().user32
+def desktop_windows(desktop: Any) -> List[int]:
+    """Every top-level window on a desktop, front to back."""
     found: List[int] = []
 
     def collect(hwnd: int, _param: int) -> bool:
         found.append(hwnd)
         return True
 
-    user32.EnumDesktopWindows(desktop, _win32.WNDENUMPROC(collect), 0)
+    _win32.api().user32.EnumDesktopWindows(desktop, _win32.WNDENUMPROC(collect), 0)
+    return found
+
+
+def describe_windows(handles: List[int]) -> List[Dict[str, Any]]:
+    """The visible ones among ``handles``, with title, class, process and rectangle."""
+    user32 = _win32.api().user32
     windows = []
-    for hwnd in found:
+    for hwnd in handles:
         if not user32.IsWindowVisible(hwnd):
             continue
         rect = _rect_of(hwnd)
@@ -66,7 +76,6 @@ def list_windows(desktop: Any) -> List[Dict[str, Any]]:
                         "class_name": _win32.window_text(hwnd, class_name=True), "pid": _process_of(hwnd)[1],
                         "rect": [rect.left, rect.top, width, height]})
     return windows
-
 
 def _by_handle(windows: List[Dict[str, Any]], wanted: int) -> int:
     if any(entry["window"] == wanted for entry in windows):
@@ -134,6 +143,9 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
     post = _win32.api().user32.PostMessageW
+    if len(_clicked_in) >= _CLICKED_LIMIT:
+        _clicked_in.clear()
+    _clicked_in[top] = target
     post(target, _win32.WM_MOUSEMOVE, 0, lparam)
     post(target, down, held, lparam)
     post(target, up, 0, lparam)
@@ -143,17 +155,29 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     return {"window": top, "target": target, "client": [point.x, point.y], "button": button, "double": double}
 
 
+def _inside(top: int, hwnd: int) -> bool:
+    user32 = _win32.api().user32
+    return hwnd == top or bool(user32.IsWindow(hwnd) and user32.IsChild(top, hwnd))
+
+
 def focused_window(top: int) -> int:
-    """The window inside ``top`` that holds its thread's keyboard focus, or ``top`` when none does."""
+    """Where keys for ``top`` go: the window inside it that holds its thread's keyboard focus, else the one
+    last clicked in it, else ``top`` itself.
+
+    In the second and third case the window has never had the focus (an off-screen window is never
+    activated), and a toolkit that drops keys while it believes it is unfocused (Tk) would ignore what
+    follows: it is told it has the focus first, by a posted ``WM_SETFOCUS``. Nothing really moves.
+    """
     user32 = _win32.api().user32
     info = _win32.GuiThreadInfo()
     info.cbSize = ctypes.sizeof(info)
     thread_id, _pid = _process_of(top)
-    if user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) and info.hwndFocus:
-        focus = int(info.hwndFocus)
-        if focus == top or user32.IsChild(top, focus):
-            return focus
-    return top
+    if user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) and info.hwndFocus and _inside(top, info.hwndFocus):
+        return int(info.hwndFocus)
+    clicked = _clicked_in.get(top)
+    target = clicked if clicked is not None and _inside(top, clicked) else top
+    user32.PostMessageW(target, _win32.WM_SETFOCUS, 0, 0)
+    return target
 
 
 def type_text(top: int, text: str) -> Dict[str, Any]:

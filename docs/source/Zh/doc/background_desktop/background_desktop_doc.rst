@@ -1,36 +1,64 @@
 背景桌面（Windows）
 ===================
 
-背景桌面是一個沒有人在看的第二個 Windows 桌面。在上面啟動的程式會把視窗開在那裡；
-AutoControl 看得到這些視窗，並用視窗訊息操作它們，所以 AI agent 可以手動測試應用程式，
-而電腦前的人照常工作，游標、鍵盤焦點與前景視窗都不會被動到。
+背景桌面讓 AI agent 手動測試應用程式，同時電腦前的人照常工作。AutoControl 在那裡啟動程式、
+看得到它的視窗，並用視窗訊息與 UI Automation 操作它們；不會用到使用者的游標與鍵盤焦點。
 
 不需要虛擬機、Windows 沙箱或第二個工作階段，Windows 家用版也能用。其他平台上
 ``background_desktop_support()`` 會說明為什麼不能用（Linux 請改在 Xvfb 下執行應用程式）。
 
-運作方式
+兩種模式
 --------
 
-* ``CreateDesktopW`` 在互動式視窗站裡建立桌面，程式透過 ``STARTUPINFO.lpDesktop`` 在上面啟動。
-  啟動的一切都收進 job object，關閉桌面時連同子程序一起結束。
-* 有一條執行緒附著在這個桌面上（``SetThreadDesktop``），所有碰到它視窗的呼叫都在那裡執行。
-* 輸入以訊息投遞給視窗：點擊位置底下的視窗收到滑鼠移動與按鍵、文字用 ``WM_CHAR``、
+**hidden（預設）。** ``CreateDesktopW`` 在互動式視窗站裡建立第二個桌面，程式透過
+``STARTUPINFO.lpDesktop`` 在上面啟動。沒有人在看它，所以那裡的任何東西都碰不到使用者：
+完全不碰使用者的畫面，也不會拿走焦點。但 Windows 只合成螢幕上的那個桌面：
+Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪製的視窗（Qt、Chromium、Electron、
+遊戲）在那裡沒有畫面，擷取結果是空白。請改讀它的控制項（這些工具組都會回應），或改用 ``offscreen``。
+
+**offscreen。** 給以 GPU 繪製的應用程式，所有視窗都擷取得到。程式跑在使用者自己的桌面上，
+畫面因此存在，而它的視窗被移到看不到的地方：
+
+* 程式以最小化、不啟用的狀態啟動，第一個視窗在移動期間套上空的視窗區域，
+  直接還原到所有螢幕右緣之外的位置：從來不會畫到螢幕上。視窗事件 hook 會把它在螢幕上建立、
+  或移進螢幕的任何視窗移出去，每秒五次的巡檢會抓到沒有事件通知的視窗。
+* 它的視窗若拿走前景，前景會立刻還給使用者原本的視窗，之後兩秒內持續檢查。
+* 它的視窗不會出現在工作列上。
+* session 開著時，螢幕不會自動關閉。螢幕關閉或工作階段鎖定時 Windows 不合成任何東西，
+  以 GPU 繪製的視窗擷取會是空白；螢幕關了之後無法再喚醒，所以請在螢幕開著、工作階段未鎖定時開啟 session。
+
+在 Windows 11 上用另一個行程監看的實測：有 OpenGL 區域的 Qt 視窗從未畫到螢幕上、也從未拿著前景。
+以 ``chromium=True`` 啟動的 Edge 從未出現在螢幕上；啟動時拿走前景約 0.1 秒，
+設定或觸發網頁元素時拿走 10-50 毫秒，每次都立刻還回去。
+
+兩種模式中啟動的一切都收進 job object，關閉 session 會連同子程序一起結束；
+所有碰到視窗的呼叫都由同一條執行緒以實體像素執行。
+
+觀看與操作
+----------
+
+* **畫面**\ 來自 ``PrintWindow``。絕不以 ``BitBlt`` 複製視窗的 DC：在沒有顯示的桌面上，
+  那會讀到使用者真正的螢幕。``blank`` 表示客戶區只有一種顏色。
+* **控制項**\ 透過 UI Automation 讀取：角色、名稱、值、是否啟用，以及在畫面座標中的矩形與中心點。
+* **點擊、文字與按鍵**\ 以訊息投遞給視窗：點擊位置的滑鼠移動與按鍵、文字用 ``WM_CHAR``、
   具名按鍵用 ``WM_KEYDOWN``／``WM_KEYUP``。絕不使用 ``SendInput``：它只會送到使用者正在看的桌面。
-* 視窗畫面來自 ``PrintWindow``。絕不以 ``BitBlt`` 複製視窗的 DC：在沒有顯示的桌面上，
-  那會讀到使用者真正的螢幕。
-* 控制項透過 UI Automation 讀取：角色、名稱、值、是否啟用，以及在畫面座標中的矩形與中心點。
+  文字與按鍵送到持有鍵盤焦點的控制項；從未啟用過的視窗（offscreen）沒有焦點，
+  所以送到上一次點擊的位置，並先告訴它已取得焦點。
+* **set_text** 與 **invoke** 改用 UI Automation：在畫面上的某一點設定輸入框的值，
+  或按下按鈕、切換核取方塊、選取項目。不輸入也不點擊，所以在輸入無效的地方也能用
+  （Chromium 網頁只在視窗有焦點時接受投遞的按鍵），點擊時會自己啟用的程式也會留在背景。
+* **Chromium。** 以 ``chromium=True`` 啟動 Chrome、Edge 或其他 Chromium 瀏覽器：網頁會開放給
+  UI Automation、沒有被顯示時仍持續繪製，offscreen 模式下會直接在停放位置開啟
+  （它自己決定視窗位置，不會以最小化啟動）。
 
 限制
 ----
 
-* **空白畫面。** Qt、Chromium、Electron 等透過自己的 GPU 表面繪製的視窗，在隱藏桌面上不會為
-  ``PrintWindow`` 繪製。擷取結果會標示（``blank``），請改讀視窗的控制項，這些工具組都會回應。
-  Win32、WinForms 與 Tk 視窗可以正常擷取。
-* **有些工具組忽略點擊。** Tk 的按鈕會忽略投遞的點擊（它檢查真正的指標），請用 ``tab``
-  移動焦點再按 ``space``。
-* **不支援組合鍵。** 投遞的按鍵訊息不會改變鍵盤狀態，所以送不出 ``ctrl+s``；請改用應用程式的選單，
-  或不帶修飾鍵的按鍵。
-* 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在那裡無法運作。
+* **有些工具組忽略點擊。** Tk 的按鈕會忽略投遞的點擊（它檢查真正的指標）：請用 ``invoke``，
+  或用 ``tab`` 移動焦點再按 ``space``。
+* **不支援組合鍵。** 投遞的按鍵訊息不會改變鍵盤狀態，所以送不出 ``ctrl+s``；
+  請改用應用程式的選單、不帶修飾鍵的按鍵或 ``invoke``。
+* 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 
 在 Python 中使用
 ----------------
@@ -39,25 +67,24 @@ AutoControl 看得到這些視窗，並用視窗訊息操作它們，所以 AI a
 
     import je_auto_control as ac
 
-    with ac.BackgroundDesktop() as desk:
-        desk.launch(["notepad.exe"])
+    with ac.BackgroundDesktop(mode="offscreen") as desk:
+        desk.launch(["my_qt_app.exe"])
         window = desk.windows()[0]["window"]          # 等視窗出現
-        desk.type_text(window, "hello from a hidden desktop")
         picture = desk.capture(window)                 # picture.image 是 Pillow 影像
         controls = desk.controls(window)
-        for control in controls:
-            print(control["role"], control["name"], control["center"])
+        field = next(c for c in controls if c["role"] == "edit")
+        desk.set_text(window, *field["center"], "hello")
         button = next(c for c in controls if c["role"] == "button")
-        desk.click(window, *button["center"])          # 畫面座標
-        desk.press_key(window, "enter")
+        desk.invoke(window, *button["center"])         # 或 desk.click(...)：畫面座標
 
-session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：``open_background_desktop``、
-``background_launch``、``background_windows``、``background_capture``、``background_click``、
-``background_type``、``background_press_key``、``background_controls``、
+session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
+``open_background_desktop(name=None, mode="hidden")``、``background_launch``、
+``background_windows``、``background_capture``、``background_click``、``background_type``、
+``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
 ``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
 
 ``window`` 參數可以是視窗清單中的 handle、標題包含的文字，或省略以選最前面有標題的視窗。
-只會選到該桌面上的視窗，所以任何輸入都到不了使用者自己的視窗。
+只會選到該 session 的視窗（它的桌面，或 offscreen 模式下它的程式），所以任何輸入都到不了使用者自己的視窗。
 
 動作檔
 ------
@@ -65,7 +92,7 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
 .. code-block:: json
 
     [
-      ["AC_background_desktop_open", {"name": "notes-test"}],
+      ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
@@ -73,19 +100,20 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
     ]
 
 指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_windows``、
-``_capture``、``_click``、``_type``、``_key`` 與 ``_controls``。Script Builder 把它們列在
-**Background Desktop** 分類下。
+``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
+Script Builder 把它們列在 **Background Desktop** 分類下。
 
 MCP
 ---
 
-同樣的十個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
-``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會提示改讀控制項。
-啟動、點擊、輸入、按鍵與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+同樣的十二個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
+啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 
 GUI
 ---
 
-**背景桌面** 分頁（自動化引擎）持有一個桌面。它的「操作」選單可以開啟與關閉桌面、啟動分頁中輸入的命令列、
-重新整理視窗清單、擷取選取的視窗、讀取控制項，以及輸入分頁中的文字或按下分頁中的按鍵。
+**背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
+啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）、重新整理視窗清單、擷取選取的視窗、
+讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
 點擊畫面就會在視窗的那個位置點一下。關閉分頁會一併關閉它的桌面。

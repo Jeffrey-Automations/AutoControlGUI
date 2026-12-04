@@ -16,9 +16,9 @@ def _commands() -> Any:
     return commands
 
 
-def open_desktop(name: Any = None) -> Dict[str, Any]:
+def open_desktop(name: Any = None, mode: str = "hidden") -> Dict[str, Any]:
     """Open a background desktop."""
-    return _commands().ac_open(name)
+    return _commands().ac_open(name, mode)
 
 
 def close_desktop(session: str) -> Dict[str, Any]:
@@ -31,9 +31,9 @@ def list_desktops() -> Dict[str, Any]:
     return _commands().ac_list()
 
 
-def launch(session: str, argv: List[str], working_directory: Any = None) -> Dict[str, Any]:
+def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop."""
-    return _commands().ac_launch(session, argv, working_directory)
+    return _commands().ac_launch(session, argv, working_directory, chromium)
 
 
 def windows(session: str) -> Dict[str, Any]:
@@ -47,8 +47,10 @@ def capture(session: str, window: Any = None) -> List[MCPContent]:
     image = result.pop("png_base64")
     facts = ", ".join(f"{key}={value}" for key, value in result.items())
     if result.get("blank"):
-        facts += (" -- the window did not paint for the capture (Qt, Chromium and GPU windows do not on a "
-                  "background desktop): read it with ac_background_desktop_controls")
+        facts += (" -- the window did not paint for the capture. On a hidden desktop Qt, Chromium and other "
+                  "GPU-drawn windows never do: read ac_background_desktop_controls, or open the desktop with "
+                  "mode=offscreen. Off-screen it means the user's display is off or the session is locked, "
+                  "when Windows composes nothing; the controls still read.")
     return [MCPContent.image_block(image), MCPContent.text_block(facts)]
 
 
@@ -68,6 +70,16 @@ def press_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
     return _commands().ac_key(session, key, window)
 
 
+def set_text(session: str, x: int, y: int, text: str, window: Any = None) -> Dict[str, Any]:
+    """Set a control's text through UI Automation."""
+    return _commands().ac_set_text(session, x, y, text, window)
+
+
+def invoke(session: str, x: int, y: int, window: Any = None) -> Dict[str, Any]:
+    """Press, flip or choose a control through UI Automation."""
+    return _commands().ac_invoke(session, x, y, window)
+
+
 def controls(session: str, window: Any = None, max_depth: int = 8, max_nodes: int = 400) -> Dict[str, Any]:
     """A window's controls through UI Automation."""
     return _commands().ac_controls(session, window, max_depth, max_nodes)
@@ -78,9 +90,14 @@ def background_desktop_tools() -> List[MCPTool]:
     return [
         MCPTool(
             name="ac_background_desktop_open",
-            description=("Open a hidden Windows desktop for testing an application without touching the "
-                         "user's screen, cursor or keyboard focus. Returns {session}. Windows only."),
-            input_schema=schema({"name": {"type": "string"}}),
+            description=("Open a background desktop for testing an application without touching the "
+                         "user's screen, cursor or keyboard focus. Returns {session}. Windows only. "
+                         "mode=hidden (default): a desktop of its own. mode=offscreen: for Qt, Chromium, "
+                         "Electron and other GPU-drawn apps, which capture blank when hidden; their windows "
+                         "run on the user's desktop parked past the screens' edge, off the taskbar, and "
+                         "focus is handed back if they take it."),
+            input_schema=schema({"name": {"type": "string"},
+                                 "mode": {"type": "string", "enum": ["hidden", "offscreen"]}}),
             handler=open_desktop, annotations=SIDE_EFFECT_ONLY,
         ),
         MCPTool(
@@ -97,9 +114,12 @@ def background_desktop_tools() -> List[MCPTool]:
         MCPTool(
             name="ac_background_desktop_launch",
             description=("Start a program on a background desktop from an argv list (no shell); its windows "
-                         "open there. Returns {pid}."),
+                         "open there. Returns {pid}. chromium=true for Chrome, Edge or another Chromium "
+                         "browser: exposes its page to ac_background_desktop_controls, keeps it drawing and, "
+                         "off-screen, opens it at the parking place."),
             input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
-                                 "working_directory": {"type": "string", "format": "path"}},
+                                 "working_directory": {"type": "string", "format": "path"},
+                                 "chromium": {"type": "boolean"}},
                                 required=["session", "argv"]),
             handler=launch, annotations=DESTRUCTIVE,
         ),
@@ -143,6 +163,26 @@ def background_desktop_tools() -> List[MCPTool]:
             input_schema=schema({"session": _SESSION, "key": {"type": "string"}, "window": _WINDOW},
                                 required=["session", "key"]),
             handler=press_key, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_set_text",
+            description=("Set the text of the control at (x, y) of a window's picture through UI Automation "
+                         "(a control's center from ac_background_desktop_controls). Moves no focus; use it "
+                         "where typing does not land, as in a Chromium page."),
+            input_schema=schema({"session": _SESSION, "x": {"type": "integer"}, "y": {"type": "integer"},
+                                 "text": {"type": "string"}, "window": _WINDOW},
+                                required=["session", "x", "y", "text"]),
+            handler=set_text, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_invoke",
+            description=("Press the button, flip the check box or choose the item at (x, y) of a window's "
+                         "picture through UI Automation. Unlike a click it activates nothing, so the program "
+                         "does not take the keyboard focus."),
+            input_schema=schema({"session": _SESSION, "x": {"type": "integer"}, "y": {"type": "integer"},
+                                 "window": _WINDOW},
+                                required=["session", "x", "y"]),
+            handler=invoke, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_controls",

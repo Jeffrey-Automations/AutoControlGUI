@@ -2256,9 +2256,17 @@ japanese_word_dict.update({
     "bgd_col_size": "サイズ",
     "bgd_status_closed": "バックグラウンドデスクトップは開いていません。「アクション」メニューから開いてください。",
     "bgd_status_open": "バックグラウンドデスクトップ {name}: ウィンドウ {count} 個。",
-    "bgd_status_blank": "このウィンドウは隠しデスクトップでは自分で描画しないため、代わりにコントロールを一覧します。",
+    "bgd_status_blank": ("このウィンドウは隠しデスクトップでは自分で描画しないため、代わりにコントロールを一覧します。"
+                         "画面外モードで開くと表示されます。"),
     "bgd_status_busy": "前のコマンドをまだ実行中です。",
     "bgd_status_error": "失敗",
     "bgd_click_hint": "画像をクリックすると、ウィンドウのその位置をクリックします。",
     "bgd_unsupported": "バックグラウンドデスクトップは Windows 専用です。",
+    "bgd_mode_label": "モード:",
+    "bgd_mode_hidden": "隠しデスクトップ（画面に一切触れない）",
+    "bgd_mode_offscreen": "画面外（GPU で描くアプリ向け: Qt、Chromium、ゲーム）",
+    "bgd_chromium_label": "Chromium ブラウザー（必要なスイッチを付ける）",
+    "bgd_set_text_btn": "選択したコントロールに文字を設定",
+    "bgd_invoke_btn": "選択したコントロールを実行",
+    "bgd_no_control": "先に一覧からコントロールを選んでください。",
 })

@@ -36,14 +36,15 @@ class _FakeDesktop:
 
     created = 0
 
-    def __init__(self, name=None) -> None:
+    def __init__(self, name=None, mode="hidden") -> None:
         _FakeDesktop.created += 1
         self.name = name or f"fake-{_FakeDesktop.created}"
+        self.mode = mode
         self.calls = []
         self.closed = False
 
-    def launch(self, argv, working_directory=None):
-        self.calls.append(("launch", list(argv), working_directory))
+    def launch(self, argv, working_directory=None, chromium=False):
+        self.calls.append(("launch", list(argv), working_directory, chromium))
         return {"pid": 42, "argv": list(argv), "desktop": self.name}
 
     def processes(self):
@@ -68,6 +69,14 @@ class _FakeDesktop:
         self.calls.append(("key", window, key))
         return {"window": 7, "key": key}
 
+    def set_text(self, window, x, y, text):
+        self.calls.append(("set_text", window, x, y, text))
+        return {"done": "set_text"}
+
+    def invoke(self, window, x, y):
+        self.calls.append(("invoke", window, x, y))
+        return {"done": "invoke"}
+
     def controls(self, window, max_depth, max_nodes):
         self.calls.append(("controls", window, max_depth, max_nodes))
         return [{"depth": 0, "role": "window", "name": "Target"}]
@@ -86,9 +95,11 @@ def fake_sessions(monkeypatch):
 
 
 def test_a_session_is_opened_used_and_closed_by_name(fake_sessions):
-    session = sessions.open_background_desktop()["session"]
+    opened = sessions.open_background_desktop(mode="offscreen")
+    session = opened["session"]
+    assert opened["mode"] == "offscreen"
     assert sessions.background_launch(session, ["app.exe", "--flag"])["pid"] == 42
-    assert sessions.list_background_desktops() == [{"session": session, "processes": [
+    assert sessions.list_background_desktops() == [{"session": session, "mode": "offscreen", "processes": [
         {"pid": 42, "running": True, "exit_code": None}]}]
     assert sessions.close_background_desktop(session)["closed"] is True
     assert sessions.list_background_desktops() == []
@@ -121,8 +132,13 @@ def test_commands_coerce_their_json_arguments(fake_sessions):
     session = commands.ac_open()["session"]
     commands.ac_click(session, "12", 30.0, window="Target", double=1)
     commands.ac_controls(session, max_depth="3", max_nodes=9)
+    commands.ac_set_text(session, "4", 5, "hi")
+    commands.ac_invoke(session, 6, "7", window="Target")
+    commands.ac_launch(session, ["browser.exe"], chromium=1)
     fake = sessions._session(session)  # pylint: disable=protected-access  # reason: inspect the stand-in
-    assert fake.calls == [("click", "Target", 12, 30, "left", True), ("controls", None, 3, 9)]
+    assert fake.calls == [("click", "Target", 12, 30, "left", True), ("controls", None, 3, 9),
+                          ("set_text", None, 4, 5, "hi"), ("invoke", "Target", 6, 7),
+                          ("launch", ["browser.exe"], None, True)]
     with pytest.raises(BackgroundDesktopError):
         commands.ac_launch(session, "notepad.exe --one-string")
 
@@ -137,13 +153,19 @@ def test_every_command_is_registered_with_the_executor():
 def test_mcp_tools_mark_what_acts_as_destructive(fake_sessions):
     from je_auto_control.utils.mcp_server.tools import build_default_tool_registry
     tools = {tool.name: tool for tool in build_default_tool_registry(read_only=False, aliases=False)}
-    for name in ("launch", "click", "type", "key", "close"):
+    for name in ("launch", "click", "type", "key", "close", "set_text", "invoke"):
         assert tools[f"ac_background_desktop_{name}"].annotations.destructive
     for name in ("list", "windows", "capture", "controls"):
         assert tools[f"ac_background_desktop_{name}"].annotations.read_only
     session = sessions.open_background_desktop()["session"]
     blocks = tools["ac_background_desktop_capture"].handler(session=session)
     assert [block.type for block in blocks] == ["image", "text"]
+
+
+@pytest.mark.skipif(not _WINDOWS, reason="Win32 desktops")
+def test_an_unknown_mode_is_refused():
+    with pytest.raises(BackgroundDesktopError, match="mode"):
+        desktop.BackgroundDesktop(mode="elsewhere")
 
 
 def test_elsewhere_than_windows_it_says_why(monkeypatch):
@@ -182,6 +204,7 @@ entry = tk.Entry(root); entry.pack(); entry.focus_set()
 def save():
     open(sys.argv[1], "w", encoding="utf-8").write(entry.get()); root.destroy()
 tk.Button(root, text="Save", command=save).pack()
+entry.bind("<Return>", lambda _event: save())
 root.after(20000, root.destroy); root.mainloop()
 '''
 
@@ -222,3 +245,53 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
         assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "typed unseen"
     assert hidden.closed
     assert user32.GetForegroundWindow() == foreground
+
+
+def _parked_past_the_screens(hwnd: int) -> bool:
+    """Whether a window lies wholly right of every screen, both measured in physical pixels."""
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    previous = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    try:
+        rect = wintypes.RECT()
+        user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect))
+        return rect.left >= user32.GetSystemMetrics(76) + user32.GetSystemMetrics(78)
+    finally:
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(previous))
+
+
+@pytest.mark.skipif(not _WINDOWS, reason="off-screen parking is a Windows feature")
+def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tmp_path):
+    pytest.importorskip("tkinter")
+    if subprocess.run([sys.executable, "-c", "import tkinter; tkinter.Tcl()"],  # nosec B603  # reason: literal
+                      capture_output=True, timeout=30).returncode != 0:
+        pytest.skip("this interpreter's Tk does not start")
+    script, saved = tmp_path / "target.py", tmp_path / "saved.txt"
+    script.write_text(_TK_TARGET, encoding="utf-8")
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    with desktop.BackgroundDesktop(mode="offscreen") as parked:
+        assert "--force-renderer-accessibility" in parked.chromium_flags()
+        assert any(flag.startswith("--window-position=") for flag in parked.chromium_flags())
+        pid = parked.launch([sys.executable, str(script), str(saved)])["pid"]
+        window = _poll(lambda: next((w for w in parked.windows() if w["title"] == "ac-background-desktop-test"),
+                                    None))
+        assert window, parked.windows()
+        hwnd = window["window"]
+        shown = ctypes.c_void_p(hwnd)
+        assert _poll(lambda: user32.IsWindowVisible(shown) and not user32.IsIconic(shown))
+        assert _poll(lambda: _parked_past_the_screens(hwnd))
+        time.sleep(0.5)
+        assert not parked.capture(hwnd).blank
+        owner = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(owner))
+        assert owner.value != pid
+        # A window never activated has no keyboard focus: typing goes where the last click went.
+        field = next(c for c in parked.controls(hwnd) if c["depth"] >= 2 and c["rect"][2] > 100
+                     and 10 < c["rect"][3] < 40 and c["role"] in ("pane", "edit"))
+        parked.click(hwnd, *field["center"])
+        parked.type_text(hwnd, "parked")
+        parked.press_key(hwnd, "enter")
+        assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"

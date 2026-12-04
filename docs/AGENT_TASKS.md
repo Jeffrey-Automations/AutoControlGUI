@@ -250,7 +250,8 @@ using. For testing an application by hand, `BackgroundDesktop` avoids the wait a
 a hidden desktop, launches the application there and drives it by posted window messages, so the
 user's cursor, keyboard focus and foreground window never change. Agents reach it through the
 `ac_background_desktop_*` MCP tools or the `AC_background_desktop_*` commands; GPU-drawn windows
-capture blank there and are read through `ac_background_desktop_controls` instead. It is a separate
+capture blank on the hidden desktop, so `mode=offscreen` runs them on the user's desktop parked past the
+screens' edge, with the focus handed back if they take it. It is a separate
 surface, not a managed-task target: it grants no task authority and records no task receipts. See
 `docs/source/Eng/doc/background_desktop/background_desktop_doc.rst`.
 

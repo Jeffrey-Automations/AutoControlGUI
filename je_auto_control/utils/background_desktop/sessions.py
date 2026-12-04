@@ -24,16 +24,20 @@ _sessions: Dict[str, BackgroundDesktop] = {}
 _lock = threading.Lock()
 
 
-def open_background_desktop(name: Optional[str] = None) -> Dict[str, Any]:
-    """Open a background desktop and keep it; ``session`` names it in every later call."""
+def open_background_desktop(name: Optional[str] = None, mode: str = "hidden") -> Dict[str, Any]:
+    """Open a background desktop and keep it; ``session`` names it in every later call.
+
+    ``mode="offscreen"`` is for applications that draw through the GPU (Qt, Chromium, games), which
+    capture blank on a hidden desktop: see :mod:`~je_auto_control.utils.background_desktop.desktop`.
+    """
     with _lock:
         if len(_sessions) >= MAX_SESSIONS:
             raise BackgroundDesktopError(f"{MAX_SESSIONS} background desktops are open already; close one first")
         if name and name in _sessions:
             raise BackgroundDesktopError(f"background desktop {name!r} is open already")
-        desktop = BackgroundDesktop(name or None)
+        desktop = BackgroundDesktop(name or None, mode)
         _sessions[desktop.name] = desktop
-    return {"session": desktop.name}
+    return {"session": desktop.name, "mode": desktop.mode}
 
 
 def _session(session: str) -> BackgroundDesktop:
@@ -67,13 +71,15 @@ def list_background_desktops() -> List[Dict[str, Any]]:
     """The open background desktops and the programs launched on each."""
     with _lock:
         desktops = list(_sessions.values())
-    return [{"session": desktop.name, "processes": desktop.processes()} for desktop in desktops]
+    return [{"session": desktop.name, "mode": desktop.mode, "processes": desktop.processes()}
+            for desktop in desktops]
 
 
-def background_launch(session: str, argv: Sequence[Any],
-                      working_directory: Optional[str] = None) -> Dict[str, Any]:
-    """Start a program on a background desktop (argv list, no shell)."""
-    return _session(session).launch(argv, working_directory)
+def background_launch(session: str, argv: Sequence[Any], working_directory: Optional[str] = None,
+                      chromium: bool = False) -> Dict[str, Any]:
+    """Start a program on a background desktop (argv list, no shell); ``chromium`` adds the switches a
+    Chromium browser needs there."""
+    return _session(session).launch(argv, working_directory, chromium)
 
 
 def background_windows(session: str) -> List[Dict[str, Any]]:
@@ -86,7 +92,8 @@ def background_capture(session: str, window: Any = None, file_path: Optional[str
     """Capture one window; optionally save it as a PNG and/or return it base64-encoded (``png_base64``).
 
     ``blank`` is true when the window did not paint for the capture, as Qt
-    and Chromium windows do not on a background desktop: read its controls.
+    and Chromium windows do not on a hidden desktop: read its controls, or
+    open the desktop with ``mode="offscreen"``.
     """
     capture = _session(session).capture(window)
     result = capture.describe()
@@ -117,6 +124,16 @@ def background_type(session: str, window: Any, text: str) -> Dict[str, Any]:
 def background_press_key(session: str, window: Any, key: str) -> Dict[str, Any]:
     """Press one named key in a window's focused control."""
     return _session(session).press_key(window, key)
+
+
+def background_set_text(session: str, window: Any, x: int, y: int, text: str) -> Dict[str, Any]:
+    """Set the text of the control at (x, y) of a window's picture, through UI Automation."""
+    return _session(session).set_text(window, x, y, text)
+
+
+def background_invoke(session: str, window: Any, x: int, y: int) -> Dict[str, Any]:
+    """Press, flip or choose the control at (x, y) of a window's picture, through UI Automation."""
+    return _session(session).invoke(window, x, y)
 
 
 def background_controls(session: str, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,

@@ -866,15 +866,19 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
 
 ```
 AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
-  → utils/background_desktop/sessions (desktops kept open by name; closed at exit)
-  → BackgroundDesktop: CreateDesktopW + a job object for what it launches
-  → the desktop's own thread (SetThreadDesktop): window list, PrintWindow capture,
-    posted mouse / WM_CHAR / key messages, UI Automation controls
+  → utils/background_desktop/sessions (sessions kept open by name; closed at exit)
+  → BackgroundDesktop(mode): a job object for what it launches, and
+      hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
+      offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows
+                 (park past the screens, hand the focus back, off the taskbar, display kept on)
+  → one thread per session (attached to the hidden desktop; per-monitor DPI aware): window list,
+    PrintWindow capture, posted mouse / WM_CHAR / key messages, UI Automation controls and actions
 ```
 
-Nothing on this path reaches the user's input desktop: no `SendInput`, no `BitBlt` of a window DC
-(on a hidden desktop that reads the real screen), and a window handle is only accepted when it is
-one of that desktop's windows.
+Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window
+DC (on a hidden desktop that reads the real screen), and a window handle is only accepted when it
+belongs to the session (its desktop, or off-screen a process of its job). The off-screen mode exists
+because Windows composes only the desktop on screen: GPU-drawn windows have no picture elsewhere.
 
 ## 5. Extension points
 

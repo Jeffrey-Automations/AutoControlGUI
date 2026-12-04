@@ -14,8 +14,8 @@ from typing import Any, Callable, Dict, List, Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QImage, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
-    QFormLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QSplitter, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFormLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSplitter,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
@@ -27,6 +27,7 @@ from je_auto_control.utils.background_desktop.desktop import background_desktop_
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 _COLUMNS = ("window", "title", "pid", "size")
+_MODES = ("hidden", "offscreen")
 #: The widest the window's picture is shown; a click is scaled back by the same factor.
 _PREVIEW_WIDTH = 640
 
@@ -80,7 +81,10 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._text, self._key = QLineEdit(), QLineEdit("enter")
         self._table = QTableWidget(0, len(_COLUMNS))
         self._picture = _Picture()
-        self._controls = QPlainTextEdit()
+        self._controls = QListWidget()
+        self._mode, self._chromium = QComboBox(), QCheckBox()
+        for mode in _MODES:
+            self._mode.addItem(mode, mode)
         self._status = QLabel()
         self._status_text = self._keyed(self._status)
         self._build_layout()
@@ -94,7 +98,9 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
         form = QFormLayout()
+        form.addRow(self._tr(QLabel(), "bgd_mode_label"), self._mode)
         form.addRow(self._tr(QLabel(), "bgd_command_label"), self._command)
+        form.addRow("", self._tr(self._chromium, "bgd_chromium_label"))
         form.addRow(self._tr(QLabel(), "bgd_directory_label"), self._directory)
         form.addRow(self._tr(QLabel(), "bgd_text_label"), self._text)
         form.addRow(self._tr(QLabel(), "bgd_key_label"), self._key)
@@ -103,7 +109,6 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setMaximumHeight(160)
         root.addWidget(Card().add(self._table))
-        self._controls.setReadOnly(True)
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self._picture)
         split.addWidget(self._controls)
@@ -118,6 +123,8 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
 
     def _apply_translations(self) -> None:
         self._table.setHorizontalHeaderLabels([_t(f"bgd_col_{column}") for column in _COLUMNS])
+        for index, mode in enumerate(_MODES):
+            self._mode.setItemText(index, _t(f"bgd_mode_{mode}"))
 
     def retranslate(self) -> None:
         """Show every text again in the chosen language."""
@@ -129,7 +136,9 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         return [
             ("bgd_open_btn", self._open), ("bgd_launch_btn", self._launch), ("bgd_refresh_btn", self._refresh),
             ("bgd_capture_btn", self._capture), ("bgd_controls_btn", self._read_controls),
-            ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key), ("bgd_close_btn", self._close),
+            ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key),
+            ("bgd_set_text_btn", self._set_text_selected), ("bgd_invoke_btn", self._invoke_selected),
+            ("bgd_close_btn", self._close),
         ]
 
     def dispose(self) -> None:
@@ -166,7 +175,8 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
 
     def _open(self) -> None:
         if self._session is None:
-            self._run(sessions.open_background_desktop, self._opened)
+            self._run(functools.partial(sessions.open_background_desktop, None, self._mode.currentData()),
+                      self._opened)
 
     def _opened(self, result: Dict[str, Any]) -> None:
         self._session = result["session"]
@@ -182,7 +192,8 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             self._failed(error)
             return
         directory = self._directory.text().strip() or None
-        self._run(functools.partial(sessions.background_launch, session, argv, directory), self._after_launch)
+        self._run(functools.partial(sessions.background_launch, session, argv, directory,
+                                    self._chromium.isChecked()), self._after_launch)
 
     def _refresh(self) -> None:
         session = self._needs_session()
@@ -220,10 +231,34 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
                       self._show_controls)
 
     def _show_controls(self, controls: List[Dict[str, Any]]) -> None:
-        lines = [f"{'  ' * entry['depth']}{entry['role']} {entry['name']!r}"
-                 f"{'' if entry['value'] is None else ' = ' + repr(entry['value'])} @ {entry['center']}"
-                 for entry in controls]
-        self._controls.setPlainText("\n".join(lines))
+        self._controls.clear()
+        for entry in controls:
+            value = "" if entry["value"] is None else " = " + repr(entry["value"])
+            text = f"{'  ' * entry['depth']}{entry['role']} {entry['name']!r}{value} @ {entry['center']}"
+            item = QListWidgetItem(text)
+            item.setData(Qt.ItemDataRole.UserRole, entry["center"])
+            self._controls.addItem(item)
+
+    def _selected_control(self) -> Optional[List[int]]:
+        item = self._controls.currentItem()
+        center = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        if center is None:
+            self._status_text.show("bgd_no_control")
+        return center
+
+    def _set_text_selected(self) -> None:
+        session, center = self._needs_session(), self._selected_control()
+        if session is not None and center is not None:
+            x, y = center
+            self._run(functools.partial(sessions.background_set_text, session, self._selected_window(), x, y,
+                                        self._text.text()), self._after_input)
+
+    def _invoke_selected(self) -> None:
+        session, center = self._needs_session(), self._selected_control()
+        if session is not None and center is not None:
+            x, y = center
+            self._run(functools.partial(sessions.background_invoke, session, self._selected_window(), x, y),
+                      self._after_input)
 
     def _click_at(self, x: int, y: int) -> None:
         session = self._needs_session()

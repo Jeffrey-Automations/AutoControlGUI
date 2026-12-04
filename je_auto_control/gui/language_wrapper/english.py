@@ -2263,9 +2263,17 @@ english_word_dict.update({
     "bgd_col_size": "Size",
     "bgd_status_closed": "No background desktop is open. Open one from the Actions menu.",
     "bgd_status_open": "Background desktop {name}: {count} window(s).",
-    "bgd_status_blank": "This window does not draw itself on a hidden desktop, so its controls are listed instead.",
+    "bgd_status_blank": ("This window does not draw itself on a hidden desktop; "
+                         "its controls are listed instead. Open the desktop in off-screen mode to see it."),
     "bgd_status_busy": "Still working on the last command.",
     "bgd_status_error": "Failed",
     "bgd_click_hint": "Click the picture to click the window at that spot.",
     "bgd_unsupported": "Background desktops need Windows.",
+    "bgd_mode_label": "Mode:",
+    "bgd_mode_hidden": "Hidden desktop (never touches your screen)",
+    "bgd_mode_offscreen": "Off-screen (for GPU-drawn apps: Qt, Chromium, games)",
+    "bgd_chromium_label": "Chromium browser (add the switches it needs)",
+    "bgd_set_text_btn": "Set text in selected control",
+    "bgd_invoke_btn": "Invoke selected control",
+    "bgd_no_control": "Select a control in the list first.",
 })

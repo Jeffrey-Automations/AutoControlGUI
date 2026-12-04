@@ -27,12 +27,35 @@ DIB_RGB_COLORS = 0
 BI_RGB = 0
 
 WM_MOUSEMOVE = 0x0200
+WM_SETFOCUS = 0x0007
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_CHAR = 0x0102
 MAPVK_VK_TO_VSC = 0
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                                  wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+
+STARTF_USESHOWWINDOW = 0x00000001
+STARTF_USEPOSITION = 0x00000004
+SW_SHOWNOACTIVATE = 4
+SW_SHOWMINNOACTIVE = 7
+EVENT_SYSTEM_FOREGROUND = 0x0003
+EVENT_OBJECT_CREATE = 0x8000
+EVENT_OBJECT_SHOW = 0x8002
+EVENT_OBJECT_LOCATIONCHANGE = 0x800B
+WINEVENT_OUTOFCONTEXT = 0x0000
+WINEVENT_SKIPOWNPROCESS = 0x0002
+WM_TIMER = 0x0113
+OBJID_WINDOW = 0
+WM_QUIT = 0x0012
+GWL_STYLE = -16
+WS_CHILD = 0x40000000
+SWP_ASYNCWINDOWPOS = 0x4000
+SWP_PARK = 0x0001 | 0x0004 | 0x0010 | 0x0200 | SWP_ASYNCWINDOWPOS   # NOSIZE|NOZORDER|NOACTIVATE|NOOWNERZORDER
+SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 class StartupInfo(ctypes.Structure):
@@ -84,6 +107,14 @@ class ExtendedLimits(ctypes.Structure):
                 ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
 
+class WindowPlacement(ctypes.Structure):
+    """``WINDOWPLACEMENT``: where a window goes when restored, and how it is shown."""
+
+    _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("showCmd", wintypes.UINT),
+                ("ptMinPosition", wintypes.POINT), ("ptMaxPosition", wintypes.POINT),
+                ("rcNormalPosition", wintypes.RECT)]
+
+
 class BitmapInfoHeader(ctypes.Structure):
     """``BITMAPINFOHEADER`` for a 32-bit top-down DIB."""
 
@@ -132,6 +163,27 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.GetWindowDC, wintypes.HDC, hwnd)
     _declare(user32.ReleaseDC, ctypes.c_int, hwnd, wintypes.HDC)
     _declare(user32.PrintWindow, bool_, hwnd, wintypes.HDC, uint)
+    _declare(user32.EnumWindows, bool_, WNDENUMPROC, wintypes.LPARAM)
+    _declare(user32.SetWinEventHook, wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE,
+             WINEVENTPROC, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD)
+    _declare(user32.UnhookWinEvent, bool_, wintypes.HANDLE)
+    _declare(user32.SetTimer, ctypes.c_size_t, hwnd, ctypes.c_size_t, uint, ctypes.c_void_p)
+    _declare(user32.KillTimer, bool_, hwnd, ctypes.c_size_t)
+    _declare(user32.GetMessageW, ctypes.c_int, ctypes.POINTER(wintypes.MSG), hwnd, uint, uint)
+    _declare(user32.DispatchMessageW, wintypes.LPARAM, ctypes.POINTER(wintypes.MSG))
+    _declare(user32.PostThreadMessageW, bool_, wintypes.DWORD, uint, wintypes.WPARAM, wintypes.LPARAM)
+    _declare(user32.SetWindowPos, bool_, hwnd, hwnd, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, uint)
+    _declare(user32.GetSystemMetrics, ctypes.c_int, ctypes.c_int)
+    _declare(user32.IsIconic, bool_, hwnd)
+    _declare(user32.SetWindowRgn, ctypes.c_int, hwnd, wintypes.HRGN, bool_)
+    _declare(user32.GetWindowRgn, ctypes.c_int, hwnd, wintypes.HRGN)
+    _declare(user32.GetWindowPlacement, bool_, hwnd, ctypes.POINTER(WindowPlacement))
+    _declare(user32.SetWindowPlacement, bool_, hwnd, ctypes.POINTER(WindowPlacement))
+    _declare(user32.SetThreadDpiAwarenessContext, ctypes.c_void_p, ctypes.c_void_p)
+    _declare(user32.GetWindowLongPtrW, ctypes.c_ssize_t, hwnd, ctypes.c_int)
+    _declare(user32.GetForegroundWindow, hwnd)
+    _declare(user32.SetForegroundWindow, bool_, hwnd)
+    _declare(user32.AttachThreadInput, bool_, wintypes.DWORD, wintypes.DWORD, bool_)
 
 
 def _declare_gdi32(gdi32: Any) -> None:
@@ -141,6 +193,7 @@ def _declare_gdi32(gdi32: Any) -> None:
     _declare(gdi32.SelectObject, wintypes.HGDIOBJ, hdc, wintypes.HGDIOBJ)
     _declare(gdi32.DeleteObject, wintypes.BOOL, wintypes.HGDIOBJ)
     _declare(gdi32.DeleteDC, wintypes.BOOL, hdc)
+    _declare(gdi32.CreateRectRgn, wintypes.HRGN, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int)
     _declare(gdi32.GetDIBits, ctypes.c_int, hdc, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
              ctypes.c_void_p, wintypes.UINT)
 
@@ -158,6 +211,10 @@ def _declare_kernel32(kernel32: Any) -> None:
     _declare(kernel32.TerminateProcess, bool_, handle, wintypes.UINT)
     _declare(kernel32.GetExitCodeProcess, bool_, handle, ctypes.POINTER(wintypes.DWORD))
     _declare(kernel32.CloseHandle, bool_, handle)
+    _declare(kernel32.OpenProcess, handle, wintypes.DWORD, bool_, wintypes.DWORD)
+    _declare(kernel32.IsProcessInJob, bool_, handle, handle, ctypes.POINTER(bool_))
+    _declare(kernel32.GetCurrentThreadId, wintypes.DWORD)
+    _declare(kernel32.SetThreadExecutionState, wintypes.DWORD, wintypes.DWORD)
 
 
 @lru_cache(maxsize=1)
