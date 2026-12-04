@@ -277,8 +277,10 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
     """Hidden Windows desktops: launch an application there and see and drive it without the user's screen."""
     specs.extend((
         CommandSpec("AC_background_desktop_open", _BACKGROUND_DESKTOP, "Open Background Desktop",
-                    fields=(FieldSpec("name", FieldType.STRING, optional=True),),
-                    description="Open a hidden desktop (Windows); returns the session the other commands name."),
+                    fields=(FieldSpec("name", FieldType.STRING, optional=True),
+                            FieldSpec("mode", FieldType.ENUM, optional=True, default="hidden",
+                                      choices=("hidden", "offscreen"))),
+                    description="Open a background desktop (Windows); offscreen captures GPU-drawn apps."),
         CommandSpec("AC_background_desktop_close", _BACKGROUND_DESKTOP, "Close Background Desktop",
                     fields=_background_session(),
                     description="Close it, killing every program launched there."),
@@ -287,7 +289,8 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
         CommandSpec("AC_background_desktop_launch", _BACKGROUND_DESKTOP, "Launch on Background Desktop",
                     fields=_background_session(
                         FieldSpec("argv", FieldType.JSON, placeholder='["notepad.exe"]'),
-                        FieldSpec("working_directory", FieldType.FILE_PATH, optional=True)),
+                        FieldSpec("working_directory", FieldType.FILE_PATH, optional=True),
+                        FieldSpec("chromium", FieldType.BOOL, optional=True, default=False)),
                     description="Start a program there from an argv list (no shell)."),
         CommandSpec("AC_background_desktop_windows", _BACKGROUND_DESKTOP, "Background Desktop Windows",
                     fields=_background_session(),
@@ -312,6 +315,14 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                     fields=_background_session(FieldSpec("key", FieldType.STRING, placeholder="enter"),
                                                _background_window()),
                     description="Press one named key in the window's focused control."),
+        CommandSpec("AC_background_desktop_set_text", _BACKGROUND_DESKTOP, "Set Text in Background Window",
+                    fields=_background_session(FieldSpec("x", FieldType.INT), FieldSpec("y", FieldType.INT),
+                                               FieldSpec("text", FieldType.STRING), _background_window()),
+                    description="Set the control's text at x, y through UI Automation (no typing, no focus)."),
+        CommandSpec("AC_background_desktop_invoke", _BACKGROUND_DESKTOP, "Invoke in Background Window",
+                    fields=_background_session(FieldSpec("x", FieldType.INT), FieldSpec("y", FieldType.INT),
+                                               _background_window()),
+                    description="Press, flip or choose the control at x, y through UI Automation."),
         CommandSpec("AC_background_desktop_controls", _BACKGROUND_DESKTOP, "Background Window Controls",
                     fields=_background_session(
                         _background_window(),

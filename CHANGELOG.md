@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Background desktops gained `mode="offscreen"` for GPU-drawn applications (Qt, Chromium, games), which
+  capture blank on a hidden desktop: the program runs on the user's desktop with its windows parked past
+  the screens' edge, off the taskbar, the focus handed back and the display kept on. New `set_text` /
+  `invoke` (`AC_background_desktop_set_text` / `_invoke`, the matching MCP tools) act through UI
+  Automation; `launch(..., chromium=True)` adds the switches a Chromium browser needs. Clicks remember
+  where they landed, and text and keys go there in a window that has never had the focus.
+
 - Added background desktops (Windows): `BackgroundDesktop` and the `open_background_desktop` /
   `background_*` session functions, ten `AC_background_desktop_*` commands, the matching
   `ac_background_desktop_*` MCP tools and a Background Desktop tab. Applications launched there are

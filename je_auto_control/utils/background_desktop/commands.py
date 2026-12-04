@@ -12,9 +12,10 @@ def _argv(argv: Any) -> List[str]:
     return [str(part) for part in argv or []]
 
 
-def ac_open(name: Optional[str] = None) -> Dict[str, Any]:
-    """``AC_background_desktop_open``: open a background desktop; returns its ``session``."""
-    return sessions.open_background_desktop(name)
+def ac_open(name: Optional[str] = None, mode: str = "hidden") -> Dict[str, Any]:
+    """``AC_background_desktop_open``: open a background desktop (``hidden`` or ``offscreen``); returns its
+    ``session``."""
+    return sessions.open_background_desktop(name, str(mode))
 
 
 def ac_close(session: str) -> Dict[str, Any]:
@@ -27,9 +28,10 @@ def ac_list() -> Dict[str, Any]:
     return {"desktops": sessions.list_background_desktops()}
 
 
-def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None) -> Dict[str, Any]:
+def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None,
+              chromium: Any = False) -> Dict[str, Any]:
     """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
-    return sessions.background_launch(session, _argv(argv), working_directory)
+    return sessions.background_launch(session, _argv(argv), working_directory, bool(chromium))
 
 
 def ac_windows(session: str) -> Dict[str, Any]:
@@ -59,6 +61,16 @@ def ac_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
     return sessions.background_press_key(session, window, str(key))
 
 
+def ac_set_text(session: str, x: Any, y: Any, text: str, window: Any = None) -> Dict[str, Any]:
+    """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""
+    return sessions.background_set_text(session, window, int(x), int(y), str(text))
+
+
+def ac_invoke(session: str, x: Any, y: Any, window: Any = None) -> Dict[str, Any]:
+    """``AC_background_desktop_invoke``: press, flip or choose the control at (x, y) through UI Automation."""
+    return sessions.background_invoke(session, window, int(x), int(y))
+
+
 def ac_controls(session: str, window: Any = None, max_depth: Any = DEFAULT_MAX_DEPTH,
                 max_nodes: Any = DEFAULT_MAX_NODES) -> Dict[str, Any]:
     """``AC_background_desktop_controls``: a window's controls through UI Automation."""
@@ -78,4 +90,6 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_type": ac_type,
         "AC_background_desktop_key": ac_key,
         "AC_background_desktop_controls": ac_controls,
+        "AC_background_desktop_set_text": ac_set_text,
+        "AC_background_desktop_invoke": ac_invoke,
     }

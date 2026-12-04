@@ -2202,9 +2202,17 @@ traditional_chinese_word_dict.update({
     "bgd_col_size": "大小",
     "bgd_status_closed": "還沒有開啟背景桌面，請從「操作」選單開啟。",
     "bgd_status_open": "背景桌面 {name}：{count} 個視窗。",
-    "bgd_status_blank": "這個視窗在隱藏桌面上不會自己畫出畫面，改列出它的控制項。",
+    "bgd_status_blank": ("這個視窗在隱藏桌面上不會自己畫出畫面，改列出它的控制項。"
+                         "用「螢幕外」模式開啟桌面就看得到畫面。"),
     "bgd_status_busy": "上一個指令還在執行。",
     "bgd_status_error": "失敗",
     "bgd_click_hint": "點畫面上的位置，就會在視窗的那個位置點一下。",
     "bgd_unsupported": "背景桌面只支援 Windows。",
+    "bgd_mode_label": "模式：",
+    "bgd_mode_hidden": "隱藏桌面（完全不碰你的畫面）",
+    "bgd_mode_offscreen": "螢幕外（給用 GPU 繪製的程式：Qt、Chromium、遊戲）",
+    "bgd_chromium_label": "Chromium 瀏覽器（加上它需要的參數）",
+    "bgd_set_text_btn": "在選取的控制項設定文字",
+    "bgd_invoke_btn": "觸發選取的控制項",
+    "bgd_no_control": "請先在清單中選一個控制項。",
 })

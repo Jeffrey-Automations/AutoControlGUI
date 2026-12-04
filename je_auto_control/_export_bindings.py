@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '55461d7f206cc9ef1f6fecd2d2beba8679a4807f0ed9e919a204acc016c935f8'
+PUBLIC_ORDER_SHA256 = '4c2124d5eb52d6f99d9e353f488b6c8271f6f2e5fe432b0ae10c547cbce65f6a'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -1465,8 +1465,10 @@ EXPORTS: dict[str, ExportBinding] = {
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
     'background_controls': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_controls'),
     'background_desktop_support': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_desktop_support'),
+    'background_invoke': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_invoke'),
     'background_launch': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_launch'),
     'background_press_key': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_press_key'),
+    'background_set_text': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_set_text'),
     'background_type': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_type'),
     'background_windows': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_windows'),
     'close_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'close_background_desktop'),

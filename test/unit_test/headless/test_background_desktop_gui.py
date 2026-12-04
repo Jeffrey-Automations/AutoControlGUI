@@ -39,9 +39,14 @@ def _png(blank: bool) -> str:
 def fake_sessions(monkeypatch):
     calls = []
     windows = [{"window": 77, "title": "Target", "class_name": "X", "pid": 5, "rect": [0, 0, 60, 40]}]
-    monkeypatch.setattr(sessions, "open_background_desktop", lambda name=None: {"session": "s1"})
+    monkeypatch.setattr(sessions, "open_background_desktop",
+                        lambda name=None, mode="hidden":
+                        calls.append(("open", mode)) or {"session": "s1", "mode": mode})
     monkeypatch.setattr(sessions, "background_launch",
-                        lambda session, argv, directory=None: calls.append(("launch", argv)) or {"pid": 5})
+                        lambda session, argv, directory=None, chromium=False:
+                        calls.append(("launch", argv, chromium)) or {"pid": 5})
+    monkeypatch.setattr(sessions, "background_set_text",
+                        lambda session, window, x, y, text: calls.append(("set_text", x, y, text)) or {})
     monkeypatch.setattr(sessions, "background_windows", lambda session: windows)
     monkeypatch.setattr(sessions, "background_capture",
                         lambda session, window=None, file_path=None, include_image=False: {
@@ -66,14 +71,24 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         "C:\\Program Files\\App\\app.exe", "--x", "C:\\data"]
     tab = BackgroundDesktopTab()
     try:
+        tab._mode.setCurrentIndex(tab._mode.findData("offscreen"))
         _act(tab, "bgd_open_btn")()
         assert _pump(qapp, lambda: tab._session == "s1")
+        assert fake_sessions[0] == ("open", "offscreen")
         tab._command.setText("notepad.exe notes.txt")
+        tab._chromium.setChecked(True)
         _act(tab, "bgd_launch_btn")()
         assert _pump(qapp, lambda: tab._table.rowCount() == 1)
-        assert fake_sessions[0] == ("launch", ["notepad.exe", "notes.txt"])
+        assert fake_sessions[1] == ("launch", ["notepad.exe", "notes.txt"], True)
         _act(tab, "bgd_capture_btn")()
-        assert _pump(qapp, lambda: "typed" in tab._controls.toPlainText())   # blank picture -> controls read
+        assert _pump(qapp, lambda: tab._controls.count() == 2)               # blank picture -> controls read
+        assert "typed" in tab._controls.item(1).text()
+        _pump(qapp, lambda: not tab._op.busy)
+        tab._controls.setCurrentRow(1)
+        tab._text.setText("new text")
+        _act(tab, "bgd_set_text_btn")()
+        assert _pump(qapp, lambda: ("set_text", 10, 10, "new text") in fake_sessions)
+        _pump(qapp, lambda: not tab._op.busy)
         tab._picture.clicked_at.emit(12, 8)
         assert _pump(qapp, lambda: ("click", 77, 12, 8) in fake_sessions)
         _pump(qapp, lambda: not tab._op.busy)

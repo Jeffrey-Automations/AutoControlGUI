@@ -1,49 +1,97 @@
 Background Desktop (Windows)
 ============================
 
-A background desktop is a second Windows desktop that nobody looks at. A
-program started on it opens its windows there; AutoControl sees them and
-drives them by window messages, so an AI agent can test an application by
-hand while the person at the machine keeps working. Their cursor, keyboard
-focus and foreground window never change.
+A background desktop is where an AI agent tests an application by hand while
+the person at the machine keeps working. AutoControl starts the program there,
+sees its windows and drives them by window messages and UI Automation; the
+user's cursor and keyboard focus are not used.
 
 It needs no virtual machine, Windows Sandbox or second session: it works on
 Windows Home. Elsewhere ``background_desktop_support()`` says why it is not
 available (on Linux, run the application under Xvfb instead).
 
-How it works
-------------
+Two modes
+---------
 
-* ``CreateDesktopW`` makes the desktop in the interactive window station, and
-  programs start on it through ``STARTUPINFO.lpDesktop``. Everything launched
-  is held in a job object, so closing the desktop kills it, children included.
-* One thread is attached to the desktop (``SetThreadDesktop``); every call
-  that touches its windows runs there.
-* Input is posted to the windows as messages: mouse moves and button presses
-  at the point under a click, ``WM_CHAR`` for text, ``WM_KEYDOWN`` /
-  ``WM_KEYUP`` for named keys. ``SendInput`` is never used: it only reaches
-  the desktop the user is looking at.
-* A window's picture comes from ``PrintWindow``. The window's device context
-  is never copied with ``BitBlt``: on a desktop that is not shown it reads the
-  user's real screen.
-* Controls are read through UI Automation: role, name, value, enabled, and a
-  rectangle and centre in the picture's coordinates.
+=============  ==============================================  ==============================================
+               ``hidden`` (default)                            ``offscreen``
+=============  ==============================================  ==============================================
+Where          A Windows desktop of its own                    The user's desktop, past the screens' edge
+Pictures       Win32, WinForms, Tk; GPU-drawn windows          Everything, GPU-drawn windows included
+               (Qt, Chromium, Electron, games) are blank
+User's screen  Never touched                                   Never drawn on (see below)
+Focus          Never taken                                     Taken back if a program takes it
+Needs          Nothing                                         The display on and the session unlocked
+=============  ==============================================  ==============================================
+
+**hidden.** ``CreateDesktopW`` makes a second desktop in the interactive window
+station, and programs start on it through ``STARTUPINFO.lpDesktop``. Nobody
+looks at it, so nothing there can reach the user. But Windows composes only the
+desktop on screen: a window that draws through its own GPU surface leaves no
+picture there, and its capture is blank. Read its controls instead, which these
+toolkits do answer, or use ``offscreen``.
+
+**offscreen.** For GPU-drawn applications. The program runs on the user's own
+desktop, where its pictures exist, and its windows are kept out of the way:
+
+* The program starts minimized and unactivated, and its first window is
+  restored straight to a place past the right edge of every screen, behind an
+  empty window region while it moves: it is never drawn on a screen. A
+  window-event hook moves any of its windows that is created on, or moves onto,
+  a screen, and a sweep five times a second catches one no event announced.
+* If one of its windows takes the foreground, the foreground is handed straight
+  back to the window the user had, and checked again for two seconds.
+* Its windows are taken off the taskbar.
+* While the session is open, the display is kept from turning off. Windows
+  composes nothing while the display is off or the session is locked, and
+  GPU-drawn windows then capture blank; the display cannot be woken once it is
+  off, so open the session while the screen is on.
+
+Measured on Windows 11 with a separate process watching: a Qt window with an
+OpenGL area was never drawn on a screen and never held the foreground. Edge,
+launched with ``chromium=True``, was never on a screen; it took the foreground
+for about 0.1 s while starting and for 10-50 ms when a page element was set or
+invoked, each time handed back at once.
+
+In both modes everything launched is held in a job object, so closing the
+session kills it, children included, and one thread does every call that
+touches the windows, in physical pixels.
+
+Seeing and driving
+------------------
+
+* **Pictures** come from ``PrintWindow``. The window's device context is never
+  copied with ``BitBlt``: on a desktop that is not shown it reads the user's
+  real screen. ``blank`` says the client area is one colour.
+* **Controls** are read through UI Automation: role, name, value, enabled, and
+  a rectangle and centre in the picture's coordinates.
+* **Clicks, text and keys** are posted to the windows as messages: mouse moves
+  and button presses at the point, ``WM_CHAR`` for text, ``WM_KEYDOWN`` /
+  ``WM_KEYUP`` for named keys. ``SendInput`` is never used: it only reaches the
+  desktop the user is looking at. Text and keys go to the control with the
+  keyboard focus; a window never activated (off-screen) has none, so they go
+  where the last click went, which is told it has the focus first.
+* **set_text** and **invoke** act through UI Automation instead: set an edit's
+  value, or press a button, flip a check box or choose an item, at a point of
+  the picture. Nothing is typed or clicked, so they work where input does not
+  (a Chromium page takes posted keys only while its window is focused) and a
+  program that activates itself when clicked stays in the background.
+* **Chromium.** Launch Chrome, Edge or another Chromium browser with
+  ``chromium=True``: its page is exposed to UI Automation, it keeps drawing
+  while nothing shows it, and off-screen it opens at the parking place (it
+  places its own window rather than starting minimized).
 
 Limits
 ------
 
-* **Blank pictures.** Qt, Chromium, Electron and other windows that paint
-  through their own GPU surface do not paint for ``PrintWindow`` on a hidden
-  desktop. The capture says so (``blank``); read the window's controls
-  instead, which these toolkits do answer. Win32, WinForms and Tk windows
-  capture normally.
-* **Clicks some toolkits ignore.** A Tk button ignores posted clicks (it
-  checks the real pointer). Move the focus with ``tab`` and press ``space``.
-* **No modifier chords.** Posted key messages do not change the keyboard
-  state, so ``ctrl+s`` cannot be sent; use the application's menus or keys
-  without modifiers.
+* **Clicks some toolkits ignore.** A Tk button ignores posted clicks (it checks
+  the real pointer): use ``invoke``, or move the focus with ``tab`` and press
+  ``space``.
+* **No modifier chords.** Posted key messages do not change the keyboard state,
+  so ``ctrl+s`` cannot be sent; use the application's menus, keys without
+  modifiers, or ``invoke``.
 * A program that insists on the desktop the user is looking at (its own
-  ``SendInput`` or screen capture) does not work there.
+  ``SendInput`` or screen capture) does not work in the hidden mode.
 
 From Python
 -----------
@@ -52,28 +100,28 @@ From Python
 
     import je_auto_control as ac
 
-    with ac.BackgroundDesktop() as desk:
-        desk.launch(["notepad.exe"])
+    with ac.BackgroundDesktop(mode="offscreen") as desk:
+        desk.launch(["my_qt_app.exe"])
         window = desk.windows()[0]["window"]          # wait until it appears
-        desk.type_text(window, "hello from a hidden desktop")
         picture = desk.capture(window)                 # picture.image is a Pillow image
         controls = desk.controls(window)
-        for control in controls:
-            print(control["role"], control["name"], control["center"])
+        field = next(c for c in controls if c["role"] == "edit")
+        desk.set_text(window, *field["center"], "hello")
         button = next(c for c in controls if c["role"] == "button")
-        desk.click(window, *button["center"])          # picture coordinates
-        desk.press_key(window, "enter")
+        desk.invoke(window, *button["center"])         # or desk.click(...): picture coordinates
 
 The session functions keep a desktop open between calls, named by its
-``session``: ``open_background_desktop``, ``background_launch``,
-``background_windows``, ``background_capture``, ``background_click``,
-``background_type``, ``background_press_key``, ``background_controls``,
+``session``: ``open_background_desktop(name=None, mode="hidden")``,
+``background_launch``, ``background_windows``, ``background_capture``,
+``background_click``, ``background_type``, ``background_press_key``,
+``background_set_text``, ``background_invoke``, ``background_controls``,
 ``list_background_desktops`` and ``close_background_desktop``. A desktop still
 open when the interpreter ends is closed then.
 
 A ``window`` argument is a handle from the window list, text its title
 contains, or omitted for the frontmost titled window. Only a window of that
-desktop is ever chosen, so no input reaches the user's own windows.
+session (its desktop, or off-screen its programs) is ever chosen, so no input
+reaches the user's own windows.
 
 Action files
 ------------
@@ -81,7 +129,7 @@ Action files
 .. code-block:: json
 
     [
-      ["AC_background_desktop_open", {"name": "notes-test"}],
+      ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
@@ -89,23 +137,26 @@ Action files
     ]
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
-``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key`` and
-``_controls``. The Script Builder lists them under **Background Desktop**.
+``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
+``_set_text``, ``_invoke`` and ``_controls``. The Script Builder lists them
+under **Background Desktop**.
 
 MCP
 ---
 
-The same ten operations are MCP tools named ``ac_background_desktop_*``.
+The same twelve operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
-facts as text, with a hint to read the controls when the picture is blank.
-Launching, clicking, typing, pressing keys and closing are marked destructive,
-so a client that confirms such calls asks first.
+facts as text, with a hint when the picture is blank. Launching, clicking,
+typing, pressing keys, setting text, invoking and closing are marked
+destructive, so a client that confirms such calls asks first.
 
 GUI
 ---
 
-The **Background Desktop** tab (Automation Engines) holds one desktop. Its
-Actions menu opens and closes it, launches the command line typed in the tab,
-refreshes the window list, captures the selected window, reads its controls,
-and types the text or presses the key typed in the tab. Clicking the picture
-clicks the window at that spot. Closing the tab closes its desktop.
+The **Background Desktop** tab (Automation Engines) holds one desktop, opened
+in the mode chosen in the tab. Its Actions menu opens and closes it, launches
+the command line typed in the tab (with the Chromium switches when that box is
+checked), refreshes the window list, captures the selected window, reads its
+controls, types the text or presses the key typed in the tab, and sets the text
+of, or invokes, the control selected in the list. Clicking the picture clicks
+the window at that spot. Closing the tab closes its desktop.
