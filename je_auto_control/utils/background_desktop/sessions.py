@@ -77,10 +77,10 @@ def list_background_desktops() -> List[Dict[str, Any]]:
 
 
 def background_launch(session: str, argv: Sequence[Any], working_directory: Optional[str] = None,
-                      chromium: bool = False) -> Dict[str, Any]:
-    """Start a program on a background desktop (argv list, no shell); ``chromium`` adds the switches a
-    Chromium browser needs there."""
-    return _session(session).launch(argv, working_directory, chromium)
+                      chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
+    """Start a program on a background desktop (argv list, no shell); ``chromium`` (a Chromium browser) or
+    ``electron`` (an Electron app) drives it through DevTools."""
+    return _session(session).launch(argv, working_directory, chromium, electron)
 
 
 def background_windows(session: str) -> List[Dict[str, Any]]:

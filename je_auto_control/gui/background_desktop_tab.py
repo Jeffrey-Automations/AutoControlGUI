@@ -83,6 +83,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._picture = _Picture()
         self._controls = QListWidget()
         self._mode, self._chromium, self._wake = QComboBox(), QCheckBox(), QCheckBox()
+        self._electron = QCheckBox()
         for mode in _MODES:
             self._mode.addItem(mode, mode)
         self._status = QLabel()
@@ -102,6 +103,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         form.addRow("", self._tr(self._wake, "bgd_wake_label"))
         form.addRow(self._tr(QLabel(), "bgd_command_label"), self._command)
         form.addRow("", self._tr(self._chromium, "bgd_chromium_label"))
+        form.addRow("", self._tr(self._electron, "bgd_electron_label"))
         form.addRow(self._tr(QLabel(), "bgd_directory_label"), self._directory)
         form.addRow(self._tr(QLabel(), "bgd_text_label"), self._text)
         form.addRow(self._tr(QLabel(), "bgd_key_label"), self._key)
@@ -194,7 +196,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             return
         directory = self._directory.text().strip() or None
         self._run(functools.partial(sessions.background_launch, session, argv, directory,
-                                    self._chromium.isChecked()), self._after_launch)
+                                    self._chromium.isChecked(), self._electron.isChecked()), self._after_launch)
 
     def _refresh(self) -> None:
         session = self._needs_session()

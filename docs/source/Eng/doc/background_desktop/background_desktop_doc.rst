@@ -113,9 +113,18 @@ Seeing and driving
     port do not work: the browser restarts itself as a new process at start
     and the pipes stay behind.
   - The page is also exposed to UI Automation and keeps drawing while nothing
-    shows it. Electron and other apps built on Chromium are not browsers:
-    launch them without ``chromium=True``; off-screen they work as any GPU
-    application.
+    shows it.
+
+* **Electron apps** (VS Code, Discord, GitHub Desktop …) launched with
+  ``electron=True`` are driven through DevTools the same way: DevTools on a
+  port of their own and a profile of their own (an app that allows a single
+  instance would otherwise hand the launch to a copy the user has open), then
+  page input and page pictures as above. An app opens its windows itself, so
+  it is not started windowless; use the hidden mode for it, where it is never
+  on screen: off-screen, an Electron window places and shows itself and can
+  be seen for a moment at start. Verified with a minimal Electron 37 app:
+  typing, Enter and ``ctrl+s`` through DevTools, its WebGL canvas captured, no
+  focus taken, in both modes.
 
 On Linux
 --------
@@ -165,7 +174,6 @@ Limits
   blank until the user unlocks; their controls still read.
 * A program that insists on the desktop the user is looking at (its own
   ``SendInput`` or screen capture) does not work in the hidden mode.
-* A GTK 4 entry reads back no value through AT-SPI; setting it works.
 * macOS has no background desktop.
 
 From Python

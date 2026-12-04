@@ -167,11 +167,15 @@ class XvfbDesktop(BackgroundDesktop):
         return environment
 
     def launch(self, argv: Sequence[Any], working_directory: Optional[str] = None,
-               chromium: bool = False) -> Dict[str, Any]:
-        """Start a program on the session's display (argv list, no shell) in a process group of its own."""
+               chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
+        """Start a program on the session's display (argv list, no shell) in a process group of its own.
+
+        ``chromium`` / ``electron`` add what a Chromium browser or an Electron app needs here: X11 even on
+        Wayland, its page exposed to AT-SPI, and a profile of its own (another copy would take the launch).
+        """
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
-        if chromium:
+        if chromium or electron:
             cleaned += self.chromium_flags()
             if _named_profile(cleaned) is None:
                 cleaned.append(f"--user-data-dir={self._chromium_profile()}")

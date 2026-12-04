@@ -135,7 +135,9 @@ def test_a_gtk_program_is_read_and_driven_through_atspi():
         field = _poll(lambda: next((c for c in session.controls(window["window"]) if c["role"] == "edit"), None))
         assert field["enabled"]
         assert session.set_text(window["window"], *field["center"], "typed by atspi")["done"] == "set_text"
+        assert _poll(lambda: any(control["value"] == "typed by atspi"
+                                 for control in session.controls(window["window"])))
         ok = next(c for c in session.controls(window["window"]) if c["role"] == "button" and c["name"] == "OK")
         assert session.invoke(window["window"], *ok["center"])["done"] == "invoke"
-        # OK, not Cancel, was pressed: zenity ends with 0 (a GTK 4 entry reads back no value to compare).
+        # OK, not Cancel, was pressed: zenity ends with 0.
         assert _poll(lambda: session.processes()[0]["exit_code"] == 0)

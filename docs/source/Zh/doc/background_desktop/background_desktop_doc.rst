@@ -68,8 +68,14 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   - DevTools 在 ``127.0.0.1`` 上以隨機埠聆聽，埠號寫在設定檔的 ``DevToolsActivePort``；
     session 開著時，同一台電腦上的其他程式也可以連上它，就像任何除錯埠一樣。瀏覽器唯一的設定檔是這個
     session 自己的。改用管道而不用埠行不通：瀏覽器啟動時會以新行程重新啟動自己，管道留在舊行程。
-  - 網頁也會開放給 UI Automation，沒有被顯示時仍持續繪製。Electron 等以 Chromium 打造的應用程式不是瀏覽器：
-    請不要加 ``chromium=True`` 啟動；offscreen 模式下它們和其他 GPU 程式一樣運作。
+  - 網頁也會開放給 UI Automation，沒有被顯示時仍持續繪製。
+
+* **Electron App**\ （VS Code、Discord、GitHub Desktop 等）以 ``electron=True`` 啟動時，同樣透過 DevTools 操作：
+  自己的 DevTools 埠與自己的設定檔（只允許單一執行個體的 App，否則會把這次啟動交給使用者已開著的那一個），
+  之後網頁的輸入與畫面都和上面一樣。App 會自己開視窗，所以不以無視窗方式啟動；請用 hidden 模式，
+  在那裡它從不出現在螢幕上：offscreen 模式下 Electron 視窗會自己決定位置並顯示，啟動時可能短暫被看到。
+  已用最小的 Electron 37 App 驗證：透過 DevTools 輸入文字、按 Enter 與 ``ctrl+s``，擷取到 WebGL 畫布，
+  兩種模式都沒有拿走焦點。
 
 在 Linux 上
 -----------
@@ -104,7 +110,6 @@ Xvfb 是把畫面畫在記憶體裡的 X 伺服器：
   請用 ``tab`` 移動焦點再按 ``space``，或用它綁定的快捷鍵。
 * **鎖定的工作階段**\ 不合成任何東西，所以 offscreen 的 GPU 視窗在使用者解鎖前擷取都是空白；控制項仍讀得到。
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
-* GTK 4 的輸入框透過 AT-SPI 讀不回值；設定則沒問題。
 * macOS 沒有背景桌面。
 
 在 Python 中使用

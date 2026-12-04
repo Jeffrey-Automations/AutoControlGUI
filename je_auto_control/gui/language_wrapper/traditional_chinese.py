@@ -2216,4 +2216,5 @@ traditional_chinese_word_dict.update({
     "bgd_invoke_btn": "觸發選取的控制項",
     "bgd_no_control": "請先在清單中選一個控制項。",
     "bgd_wake_label": "螢幕外：螢幕關閉時把它打開（你的桌面會因此顯示出來）",
+    "bgd_electron_label": "Electron App（VS Code、Discord 等）：透過 DevTools 操作",
 })

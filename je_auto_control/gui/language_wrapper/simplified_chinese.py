@@ -2207,4 +2207,5 @@ simplified_chinese_word_dict.update({
     "bgd_invoke_btn": "触发选中的控件",
     "bgd_no_control": "请先在列表中选一个控件。",
     "bgd_wake_label": "屏幕外：屏幕关闭时把它打开（你的桌面会因此显示出来）",
+    "bgd_electron_label": "Electron 应用（VS Code、Discord 等）：通过 DevTools 操作",
 })
