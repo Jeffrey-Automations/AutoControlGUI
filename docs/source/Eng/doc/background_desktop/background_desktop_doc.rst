@@ -103,6 +103,16 @@ Seeing and driving
   buttons' state rather than the message (Tk makes its ButtonPress from
   ``GetKeyState``) sees a press and a release, so a Tk button is pressed by a
   posted click.
+* **Popup menus.** The real cursor is on no window of a background desktop, so
+  a window that asks to hear when the mouse leaves it (``TrackMouseEvent``) is
+  told at once that it has. Qt asks on the button-down, and a ``QMenu`` that
+  hears that leave before the button-up forgets the item it was pressed on:
+  the release only closed the menu. So between the button-down and the
+  button-up a click posts a move one pixel aside with the button held, and
+  queues the up together with it: the move puts the pointer back over the item
+  and the leave it starts in turn arrives after the up. An item of a Qt popup
+  menu, opened by ``QMenu.exec()`` or by a tool button's drop-down, runs its
+  action on a posted click.
 * **The title bar and the window's frame.** A click is first hit-tested by the
   window itself (``WM_NCHITTEST``). A point in the client area is clicked as
   above. A caption button goes as the system command it stands for
@@ -350,6 +360,15 @@ headers they need (Khronos, Apache-2.0 or MIT) are vendored in
 Limits
 ------
 
+* **What posted input reaches.** Checked live in both modes: clicks on Win32,
+  WinForms, Tk and Qt controls; a title bar's buttons and a double click on
+  the caption; menu bars and scroll bars outside the client area; the items of
+  Qt popup menus; text, named keys and chords, Qt's window shortcuts included.
+  What it does not do: move a window by its title bar or resize it by its
+  border (nothing is posted for a single click there); hover, drag and drop or
+  turn the mouse wheel (a session's input is clicks, text, keys, ``set_text``
+  and ``invoke``); and reach a program that reads the real cursor's position
+  (``GetCursorPos``) instead of the message's.
 * **UI Automation's invoke on Tk.** A Tk button exposes no invoke pattern
   that presses it: click it instead.
 * **Windows' software OpenGL** (``GDI Generic``: a machine with no GPU driver,
@@ -415,6 +434,24 @@ desktop of its own, and the user's desktop is never touched:
                  "trajectory": {"required_actions": ["AC_background_desktop_type"]},
                  "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
                  "masks": [[0, 0, 40, 20]]}
+    }
+
+Scripted ``decisions`` take the same shape as a model's answers: a tool call
+with an optional ``note``, and a stop with its verdict. This one closes the
+program and expects it gone:
+
+.. code-block:: json
+
+    {
+      "name": "editor-quits",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Quit the editor",
+                "decisions": [
+                  {"tool": "AC_background_desktop_key", "input": {"key": "ctrl+q"},
+                   "note": "the File menu says Ctrl+Q quits"},
+                  {"stop": true, "success": true, "message": "the editor closed"}]},
+      "checks": {"program_exits": true}
     }
 
 A model is asked through its own command-line tool in print mode, not its

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A background desktop's click runs the item of a Qt popup menu (`QMenu.exec()`, a tool button's
+  drop-down): between the button-down and the button-up it posts a move one pixel aside with the button
+  held, queued together with the up. The real cursor is on no window of the desktop, so the leave Qt asks
+  to hear of (`TrackMouseEvent`) came at once and was handled between the press and the release, and the
+  menu forgot the item it was pressed on and only closed.
 - A background desktop's click holds its mouse button in the program thread's own key state while the
   button-down is handled, so Tk (which makes its ButtonPress from `GetKeyState`) presses its buttons on a
   posted click. A click outside the client area is hit-tested by the window: a caption button goes as its
