@@ -189,6 +189,15 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 - 真的桌面 PNG 的請求大小離 32 MB 多遠。
 - 兩個後端都沒送 `cache_control`，所以現在本來就沒有 prompt cache；要開的話是另一個請求形狀的改動。
 
+## 背景回歸的模型 agent 還沒對真的 API 跑過
+
+`TODO` — 付費 API 驗收暫緩，待明確恢復後執行
+
+`utils/background_regression` 以 scripted agent 與 replay 在真的隱藏桌面上驗過（`test_background_regression.py`
+的實機案例）；`"backend": "anthropic"`／`"openai"` 只接好了工具清單（`driver.AGENT_TOOLS`）與系統提示，
+還沒讓真的模型跑一輪。要確認：模型拿到視窗畫面後是否只用給它的背景工具、座標是否落在畫面座標上、
+跑完的 trajectory 能否直接當 replay 的 baseline。
+
 ---
 
 ## libei 半開交握的原生資源回收尚待驗證

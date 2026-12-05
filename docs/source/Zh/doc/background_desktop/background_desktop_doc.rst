@@ -218,6 +218,46 @@ x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨�
 * 堅持使用使用者正在看的桌面的程式（自己呼叫 ``SendInput`` 或擷取螢幕）在 hidden 模式下無法運作。
 * macOS 沒有背景桌面。
 
+回歸測試
+--------
+
+``run_background_regression``\ （\ ``AC_background_regression`` 指令、``ac_background_regression``
+MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試」）在自己開的背景桌面上跑完一整輪測試，完全不碰使用者的桌面：
+
+1. 以規格指定的模式開啟桌面，在上面啟動待測程式；
+2. 整輪都從那個桌面錄下程式視窗，依實際時間寫成 ``recording.mp4``，每一步完成時在影片上標記；
+3. 由 agent 操作程式：可以是模型（\ ``"backend": "anthropic"`` 或 ``"openai"``，拿到目標與每張視窗畫面），
+   也可以是寫好的 ``decisions``；或是重播先前某次執行寫下的 trajectory。agent 只拿得到背景桌面的視窗工具
+   （看畫面、讀控制項、點擊、打字、按鍵、設定文字、觸發），而且綁定在這次的桌面與程式視窗上；
+   開桌面、啟動程式和其他所有指令一律拒絕，記成那一步的錯誤；
+4. 檢查這一輪：agent 有完成；影片能完整播放、不是空白（設了 ``min_motion`` 時還要有變化）；
+   視窗的控制項含有預期的文字；步驟符合 ``trajectory`` rubric（見 ``evaluate_trajectory``）；
+   最後的畫面，或每一步之後的畫面，與 baseline 資料夾裡的 golden 相符；
+5. 這一輪的資料夾裡有 ``steps.mp4``\ （每一步的畫面加上說明，依成敗標成綠色或紅色）、``trajectory.jsonl``、
+   ``step-NN.png``、``final.png``、每張不相符畫面的 ``diff-*.png``，以及 ``report.json``\ （呼叫也會回傳它）；
+   最後關閉桌面，在上面啟動的程式一併結束。
+
+.. code-block:: json
+
+    {
+      "name": "editor-typing",
+      "mode": "hidden",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Type hello into the editor and press Enter",
+                "backend": "anthropic", "max_steps": 15},
+      "record": {"fps": 4, "max_blank_ratio": 0.2},
+      "checks": {"controls_contain": ["hello"],
+                 "trajectory": {"required_actions": ["AC_background_desktop_type"]},
+                 "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
+                 "masks": [[0, 0, 40, 20]]}
+    }
+
+第一次以 ``update_baseline=true`` 執行時，會把畫面和 trajectory 寫進 baseline 資料夾，而不是拿來比對。
+之後把規格裡的 ``agent`` 換成 ``"replay": "baseline/trajectory.jsonl"``，就能不用模型把同樣的步驟再跑一次，
+這就是每次改動都該跑的回歸測試；錄製時就被拒絕的步驟，重播時不算失敗。規格檔裡的相對路徑以規格檔所在的資料夾為準。
+``masks``\ （\ ``[left, top, right, bottom]``）把畫面中會自己變的部分排除在比對之外，例如閃爍的游標或時鐘。
+
 在 Python 中使用
 ----------------
 
@@ -259,7 +299,7 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
 
 指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_windows``、
 ``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
-Script Builder 把它們列在 **Background Desktop** 分類下。
+``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
 
 MCP
 ---
@@ -267,6 +307,7 @@ MCP
 同樣的十二個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
 啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
 
 GUI
 ---
@@ -274,4 +315,4 @@ GUI
 **背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
 啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）、重新整理視窗清單、擷取選取的視窗、
 讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
-點擊畫面就會在視窗的那個位置點一下。關閉分頁會一併關閉它的桌面。
+點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。

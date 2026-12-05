@@ -2217,4 +2217,8 @@ traditional_chinese_word_dict.update({
     "bgd_no_control": "請先在清單中選一個控制項。",
     "bgd_wake_label": "螢幕外：螢幕關閉時把它打開",
     "bgd_electron_label": "Electron App（VS Code、Discord 等）",
+    "bgd_regression_btn": "從規格檔執行回歸測試…",
+    "bgd_regression_pick": "選擇回歸測試規格",
+    "bgd_status_regression_passed": "回歸測試 {name} 通過（{total} 項檢查通過 {passed} 項）。錄影與報告：{folder}",
+    "bgd_status_regression_failed": "回歸測試 {name} 失敗（{total} 項檢查只有 {passed} 項通過）。錄影與報告：{folder}",
 })

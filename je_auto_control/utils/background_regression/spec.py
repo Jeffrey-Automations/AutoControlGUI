@@ -1,0 +1,251 @@
+"""A background regression run described as plain data: what to launch, who drives it, what is checked.
+
+A spec is a JSON object (or a file holding one), so it lives beside a project's
+other action files and comes the same way from a script, an executor command,
+the MCP server or the GUI::
+
+    {
+      "name": "editor-typing",
+      "mode": "hidden",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Type hello and save", "backend": "anthropic"},
+      "record": {"fps": 4},
+      "checks": {"controls_contain": ["hello"], "baseline": "baseline"}
+    }
+
+Exactly one of ``agent`` (a model, or ``"backend": "scripted"`` with its
+``decisions``, drives the program) and ``replay`` (a trajectory an earlier
+run wrote is played again) says who drives it. Relative paths are read
+against the spec file's folder.
+"""
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
+
+#: The agent backends a spec may name.
+BACKENDS = ("scripted", "anthropic", "openai")
+#: What a baseline compares: the last picture only, or the picture after every step too.
+COMPARE_WHAT = ("final", "steps")
+_MODES = ("hidden", "offscreen")
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+_DEFAULT_FPS = 4.0
+_DEFAULT_READY_SECONDS = 20.0
+_DEFAULT_MAX_STEPS = 25
+_DEFAULT_WALL_SECONDS = 300.0
+_DEFAULT_SETTLE_SECONDS = 0.5
+_DEFAULT_MIN_FRAMES = 3
+_DEFAULT_MAX_BLANK_RATIO = 0.5
+_DEFAULT_TOLERANCE_PCT = 1.0
+_DEFAULT_PIXEL_THRESHOLD = 16
+_MASK_SIDES = 4
+
+
+@dataclass(frozen=True)
+class LaunchSpec:
+    """The program under test: an argv list (no shell) and how the background desktop starts it."""
+
+    argv: Tuple[str, ...]
+    working_directory: Optional[str] = None
+    chromium: bool = False
+    electron: bool = False
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    """Who drives the program: a model's backend and goal, or a scripted list of decisions."""
+
+    goal: str
+    backend: str = "scripted"
+    model: Optional[str] = None
+    decisions: Tuple[Dict[str, Any], ...] = ()
+    max_steps: int = _DEFAULT_MAX_STEPS
+    wall_seconds: float = _DEFAULT_WALL_SECONDS
+
+
+@dataclass(frozen=True)
+class RecordSpec:
+    """How the window is filmed, and what the film must show."""
+
+    fps: float = _DEFAULT_FPS
+    settle_seconds: float = _DEFAULT_SETTLE_SECONDS
+    min_frames: int = _DEFAULT_MIN_FRAMES
+    max_blank_ratio: float = _DEFAULT_MAX_BLANK_RATIO
+    min_motion: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class CheckSpec:
+    """What the finished run is held to besides its film."""
+
+    controls_contain: Tuple[str, ...] = ()
+    trajectory: Optional[Dict[str, Any]] = None
+    baseline: Optional[str] = None
+    compare: str = "final"
+    tolerance_pct: float = _DEFAULT_TOLERANCE_PCT
+    per_pixel_threshold: int = _DEFAULT_PIXEL_THRESHOLD
+    masks: Tuple[Tuple[int, int, int, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class RegressionSpec:
+    """One background regression run, read and checked from its JSON form."""
+
+    name: str
+    launch: LaunchSpec
+    agent: Optional[AgentSpec] = None
+    replay: Optional[str] = None
+    mode: str = "hidden"
+    wake_display: bool = False
+    window: Optional[str] = None
+    ready_seconds: float = _DEFAULT_READY_SECONDS
+    record: RecordSpec = field(default_factory=RecordSpec)
+    checks: CheckSpec = field(default_factory=CheckSpec)
+
+    @property
+    def file_name(self) -> str:
+        """The name made safe for a file or folder name."""
+        return _SAFE_NAME.sub("-", self.name).strip("-.") or "regression"
+
+
+def _mapping(value: Any, what: str) -> Mapping[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise BackgroundRegressionError(f"{what} is an object, not {type(value).__name__}")
+    return value
+
+
+def _positive(value: Any, what: str) -> float:
+    number = float(value)
+    if number <= 0:
+        raise BackgroundRegressionError(f"{what} must be more than 0, not {value!r}")
+    return number
+
+
+def _choice(value: Any, choices: Tuple[str, ...], what: str) -> str:
+    text = str(value)
+    if text not in choices:
+        raise BackgroundRegressionError(f"{what} is one of {', '.join(choices)}, not {value!r}")
+    return text
+
+
+def _resolved(path: Any, base: Path) -> str:
+    candidate = Path(os.path.expanduser(str(path)))
+    return str(candidate if candidate.is_absolute() else (base / candidate).resolve())
+
+
+def _launch(data: Mapping[str, Any], base: Path) -> LaunchSpec:
+    argv = data.get("argv")
+    if isinstance(argv, str) or not argv:
+        raise BackgroundRegressionError("launch.argv is a non-empty list of strings, not one command line")
+    directory = data.get("working_directory")
+    return LaunchSpec(tuple(str(part) for part in argv),
+                      _resolved(directory, base) if directory else None,
+                      bool(data.get("chromium", False)), bool(data.get("electron", False)))
+
+
+def _agent(data: Mapping[str, Any]) -> AgentSpec:
+    goal = data.get("goal")
+    if not isinstance(goal, str) or not goal.strip():
+        raise BackgroundRegressionError("agent.goal is the task the agent is given, a non-empty string")
+    backend = _choice(data.get("backend", "scripted"), BACKENDS, "agent.backend")
+    decisions = data.get("decisions") or []
+    if not isinstance(decisions, list) or not all(isinstance(entry, Mapping) for entry in decisions):
+        raise BackgroundRegressionError("agent.decisions is a list of {tool, input} or {stop, message} objects")
+    if backend == "scripted" and not decisions:
+        raise BackgroundRegressionError("a scripted agent needs its decisions")
+    model = data.get("model")
+    return AgentSpec(goal, backend, str(model) if model else None, tuple(dict(entry) for entry in decisions),
+                     int(_positive(data.get("max_steps", _DEFAULT_MAX_STEPS), "agent.max_steps")),
+                     _positive(data.get("wall_seconds", _DEFAULT_WALL_SECONDS), "agent.wall_seconds"))
+
+
+def _record(data: Mapping[str, Any]) -> RecordSpec:
+    ratio = float(data.get("max_blank_ratio", _DEFAULT_MAX_BLANK_RATIO))
+    if not 0 <= ratio <= 1:
+        raise BackgroundRegressionError(f"record.max_blank_ratio is between 0 and 1, not {ratio!r}")
+    motion = data.get("min_motion")
+    return RecordSpec(_positive(data.get("fps", _DEFAULT_FPS), "record.fps"),
+                      max(0.0, float(data.get("settle_seconds", _DEFAULT_SETTLE_SECONDS))),
+                      int(data.get("min_frames", _DEFAULT_MIN_FRAMES)), ratio,
+                      None if motion is None else float(motion))
+
+
+def _mask(entry: Any) -> Tuple[int, int, int, int]:
+    if isinstance(entry, (str, bytes)) or len(entry) != _MASK_SIDES:
+        raise BackgroundRegressionError(f"a mask is [left, top, right, bottom], not {entry!r}")
+    left, top, right, bottom = (int(side) for side in entry)
+    return left, top, right, bottom
+
+
+def _known_rubric(rubric: Mapping[str, Any]) -> None:
+    from je_auto_control.utils.trajectory_eval.trajectory_eval import RUBRIC_KEYS
+    unknown = sorted(set(map(str, rubric)) - RUBRIC_KEYS)
+    if unknown:
+        raise BackgroundRegressionError(f"checks.trajectory has unknown keys {unknown}; "
+                                        f"it takes some of {sorted(RUBRIC_KEYS)}")
+
+
+def _checks(data: Mapping[str, Any], base: Path) -> CheckSpec:
+    contain = data.get("controls_contain") or []
+    if isinstance(contain, str):
+        contain = [contain]
+    rubric = data.get("trajectory")
+    if rubric:
+        _known_rubric(_mapping(rubric, "checks.trajectory"))
+    baseline = data.get("baseline")
+    return CheckSpec(tuple(str(text) for text in contain),
+                     dict(_mapping(rubric, "checks.trajectory")) if rubric else None,
+                     _resolved(baseline, base) if baseline else None,
+                     _choice(data.get("compare", "final"), COMPARE_WHAT, "checks.compare"),
+                     max(0.0, float(data.get("tolerance_pct", _DEFAULT_TOLERANCE_PCT))),
+                     int(data.get("per_pixel_threshold", _DEFAULT_PIXEL_THRESHOLD)),
+                     tuple(_mask(entry) for entry in data.get("masks") or []))
+
+
+def _driver(data: Mapping[str, Any], base: Path) -> Tuple[Optional[AgentSpec], Optional[str]]:
+    agent, replay = data.get("agent"), data.get("replay")
+    if (agent is None) == (replay is None):
+        raise BackgroundRegressionError("a spec has either an agent (who drives the program) or a replay "
+                                        "(a trajectory an earlier run wrote), and not both")
+    if agent is not None:
+        return _agent(_mapping(agent, "agent")), None
+    return None, _resolved(replay, base)
+
+
+def spec_from_mapping(data: Mapping[str, Any], base_directory: Optional[str] = None) -> RegressionSpec:
+    """A :class:`RegressionSpec` from its JSON form; relative paths are read against ``base_directory``."""
+    data = _mapping(data, "a regression spec")
+    base = Path(base_directory or os.getcwd())
+    name = str(data.get("name") or "regression")
+    agent, replay = _driver(data, base)
+    window = data.get("window")
+    return RegressionSpec(
+        name=name, launch=_launch(_mapping(data.get("launch"), "launch"), base), agent=agent, replay=replay,
+        mode=_choice(data.get("mode", "hidden"), _MODES, "mode"), wake_display=bool(data.get("wake_display")),
+        window=str(window) if window else None,
+        ready_seconds=_positive(data.get("ready_seconds", _DEFAULT_READY_SECONDS), "ready_seconds"),
+        record=_record(_mapping(data.get("record"), "record")),
+        checks=_checks(_mapping(data.get("checks"), "checks"), base))
+
+
+def load_spec(spec: Any) -> RegressionSpec:
+    """A spec from a :class:`RegressionSpec`, a JSON object, or the path of a JSON file holding one."""
+    if isinstance(spec, RegressionSpec):
+        return spec
+    if isinstance(spec, Mapping):
+        return spec_from_mapping(spec)
+    path = Path(os.path.expanduser(os.fspath(spec)))
+    if not path.is_file():
+        raise BackgroundRegressionError(f"no regression spec at {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise BackgroundRegressionError(f"{path} is not JSON: {error}") from error
+    return spec_from_mapping(data, str(path.resolve().parent))
