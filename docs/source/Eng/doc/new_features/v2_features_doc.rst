@@ -845,8 +845,15 @@ picture is a file in its working folder it opens with its own file viewer, in
 the run; each turn's saved conversation is deleted once its answer is read. Each CLI signs in its own way; no key passes through
 AutoControl. The prompt carries the goal, the tools (``tools`` in the
 Anthropic shape), the steps so far and the picture's size, and the model
-answers with one JSON decision. A picture over 1280 pixels is scaled down and
-the answer's ``x`` / ``y`` scaled back. A decision may carry a short ``note``
+answers with one JSON decision: a tool call, or
+``{"stop": true, "success": true|false, "message": ...}`` saying whether the
+goal was met (``AgentStep.success``). A picture over 1280 pixels is scaled
+down and the answer's ``x`` / ``y`` scaled back; the earlier steps' ``x`` /
+``y`` and the latest controls list (one control per line) are shown in the
+pixels of the picture sent. The API backends do the same: the Anthropic
+backend's controls lists and summaries are in the pixels of the picture it
+fits to the model's limits, and a final reply without a tool call is read for
+that stop object. A decision may carry a short ``note``
 (what the model saw and plans next), which the answer rule asks for: the loop
 keeps it on the step (``AgentStep.note``) and the next prompts show the newest
 eight beside their steps, since each run of the CLI starts afresh. A CLI that

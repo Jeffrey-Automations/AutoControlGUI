@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261205-08 | 2026-12-05 | The docs describe the regression runs and posted input as they now are | #done #docs #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-07 | 2026-12-05 | A posted click runs the item of a Qt popup menu | #done #windows | [2026-12](2026-12.md) |
 | U-20261205-06 | 2026-12-05 | Tk clicks, title-bar clicks and Qt shortcuts on a background desktop | #done #windows | [2026-12](2026-12.md) |
 | U-20261205-05 | 2026-12-05 | A model's notes across turns, and controls in the picture's pixels for the API backends | #done #agent | [2026-12](2026-12.md) |

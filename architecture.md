@@ -873,6 +873,9 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
                  (park past the screens, hand the focus back, off the taskbar, display kept on)
   → one thread per session (attached to the hidden desktop; per-monitor DPI aware): window list,
     PrintWindow capture, posted mouse / WM_CHAR / key messages, UI Automation controls and actions
+    (_windows.py: chords and a click's button held in the program thread's own key state while handled;
+    a click hit-tested first, caption buttons sent as WM_SYSCOMMAND; a move with the button held queued
+    with the button-up, so the leave a Qt menu hears lands after it)
   → a capture Windows did not compose (hidden desktop, window made while locked):
     _framehook.InsideFrames loads native/ac_frame_hook_x64.dll into the job's 64-bit program
     (MinHook on SwapBuffers / wglSwapBuffers / IDXGISwapChain::Present[1], and for Direct3D 12

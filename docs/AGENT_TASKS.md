@@ -252,7 +252,9 @@ user's cursor, keyboard focus and foreground window never change. Agents reach i
 `ac_background_desktop_*` MCP tools or the `AC_background_desktop_*` commands; OpenGL, Direct3D 9 to 12
 and Vulkan programs (64-bit or 32-bit, HDR included) are pictured from inside themselves where Windows composes nothing, other GPU-drawn windows
 capture blank on the hidden desktop, so `mode=offscreen` runs them on the user's desktop parked past the
-screens' edge, with the focus handed back if they take it. It is a separate
+screens' edge, with the focus handed back if they take it. Posted clicks press Win32, WinForms, Tk
+and Qt controls, a title bar's buttons and the items of Qt popup menus; there is no hover, drag or
+mouse wheel. It is a separate
 surface, not a managed-task target: it grants no task authority and records no task receipts. See
 `docs/source/Eng/doc/background_desktop/background_desktop_doc.rst`.
 
@@ -261,7 +263,8 @@ the agent of the run (a model asked through its own CLI in print mode by default
 `codex exec` or `agy -p`, with each picture attached; or scripted decisions) gets only the background window tools,
 bound to the run's own desktop and to the program's windows (its dialogs and menus composed into one
 picture, input routed to the window shown at a point), while they are filmed; the run is then checked
-against the agent's own verdict (a model's stop must say `"success": true`), the film, the controls, a
+against the agent's own verdict (a model's stop must say `"success": true`; each decision may carry a
+short `note`, shown to the model again on later turns), the film, the controls, a
 rubric of its steps, a baseline of pictures and, optionally, whether the program has exited
 (`program_exits`), and a recorded trajectory replays later without a model.
 
