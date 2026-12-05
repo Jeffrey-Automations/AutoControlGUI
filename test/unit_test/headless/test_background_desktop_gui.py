@@ -115,8 +115,10 @@ def test_a_regression_spec_is_run_off_the_gui_thread_and_its_verdict_and_last_pi
         _act(tab, "bgd_regression_btn")()
         assert _pump(qapp, lambda: "1 of 2" in tab._status.text())
         assert asked == [str(tmp_path / "spec.json")]
-        assert "editor typing" in tab._status.text() and str(tmp_path) in tab._status.text()
-        assert tab._picture.pixmap() is not None and not tab._picture.pixmap().isNull()
+        assert "editor typing" in tab._status.text()
+        assert str(tmp_path) in tab._status.text()
+        assert tab._picture.pixmap() is not None
+        assert not tab._picture.pixmap().isNull()
         monkeypatch.setattr(tab, "_pick_spec", lambda: "")
         _pump(qapp, lambda: not tab._op.busy)
         _act(tab, "bgd_regression_btn")()                                   # the dialog cancelled: nothing runs

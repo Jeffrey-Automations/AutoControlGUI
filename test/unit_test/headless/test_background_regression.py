@@ -136,7 +136,8 @@ def test_a_model_is_asked_through_its_cli_unless_the_api_is_named():
     agent = load_spec(_spec(agent={"goal": "type hi", "model": "opus"})).agent
     assert (agent.backend, agent.via) == ("anthropic", "cli")
     backend = make_backend(agent, "Editor")
-    assert isinstance(backend, CliAgentBackend) and backend._provider == "claude"
+    assert isinstance(backend, CliAgentBackend)
+    assert backend._provider == "claude"
     assert all("session" not in tool["input_schema"]["properties"] for tool in backend._tools)
     assert [load_spec(_spec(agent={"goal": "x", "backend": family})).agent.backend
             for family in ("openai", "google")] == ["openai", "google"]
@@ -156,8 +157,19 @@ def test_a_failing_backend_fails_the_drive_and_keeps_the_steps_taken(tmp_path):
                                                                    "input": {"text": "a"}}]))
     assert not report["passed"]
     assert "not signed in" in _check(report, "drive")["detail"]
-    assert report["steps"] == 1 and desktop.typed == "a"
+    assert report["steps"] == 1
+    assert desktop.typed == "a"
     assert (tmp_path / "run" / "recording.mp4").is_file()
+
+
+def test_a_spec_path_outside_its_folder_the_working_folder_and_the_temporary_folder_is_refused():
+    outside = "C:/Windows/System32" if sys.platform == "win32" else "/etc"
+    for key, value in (("replay", outside), ("checks", {"baseline": outside})):
+        spec = _spec(**{key: value})
+        if key == "replay":
+            del spec["agent"]
+        with pytest.raises(BackgroundRegressionError, match="lies outside"):
+            load_spec(spec)
 
 
 # --- the agent's tools -----------------------------------------------------
@@ -211,7 +223,8 @@ def test_the_film_keeps_real_time_one_size_and_counts_blank_and_failed_captures(
     now[0] = 0.55
     recorder._take_one()                                        # a failed capture repeats the last picture
     stats = recorder.stats
-    assert stats.frames == 6 and set(writer.frames) == {(30, 40, 3)}
+    assert stats.frames == 6
+    assert set(writer.frames) == {(30, 40, 3)}
     assert (stats.captures, stats.blank, stats.failures) == (2, 1, 1)
     assert stats.marks == [{"label": "1. type", "frame": 4, "seconds": 0.35}]
     assert "window gone" in stats.last_error
@@ -279,7 +292,8 @@ def test_a_backend_given_by_the_caller_drives_in_place_of_the_specs(tmp_path):
 def test_a_window_that_never_opens_fails_the_run_and_still_closes_the_desktop(tmp_path):
     report, desktop = _run(tmp_path, _spec(ready_seconds=0.3), desktop=_Desktop(windows=[]))
     assert not report["passed"]
-    assert report["checks"][0]["name"] == "setup" and "no window titled with 'Editor'" in report["checks"][0]["detail"]
+    assert report["checks"][0]["name"] == "setup"
+    assert "no window titled with 'Editor'" in report["checks"][0]["detail"]
     assert desktop.closed
     assert (tmp_path / "run" / "report.json").is_file()
 
@@ -325,12 +339,14 @@ def test_a_live_agent_run_on_a_hidden_desktop_is_filmed_recorded_and_replayed(tm
     recorded = run_background_regression(spec, str(tmp_path / "first"), update_baseline=True)
     assert recorded["passed"], recorded["checks"]
     with Image.open(tmp_path / "first" / "step-01.png") as typed, Image.open(golden / "step-02.png") as saved:
-        assert typed.getbbox() is not None and saved.size == typed.size
+        assert typed.getbbox() is not None
+        assert saved.size == typed.size
     replay = dict(spec, replay=str(golden / "trajectory.jsonl"))
     del replay["agent"]
     again = run_background_regression(replay, str(tmp_path / "again"))
     assert again["passed"], again["checks"]
-    assert again["film"]["frames"] >= 3 and again["film"]["blank"] == 0
+    assert again["film"]["frames"] >= 3
+    assert again["film"]["blank"] == 0
     assert (tmp_path / "again" / "steps.mp4").stat().st_size > 0
 
 
