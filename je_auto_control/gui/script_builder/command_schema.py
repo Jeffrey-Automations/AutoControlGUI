@@ -325,6 +325,12 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                     fields=_background_session(FieldSpec("x", FieldType.INT), FieldSpec("y", FieldType.INT),
                                                _background_window()),
                     description="Press, flip or choose the control at x, y through UI Automation."),
+        CommandSpec("AC_background_regression", _BACKGROUND_DESKTOP, "Background Regression Run",
+                    fields=(FieldSpec("spec", FieldType.FILE_PATH),
+                            FieldSpec("output_directory", FieldType.FILE_PATH, optional=True),
+                            FieldSpec("update_baseline", FieldType.BOOL, optional=True, default=False)),
+                    description="Launch a program on a background desktop, let the spec's agent drive it while "
+                                "its window is filmed, and check the run."),
         CommandSpec("AC_background_desktop_controls", _BACKGROUND_DESKTOP, "Background Window Controls",
                     fields=_background_session(
                         _background_window(),

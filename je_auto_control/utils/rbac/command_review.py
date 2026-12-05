@@ -97,6 +97,7 @@ OPERATOR_COMMANDS: FrozenSet[str] = frozenset({
     "AC_background_desktop_controls", "AC_background_desktop_invoke", "AC_background_desktop_key",
     "AC_background_desktop_launch", "AC_background_desktop_list", "AC_background_desktop_open",
     "AC_background_desktop_set_text", "AC_background_desktop_type", "AC_background_desktop_windows",
+    "AC_background_regression",
     "AC_a11y_click", "AC_a11y_dump", "AC_a11y_find", "AC_a11y_find_all", "AC_a11y_focused", "AC_a11y_list",
     "AC_a11y_record_events", "AC_a11y_record_start", "AC_a11y_record_stop", "AC_ab_best_strategy", "AC_ab_clear",
     "AC_ab_locate", "AC_ab_report", "AC_ab_significance", "AC_act_in_view", "AC_act_with_mode",

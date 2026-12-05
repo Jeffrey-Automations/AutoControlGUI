@@ -49,6 +49,25 @@ JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp
 
 OpenAI agent 请使用 `export_openai_tools(only=[...])` 提供聚焦工具集，不要一次提供整个 AutoControl 命令目录。
 
+### 不碰屏幕测试应用程序：背景回归测试
+
+agent 可以不用用户的屏幕测试桌面应用程序：`ac_background_desktop_*` 开一个隐藏桌面（Windows；Linux 是 Xvfb
+显示器），在上面操作程序；`ac_background_regression`（`AC_background_regression`、`run_background_regression`）
+按 JSON 规格跑完一整轮回归测试：启动程序、让 agent 只用背景窗口工具操作、把窗口录成 `recording.mp4`，
+再拿视频、控件、步骤与画面跟 baseline 比对。报告、`steps.mp4` 与 `trajectory.jsonl` 都写在这一轮的文件夹里。
+
+一轮测试的 agent 默认通过模型自己的 CLI 非交互模式询问，而不是 API：
+
+| `backend` | 运行 | 窗口画面怎么给 |
+|---|---|---|
+| `anthropic`（默认） | `claude -p`（Claude Code） | stdin 上的图像块；不给它任何工具 |
+| `openai` | `codex exec` | `--image`，只读沙箱 |
+| `google` | `gemini -p` | `@` 文件引用，plan 模式 |
+
+每个 CLI 用它自己的登录，所以要先安装并登录一次；写 `"via": "api"` 则改用 Anthropic 或 OpenAI 的 API。
+`CliAgentBackend` 也能给其他 `AgentLoop` 使用。以 `update_baseline` 记下的一轮，之后可以用 `"replay"`
+无需模型重放。详见[背景桌面](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)。
+
 ### 项目识别
 
 **项目：** AutoControl<br>
@@ -64,7 +83,7 @@ OpenAI agent 请使用 `export_openai_tools(only=[...])` 提供聚焦工具集�
 
 | 接口 | 启动方式 | 说明 |
 |---|---|---|
-| **MCP 服务器** | `je_auto_control_mcp`（stdio）或 `AC_start_mcp_http_server` | 835 个工具，供 Claude Desktop／Claude Code／自定义 tool loop 使用：完整的 `ac_*` 工具接口，以及常用 GUI 操作的短名称 alias。除了以 `initialize` 握手的各版协议，也支持无状态的 MCP 2026-07-28。Bearer 认证、TLS、审计日志、限流、插件热重载、CI 假后端。 |
+| **MCP 服务器** | `je_auto_control_mcp`（stdio）或 `AC_start_mcp_http_server` | 836 个工具，供 Claude Desktop／Claude Code／自定义 tool loop 使用：完整的 `ac_*` 工具接口，以及常用 GUI 操作的短名称 alias。除了以 `initialize` 握手的各版协议，也支持无状态的 MCP 2026-07-28。Bearer 认证、TLS、审计日志、限流、插件热重载、CI 假后端。 |
 | **REST API** | `je_auto_control start-rest` | Bearer token、按 IP 限流与锁定、SQLite 审计 hook、`/metrics`、`/openapi.json`、`/docs` Swagger UI、`/dashboard`。 |
 | **TCP socket 服务器** | `je_auto_control start-server` | 先以 `AUTH <token>` 握手（见下文），再发送以换行分隔的 JSON 动作列表。默认绑定 `127.0.0.1`。 |
 | **pytest 插件** | 安装后自动生效 | 提供 fixture 与供 pytest-bdd／behave 使用的 Gherkin step library。 |

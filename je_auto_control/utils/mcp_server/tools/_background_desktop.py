@@ -1,4 +1,7 @@
 """MCP tools for hidden Windows desktops an agent tests applications on without touching the user's."""
+import base64
+import json
+from pathlib import Path
 from typing import Any, Dict, List
 
 from je_auto_control.utils.mcp_server.tools._base import (
@@ -102,6 +105,35 @@ def invoke(session: str, x: int, y: int, window: Any = None) -> Dict[str, Any]:
 def controls(session: str, window: Any = None, max_depth: int = 8, max_nodes: int = 400) -> Dict[str, Any]:
     """A window's controls through UI Automation."""
     return _commands().ac_controls(session, window, max_depth, max_nodes)
+
+
+def regression(spec: Any, output_directory: Any = None, update_baseline: bool = False) -> List[MCPContent]:
+    """Run a background regression; the report as text, and the run's last picture."""
+    from je_auto_control.utils.background_regression import run_background_regression
+    report = run_background_regression(spec, output_directory, bool(update_baseline))
+    blocks = [MCPContent.text_block(json.dumps(report, ensure_ascii=False, default=str))]
+    folder = report.get("folder")
+    final = Path(folder) / "final.png" if folder else None
+    if final is not None and final.is_file():
+        blocks.append(MCPContent.image_block(base64.b64encode(final.read_bytes()).decode("ascii")))
+    return blocks
+
+
+_REGRESSION_DESCRIPTION = (
+    "Run a whole regression on a background desktop, unseen: launch the program, let an agent drive it "
+    "through the background window tools alone (a model asked through its own CLI in print mode -- claude -p, "
+    "codex exec, gemini -p -- with each picture of the window attached, its API with via=api, or scripted "
+    "decisions) or replay a "
+    "trajectory an earlier run wrote, film its window into recording.mp4 the whole time, then check the run: "
+    "the agent finished, the film plays back and is not blank, the controls hold the expected text, the steps "
+    "meet a rubric, and the pictures match a baseline folder. Writes steps.mp4 (each step captioned), "
+    "trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, closes the desktop, and "
+    "returns the report and the last picture. spec is the JSON object (name, mode, launch {argv}, window, "
+    "agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, model, max_steps, "
+    "executable, timeout_s} or replay, record {fps, "
+    "min_frames, max_blank_ratio, min_motion}, checks {controls_contain, trajectory, baseline, compare: "
+    "final|steps, tolerance_pct, masks}) or the path of a JSON file holding one. update_baseline=true records "
+    "this run as the baseline instead of comparing with it.")
 
 
 def background_desktop_tools() -> List[MCPTool]:
@@ -220,5 +252,15 @@ def background_desktop_tools() -> List[MCPTool]:
                                  "max_nodes": {"type": "integer", "minimum": 1, "maximum": 2000}},
                                 required=["session"]),
             handler=controls, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_regression",
+            description=_REGRESSION_DESCRIPTION,
+            input_schema=schema({"spec": {"type": ["object", "string"],
+                                          "description": "The regression spec, or the path of its JSON file."},
+                                 "output_directory": {"type": "string", "format": "path"},
+                                 "update_baseline": {"type": "boolean"}},
+                                required=["spec"]),
+            handler=regression, annotations=DESTRUCTIVE,
         ),
     ]
