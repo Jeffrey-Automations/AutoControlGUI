@@ -356,20 +356,23 @@ file** in the tab's Actions menu) does a whole test round on a background
 desktop of its own, and the user's desktop is never touched:
 
 1. the desktop is opened in the spec's mode and the program launched there;
-2. its window is filmed from that desktop into ``recording.mp4`` for the whole
-   run, paced to real time, each step marked at its moment;
+2. the program's windows, composed into one picture (see "The program's
+   windows" below), are filmed from that desktop into ``recording.mp4`` for the
+   whole run, paced to real time, each step marked at its moment;
 3. an agent drives the program: a model, given the goal and each picture of
-   the window, or scripted ``decisions``; or a trajectory an earlier run wrote
+   the program, or scripted ``decisions``; or a trajectory an earlier run wrote
    is replayed. The agent's
    only tools are the background desktop's window tools (look, read the
    controls, click, type, press keys, set text, invoke), bound to the run's
-   desktop and to the program's window; opening desktops, launching programs
+   desktop and to the program's windows; opening desktops, launching programs
    and every other command are refused and recorded as that step's error;
-4. the run is checked: the agent finished; the film plays back whole and is
-   not blank (and changes, when ``min_motion`` is set); the window's controls
-   hold the expected text; the steps meet a ``trajectory`` rubric (see
-   ``evaluate_trajectory``); and the last picture, or the picture after every
-   step, matches its golden in the baseline folder;
+4. the run is checked: the agent said the goal was met (see "The agent's
+   verdict"); the film plays back whole and is not blank (and changes, when
+   ``min_motion`` is set); the program's controls hold the expected text; the
+   steps meet a ``trajectory`` rubric (see ``evaluate_trajectory``); the last
+   picture, or the picture after every step, matches its golden in the
+   baseline folder; and, when ``program_exits`` is given, the program has
+   exited by the end (``true``) or still runs (``false``);
 5. the run's folder gets ``steps.mp4`` (each step's picture with its caption,
    green or red by its outcome), ``trajectory.jsonl``, ``step-NN.png``,
    ``final.png``, a ``diff-*.png`` for each picture that differs, and
@@ -419,6 +422,74 @@ that folder, the working folder or the temporary folder: a run writes and
 clears its baseline, and a spec may come from an MCP client.
 ``masks`` (``[left, top, right, bottom]``) leave out parts of a picture that
 change on their own, such as a blinking caret or a clock.
+
+The program's windows
+~~~~~~~~~~~~~~~~~~~~~
+
+A run follows every window of the program it launched, not one: its dialogs,
+menus and owned windows are in the agent's picture and in the film, and input
+reaches them.
+
+* **Which windows.** Only the program's: on Windows the windows of the
+  processes the run launched (the desktop's job, ``program_windows()``), on
+  Linux the windows of the run's own Xvfb display. A window of any other
+  process is never pictured or touched, and a ``window`` the agent names must
+  be one of the program's. The input method's own windows and minimized ones
+  are left out.
+* **The main window.** The window the spec's ``window`` names: a window titled
+  exactly so, else the first whose title contains it (without ``window``, the
+  frontmost titled window). When it closes and another window of the program
+  remains, the run follows that one (titled as the spec names, else the
+  frontmost titled one); ``report.json`` lists the windows followed under
+  ``windows``.
+* **The frame.** The picture's frame is the main window's rectangle, grown to
+  take in every other window of the program where it lies on the desktop. While
+  the other windows lie over the main one (a dialog centred on its owner; in the
+  off-screen mode every window is parked at the same place) the frame is the
+  main window's own, so ``x`` / ``y`` are the main window's picture coordinates
+  as before. Each window is pasted where it lies, back to front in the desktop's
+  order; the rest of a grown frame is black. The film keeps the size of its
+  first picture: a picture of another size is scaled to fit, its shape kept.
+* **Where input goes.** A click, ``invoke`` or ``set_text`` at a point goes to
+  the frontmost window shown at that point (tooltips take no click), at that
+  point of its own picture, and its result names the window (``shown_in``). The
+  point is read in the frame of the last picture the agent was shown. Keys and
+  typed text go to the frontmost titled window in front of the main window (an
+  open dialog), else to the main window. ``AC_background_desktop_controls``
+  lists the controls of every window, front window first, in the picture's
+  pixels, and ``AC_background_desktop_windows`` gives each window's place in the
+  picture (``in_picture``).
+* **The program closing.** Once the program shows no window, its picture is a
+  dark one that says the program's windows are closed (not counted as blank by
+  the film), every action is refused with that reason and recorded as the
+  step's error, and the run goes on to its checks with every step kept. A
+  scenario whose goal is to close the program passes with
+  ``"checks": {"program_exits": true}``: the program shows no window and the
+  processes the run launched have ended by the end of the run (an exit is
+  waited for up to ten seconds). ``"program_exits": false`` asks the opposite.
+
+The agent's verdict
+~~~~~~~~~~~~~~~~~~~
+
+The ``drive`` check passes only when the agent says the goal was met. A model
+ends its run with ``{"stop": true, "success": true, "message": "..."}``, or
+``"success": false`` with why the goal cannot be met; the system prompt and
+the CLI backend's answer rule ask for it, and the trajectory's stop entry
+records it (``"success"``). A model's stop without ``success`` counts as not
+met, and the ``drive`` check's detail says so. The API backends
+(``"via": "api"``) stop when the model answers without calling a tool: the
+answer is read for that JSON object, and its ``success`` is carried when it
+is a JSON boolean. Scripted ``decisions`` written without ``success`` keep
+passing when they stop, as before; one with ``"success": false`` fails. A
+backend passed in code (``backend=``) is held to the rule of the spec's
+``agent.backend``. A replay passes when every step runs without a new error.
+
+What the CLI backend shows the model of the steps so far is in the pixels of
+the picture it is sent: when the picture was scaled down, the ``x`` / ``y`` of
+earlier steps and the centres of a controls list are scaled with it. The
+latest controls list is shown one control per line (role, name, value, centre)
+with a budget of 4,000 characters, where any other result is clipped at 300;
+the trajectory and the report keep every result at full size.
 
 From Python
 -----------

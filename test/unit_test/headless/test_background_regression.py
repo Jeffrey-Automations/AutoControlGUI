@@ -18,6 +18,7 @@ from je_auto_control.utils.background_regression import (
     AGENT_TOOLS, BackgroundRegressionError, load_spec, run_background_regression,
 )
 from je_auto_control.utils.background_regression.driver import BackgroundTools
+from je_auto_control.utils.background_regression.program_view import ProgramView
 from je_auto_control.utils.background_regression.recorder import WindowRecorder
 
 _SIZE = (64, 48)
@@ -174,17 +175,25 @@ def test_a_spec_path_outside_its_folder_the_working_folder_and_the_temporary_fol
 
 # --- the agent's tools -----------------------------------------------------
 
+def _tools(desktop, title="Editor"):
+    view = ProgramView(desktop, title)
+    assert view.find_main() is not None
+    return BackgroundTools(view)
+
+
 def test_the_agent_reaches_only_its_own_desktops_window_tools():
     desktop = _Desktop()
-    tools = BackgroundTools(desktop, 7)
+    tools = _tools(desktop)
     tools("AC_background_desktop_type", {"session": "someone-elses", "text": "a"})
-    tools("AC_background_desktop_click", {"x": "3", "y": 4, "window": 9})
-    assert desktop.calls == [("type", 7, "a"), ("click", 9, 3, 4, "left", False)]
+    tools("AC_background_desktop_click", {"x": "3", "y": 4, "window": 7})
+    assert desktop.calls == [("type", 7, "a"), ("click", 7, 3, 4, "left", False)]
     assert tools("AC_background_desktop_controls", {})["controls"][0]["value"] == "a"
     with pytest.raises(BackgroundRegressionError, match="not a tool of this run"):
         tools("AC_execute_process", {"argv": ["calc.exe"]})
     with pytest.raises(TypeError):
         tools("AC_background_desktop_type", {"text": "a", "speed": 3})
+    with pytest.raises(BackgroundRegressionError, match="not a window of the program"):
+        tools("AC_background_desktop_click", {"x": 1, "y": 1, "window": 9})
     assert "AC_background_desktop_launch" not in AGENT_TOOLS
 
 

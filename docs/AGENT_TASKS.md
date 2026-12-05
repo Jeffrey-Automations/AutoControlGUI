@@ -259,9 +259,11 @@ surface, not a managed-task target: it grants no task authority and records no t
 `ac_background_regression` (`AC_background_regression`) runs a whole regression there from a JSON spec:
 the agent of the run (a model asked through its own CLI in print mode by default, `claude -p`,
 `codex exec` or `gemini -p`, with each picture attached; or scripted decisions) gets only the background window tools,
-bound to the run's own desktop and window, while the window is filmed; the run is then checked against
-the film, the controls, a rubric of its steps and a baseline of pictures, and a recorded trajectory
-replays later without a model.
+bound to the run's own desktop and to the program's windows (its dialogs and menus composed into one
+picture, input routed to the window shown at a point), while they are filmed; the run is then checked
+against the agent's own verdict (a model's stop must say `"success": true`), the film, the controls, a
+rubric of its steps, a baseline of pictures and, optionally, whether the program has exited
+(`program_exits`), and a recorded trajectory replays later without a model.
 
 ## Human takeover and persistent budgets
 
