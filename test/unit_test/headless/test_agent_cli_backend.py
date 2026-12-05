@@ -60,11 +60,14 @@ def test_claude_is_run_in_print_mode_with_no_tools_and_the_picture_as_an_image_b
     assert decision == {"tool": "AC_background_desktop_click", "input": {"x": 40, "y": 20}}
     argv, options = runner.calls[0]
     assert argv[1:4] == ["-p", "--input-format", "stream-json"]
-    assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv
+    assert argv[argv.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in argv
     assert argv[-2:] == ["--model", "opus"]
     content = json.loads(options["input"])["message"]["content"]
-    assert content[0]["type"] == "image" and base64.b64decode(content[0]["source"]["data"]) == _png()
-    assert "Goal: type hi" in content[1]["text"] and "AC_background_desktop_click(x: integer" in content[1]["text"]
+    assert content[0]["type"] == "image"
+    assert base64.b64decode(content[0]["source"]["data"]) == _png()
+    assert "Goal: type hi" in content[1]["text"]
+    assert "AC_background_desktop_click(x: integer" in content[1]["text"]
     assert "200 x 100 pixels" in content[1]["text"]
 
 
@@ -73,7 +76,8 @@ def test_codex_gets_the_picture_as_a_file_and_its_answer_is_read_from_the_last_m
     decision = _backend("codex", runner).decide_next_action("type hi", _png(), [])
     assert decision == {"stop": True, "message": "saved: hello is shown"}
     argv, options = runner.calls[0]
-    assert argv[1] == "exec" and argv[-1] == "-"
+    assert argv[1] == "exec"
+    assert argv[-1] == "-"
     assert argv[argv.index("--image") + 1].endswith("screenshot.png")
     assert argv[argv.index("--sandbox") + 1] == "read-only"
     assert "Goal: type hi" in options["input"]
@@ -86,7 +90,8 @@ def test_gemini_reads_the_picture_by_an_at_reference_in_its_read_only_mode():
     argv, options = runner.calls[0]
     assert argv[1:3] == ["-p", "The window as it is now: @screenshot.png"]
     assert argv[argv.index("--approval-mode") + 1] == "plan"
-    assert options["cwd"] and "Goal: type hi" in options["input"]
+    assert options["cwd"]
+    assert "Goal: type hi" in options["input"]
 
 
 def test_a_large_picture_is_scaled_down_and_the_answers_coordinates_scaled_back():
@@ -103,7 +108,8 @@ def test_the_steps_so_far_are_in_the_prompt_with_their_outcomes():
                AgentStep(1, "AC_background_desktop_click", {"x": 3, "y": 4}, error="TypeError: bad")]
     prompt = build_prompt("Goal: g", _TOOLS, history, (10, 20))
     assert '1. AC_background_desktop_click {"x": 1, "y": 2} -> {"ok": true}' in prompt
-    assert "2. AC_background_desktop_click" in prompt and "error: TypeError: bad" in prompt
+    assert "2. AC_background_desktop_click" in prompt
+    assert "error: TypeError: bad" in prompt
 
 
 @pytest.mark.parametrize("answer", ["I am not sure.", '{"thought": "no decision"}', ""])
@@ -112,26 +118,36 @@ def test_an_answer_with_no_decision_is_an_error(answer):
         parse_decision(answer)
 
 
-def test_a_failing_cli_says_why():
-    with pytest.raises(AgentBackendError, match="exited 1: not signed in"):
-        _backend("codex", _Runner(returncode=1, stderr="not signed in")).decide_next_action("g", _png(), [])
-    not_signed_in = _Runner(_claude_result("Not logged in - Please run /login", error=True), returncode=1)
-    with pytest.raises(AgentBackendError, match="exited 1: claude answered an error: Not logged in"):
-        _backend("claude", not_signed_in).decide_next_action("g", _png(), [])
-    with pytest.raises(AgentBackendError, match="claude answered an error"):
-        _backend("claude", _Runner(_claude_result("usage limit", error=True))).decide_next_action("g", _png(), [])
-    with pytest.raises(AgentBackendError, match="gemini answered an error"):
-        _backend("gemini", _Runner(json.dumps({"error": {"message": "Please set an Auth method"}}))) \
-            .decide_next_action("g", _png(), [])
+def _slow(argv, **_options):
+    raise subprocess.TimeoutExpired(argv, 1)
 
-    def slow(argv, **options):
-        raise subprocess.TimeoutExpired(argv, 1)
-    with pytest.raises(AgentBackendError, match="did not answer in 1 s"):
-        _backend("claude", slow, timeout_s=1).decide_next_action("g", _png(), [])
+
+_FAILURES = [
+    ("codex", _Runner(returncode=1, stderr="not signed in"), {}, "exited 1: not signed in"),
+    ("claude", _Runner(_claude_result("Not logged in - Please run /login", error=True), returncode=1), {},
+     "exited 1: claude answered an error: Not logged in"),
+    ("claude", _Runner(_claude_result("usage limit", error=True)), {}, "claude answered an error"),
+    ("gemini", _Runner(json.dumps({"error": {"message": "Please set an Auth method"}})), {},
+     "gemini answered an error"),
+    ("claude", _slow, {"timeout_s": 1}, "did not answer in 1 s"),
+]
+
+
+@pytest.mark.parametrize("provider, runner, options, message", _FAILURES)
+def test_a_failing_cli_says_why(provider, runner, options, message):
+    backend = _backend(provider, runner, **options)
+    picture = _png()
+    with pytest.raises(AgentBackendError, match=message):
+        backend.decide_next_action("g", picture, [])
+
+
+def test_a_missing_cli_a_missing_picture_and_an_unknown_provider_are_refused():
+    missing = CliAgentBackend("claude", tools=_TOOLS, executable="no-such-cli-here", runner=_Runner())
+    picture = _png()
     with pytest.raises(AgentBackendError, match="not installed"):
-        CliAgentBackend("claude", tools=_TOOLS, executable="no-such-cli-here", runner=_Runner()) \
-            .decide_next_action("g", _png(), [])
+        missing.decide_next_action("g", picture, [])
+    blind = _backend("claude", _Runner())
     with pytest.raises(AgentBackendError, match="no picture"):
-        _backend("claude", _Runner()).decide_next_action("g", None, [])
+        blind.decide_next_action("g", None, [])
     with pytest.raises(AgentBackendError, match="no CLI backend"):
         CliAgentBackend("copilot", tools=_TOOLS)

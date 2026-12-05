@@ -413,7 +413,10 @@ trajectory in the baseline folder instead of comparing with them. A later spec
 with ``"replay": "baseline/trajectory.jsonl"`` in place of ``agent`` plays
 those steps again without a model, which is the regression to run on every
 change; a step that was refused when it was recorded is not counted against
-the replay. Relative paths in a spec file are read against its folder.
+the replay. Relative paths in a spec file are read against its folder, and every
+path in a spec (the baseline, the replay, the working folder) must lie inside
+that folder, the working folder or the temporary folder: a run writes and
+clears its baseline, and a spec may come from an MCP client.
 ``masks`` (``[left, top, right, bottom]``) leave out parts of a picture that
 change on their own, such as a blinking caret or a clock.
 

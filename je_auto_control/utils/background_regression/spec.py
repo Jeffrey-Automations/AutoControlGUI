@@ -21,11 +21,14 @@ own CLI in print mode unless ``"via": "api"``: ``anthropic`` runs Claude Code
 (``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``gemini -p``,
 each signed in its own way and shown every picture of the window. Without a
 ``backend`` an agent with ``decisions`` is scripted and any other is
-``anthropic``. Relative paths are read against the spec file's folder.
+``anthropic``. Relative paths are read against the spec file's folder, and
+every path must lie inside that folder, the working folder or the temporary
+folder.
 """
 import json
 import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
@@ -149,8 +152,18 @@ def _choice(value: Any, choices: Tuple[str, ...], what: str) -> str:
 
 
 def _resolved(path: Any, base: Path) -> str:
+    """A path the spec names, taken only inside the spec's folder, the working folder or the temporary folder.
+
+    A spec can come from a file, an MCP client or an action file, and a run reads a replayed trajectory
+    and writes (and clears) a baseline folder: no path in it may reach elsewhere on the disk.
+    """
     candidate = Path(os.path.expanduser(str(path)))
-    return str(candidate if candidate.is_absolute() else (base / candidate).resolve())
+    full = (candidate if candidate.is_absolute() else base / candidate).resolve()
+    roots = (base.resolve(), Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+    if not any(full.is_relative_to(root) for root in roots):
+        raise BackgroundRegressionError(f"{path} lies outside the spec's folder, the working folder and the "
+                                        "temporary folder")
+    return str(full)
 
 
 def _launch(data: Mapping[str, Any], base: Path) -> LaunchSpec:
