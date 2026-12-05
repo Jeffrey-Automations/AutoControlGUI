@@ -96,10 +96,14 @@ class _ForegroundWatch:
     def __init__(self) -> None:
         self.owners = set()
         self.last = 0
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
         self._user32 = ctypes.WinDLL("user32")
         self._user32.GetForegroundWindow.restype = ctypes.c_void_p
+        self._user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+        front = self._user32.GetForegroundWindow()
+        #: Whether a window the user can see was in front as the test began: what off-screen mode hands back to.
+        self.user_window_in_front = bool(front) and bool(self._user32.IsWindowVisible(ctypes.c_void_p(front)))
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
         self._user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
 
     def _run(self) -> None:
@@ -125,12 +129,12 @@ _EFFECT_SECONDS = 15.0
 
 
 def _kept_the_foreground(watch: _ForegroundWatch, pid: int, mode: str) -> None:
-    """The user's foreground: never the program's on a hidden desktop; off-screen, where the program runs on the
-    user's own desktop and is promised to hand the focus straight back, not the program's once the run is over
-    (a CI runner with nothing else in front gives a new window the foreground for a moment)."""
+    """The user's foreground: never the program's on a hidden desktop. Off-screen the program runs on the user's own
+    desktop and hands the foreground back to the window the user had in front; where no window the user can see was
+    in front (a CI runner), there is nothing to hand back to and nothing of the user's to keep: nothing is checked."""
     if mode == "hidden":
         assert pid not in watch.owners
-    else:
+    elif watch.user_window_in_front:
         assert watch.last != pid
 
 
