@@ -83,15 +83,45 @@ def test_codex_gets_the_picture_as_a_file_and_its_answer_is_read_from_the_last_m
     assert "Goal: type hi" in options["input"]
 
 
-def test_gemini_reads_the_picture_by_an_at_reference_in_its_read_only_mode():
-    runner = _Runner(json.dumps({"response": '{"tool": "AC_background_desktop_click", "input": {"x": 1, "y": 2}}'}))
-    decision = _backend("gemini", runner).decide_next_action("type hi", _png(), [])
+def _agy_result(response="", status="SUCCESS", error=None, conversation="0d6a3c1e-55aa-4b2b-9e0f-1f2e3d4c5b6a"):
+    result = {"conversation_id": conversation, "status": status, "response": response}
+    if error:
+        result["error"] = error
+    return "\n".join([json.dumps({"event": "init", "conversation_id": conversation, "init": {"tools": []}}),
+                      json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response"}}),
+                      json.dumps({"event": "result", "result": result})])
+
+
+def test_agy_opens_the_picture_as_a_file_in_plan_mode_with_its_commands_and_writes_denied():
+    runner = _Runner(_agy_result('Looking. {"tool": "AC_background_desktop_click", "input": {"x": 1, "y": 2}}'))
+    decision = _backend("agy", runner, model="gemini-4-neon-high").decide_next_action("type hi", _png(), [])
     assert decision["input"] == {"x": 1, "y": 2}
     argv, options = runner.calls[0]
-    assert argv[1:3] == ["-p", "The window as it is now: @screenshot.png"]
-    assert argv[argv.index("--approval-mode") + 1] == "plan"
+    assert argv[1:6] == ["--print=", "--input-format", "stream-json", "--output-format", "stream-json"]
+    assert argv[argv.index("--mode") + 1] == "plan"
+    assert "--disable-slash-commands" not in argv          # it would switch plan mode off
+    denied = json.loads(argv[argv.index("--settings") + 1])["permissions"]["deny"]
+    assert {"command(*)", "write_file(*)", "mcp(*)", "read_url(*)"} <= set(denied)
+    assert argv[-2:] == ["--model", "gemini-4-neon-high"]
+    message = json.loads(options["input"])
+    assert message["event"] == "user"
+    assert [block["type"] for block in message["message"]["content"]] == ["text"]
+    text = message["message"]["content"][0]["text"]
+    assert "Goal: type hi" in text
+    assert "screenshot.png" in text
     assert options["cwd"]
-    assert "Goal: type hi" in options["input"]
+
+
+def test_agy_deletes_each_turns_conversation_once_it_is_read():
+    runner = _Runner(_agy_result('{"stop": true, "success": true, "message": "ok"}'))
+    _backend("agy", runner).decide_next_action("g", _png(), [])
+    assert runner.calls[1][0][1:] == ["conversations", "clean", "--yes", "0d6a3c1e-55aa-4b2b-9e0f-1f2e3d4c5b6a"]
+
+
+def test_agy_deletes_no_conversation_whose_id_it_cannot_trust():
+    runner = _Runner(_agy_result('{"stop": true, "success": true, "message": "ok"}', conversation="--all"))
+    _backend("agy", runner).decide_next_action("g", _png(), [])
+    assert len(runner.calls) == 1
 
 
 def test_a_large_picture_is_scaled_down_and_the_answers_coordinates_scaled_back():
@@ -127,8 +157,9 @@ _FAILURES = [
     ("claude", _Runner(_claude_result("Not logged in - Please run /login", error=True), returncode=1), {},
      "exited 1: claude answered an error: Not logged in"),
     ("claude", _Runner(_claude_result("usage limit", error=True)), {}, "claude answered an error"),
-    ("gemini", _Runner(json.dumps({"error": {"message": "Please set an Auth method"}})), {},
-     "gemini answered an error"),
+    ("agy", _Runner(_agy_result(status="ERROR", error="not signed in"), returncode=1), {},
+     "exited 1: agy answered an error: not signed in"),
+    ("agy", _Runner("Error: something went wrong", returncode=2), {}, "exited 2: Error: something"),
     ("claude", _slow, {"timeout_s": 1}, "did not answer in 1 s"),
 ]
 

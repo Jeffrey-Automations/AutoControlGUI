@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,671 |
-| 程式碼總行數 | 263,001 |
+| 程式碼總行數 | 263,065 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -520,12 +520,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.9 AI / Agent / LLM
 
-> 14 個套件、約 61,854 行。
+> 14 個套件、約 61,918 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/a2a/` | 92 | A2A（agent-to-agent）agent card 產生 |
-| `utils/agent/` | 2,658 | 閉環 Computer-Use Agent 主迴圈 + Anthropic／OpenAI／Computer-Use 三後端 |
+| `utils/agent/` | 2,722 | 閉環 Computer-Use Agent 主迴圈 + Anthropic／OpenAI／Computer-Use 三後端 |
 | `utils/agent_runtime/` | 33,785 | 受管任務、服務、控制權世代、結果驗證與本機推論；所有入口共用執行層。 |
 | `utils/agent_memory/` | 178 | agent 的持久化情節記憶（goal → trajectory → outcome） |
 | `utils/agent_replay/` | 67 | 可攜的 agent 軌跡追蹤（記錄 observation→action 並重播） |
@@ -1357,7 +1357,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | 子套件 | 檔案組成 |
 | --- | --- |
 | `accessibility/` | `accessibility_api.py`（公開 API）、`element.py`（dataclass）、`tree.py`（遞迴樹傾印）、`walker.py`（唯讀走訪的單一常駐執行緒，stop 不再等待）、`recorder.py`（輪詢式事件錄製）、`backends/`：`base.py` 330 行抽象、`windows_backend.py` 801 行（comtypes UIA）、`windows_events.py`（以單一期限及取消 token 等待焦點事件）、`windows_reads.py` 142 行（pattern／文字範圍／表頭／元素屬性的純讀取與 `UIA_READ_ERRORS`）、`windows_query.py` 176 行（UIA 搜尋起點、可中斷走訪、快取請求、NULL COM 指標判定與 `UIA_ERRORS`）、`windows_state.py` 98 行（控制項狀態讀取與密碼欄位判定）、`macos_backend.py` 125 行（pyobjc AX）、`null_backend.py` fallback |
-| `agent/` | `agent_loop.py`、`computer_use.py`、`backends/`：`anthropic.py`、`anthropic_computer_use.py`（644 行）、`_computer_toolset.py`（141 行，GA `computer_toolset_20260801` 的批次、依高解析度層級上限縮放截圖、座標換算與 `zoom` 裁切）、`openai.py`、`cli.py`（`CliAgentBackend`：不經 API，改以模型自己的 CLI 非互動模式詢問——`claude -p`（stream-json 訊息附影像區塊、不給工具與 MCP）、`codex exec --image`（唯讀沙箱）、`gemini -p`（`@` 引用畫面、plan 模式）；過大的畫面先縮小、回答的 x／y 再換算回來）、`base.py` |
+| `agent/` | `agent_loop.py`、`computer_use.py`、`backends/`：`anthropic.py`、`anthropic_computer_use.py`（644 行）、`_computer_toolset.py`（141 行，GA `computer_toolset_20260801` 的批次、依高解析度層級上限縮放截圖、座標換算與 `zoom` 裁切）、`openai.py`、`cli.py`（`CliAgentBackend`：不經 API，改以模型自己的 CLI 非互動模式詢問——`claude -p`（stream-json 訊息附影像區塊、不給工具與 MCP）、`codex exec --image`（唯讀沙箱）、`agy -p`（Antigravity CLI：stream-json 文字訊息、畫面是它以檔案檢視器打開的檔案、plan 模式且禁止指令與寫檔，每回合的對話讀完即刪）；過大的畫面先縮小、回答的 x／y 再換算回來）、`base.py` |
 | `ocr/` | `ocr_engine.py`（門面）、`structure.py`（版面）、`tesseract_setup.py`（找執行檔、`TESSDATA_PREFIX`、`ocr_status`／`ocr_languages`；`None` 與 `[]` 分開回報）、`backends/`：`tesseract_backend.py`、`easyocr_backend.py`、`paddleocr_backend.py`、`base.py` |
 | `vision/` | `vlm_api.py`、`frame_capture.py`（記憶體邏輯影像與範圍內原點，保留可注入 bytes 接縫）、`backends/`：`anthropic_backend.py`、`openai_backend.py`、`null_backend.py`、`_parse.py`、`base.py` |
 | `llm/` | `planner.py`、`backends/`：`anthropic_backend.py`、`null_backend.py`、`base.py` |
@@ -1674,7 +1674,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `wrapper/` | 25 | 6,177 |
 | `windows/` | 24 | 2,481 |
 | `utils/rest_api/` | 8 | 2,276 |
-| `utils/agent/` | 14 | 2,658 |
+| `utils/agent/` | 14 | 2,722 |
 | `linux_with_x11/` | 19 | 1,382 |
 | `linux_wayland/` | 25 | 4,503 |
 | `utils/triggers/` | 4 | 1,450 |
@@ -1685,7 +1685,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 879 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,111 | 121,360 |
-| **總計** | **1,657** | **262,098** |
+| **總計** | **1,657** | **262,162** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

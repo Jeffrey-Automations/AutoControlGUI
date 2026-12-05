@@ -256,7 +256,7 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
 模型預設透過它自己的命令列工具以非互動模式詢問，而不是 API（要用 API 才寫 ``"via": "api"``）：
 ``"backend": "anthropic"``\ （沒有 ``decisions`` 的 agent 預設就是它）執行 Claude Code（\ ``claude -p``，
 畫面以影像區塊送出，不給它任何工具）；``"openai"`` 在唯讀沙箱裡執行 ``codex exec --image``；
-``"google"`` 以唯讀的 plan 模式執行 ``gemini -p``，畫面以 ``@`` 檔案引用。每個 CLI 用它自己的登入，
+``"google"`` 以 plan 模式執行 Google 的 Antigravity CLI（\ ``agy -p``），禁止它執行指令與寫檔，畫面是它以自己的檔案檢視器打開的檔案。每個 CLI 用它自己的登入，
 所以要先安裝並登入一次（不在 ``PATH`` 上時以 ``executable`` 指定；``model`` 與 ``timeout_s`` 會一併傳下去）。
 每一步執行一次 CLI，給它目標、工具、目前為止的步驟與視窗畫面，模型回一個 JSON 決定；
 超過 1280 像素的畫面會先縮小，回答裡的 ``x``／``y`` 再換算回來。CLI 失敗時（沒登入、用量上限、逾時），

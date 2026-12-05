@@ -9,8 +9,11 @@ an image the model reads:
   so the model only answers;
 * ``codex``: ``codex exec --image <file>`` in a read-only sandbox, the prompt
   on stdin and the answer read from ``--output-last-message``;
-* ``gemini``: ``gemini -p`` with the prompt on stdin and the picture named by
-  an ``@file`` reference, in its read-only ``plan`` approval mode.
+* ``agy``: Google Antigravity's CLI, ``agy -p`` with the prompt as a
+  ``stream-json`` text message on stdin (its stream takes no image block), the
+  picture a file in its working folder it is told to open with its own file
+  viewer, in ``plan`` mode with its commands, file writes, MCP servers and web
+  reads denied for the run; each turn's conversation is deleted once read.
 
 The CLI signs in its own way (a subscription or a key it keeps), so nothing of
 the user's account passes through here. The model answers with one JSON
@@ -28,6 +31,7 @@ at full size.
 import base64
 import io
 import json
+import re
 import shutil
 import subprocess  # nosec B404  # reason: runs a model's CLI from a fixed argv, no shell
 import tempfile
@@ -37,9 +41,10 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend
 from je_auto_control.utils.agent.backends.base import AgentBackendError, stated_success
+from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 #: The model CLIs a backend can run.
-CLI_PROVIDERS = ("claude", "codex", "gemini")
+CLI_PROVIDERS = ("claude", "codex", "agy")
 #: The longest side of a picture sent to the model; a larger one is scaled down.
 DEFAULT_MAX_IMAGE_SIDE = 1280
 #: How long one turn of the CLI may take.
@@ -52,6 +57,8 @@ _CLIPPED = 300
 _CONTROLS_BUDGET = 4000
 _CONTROL_TEXT = 40
 _ERROR_TAIL = 600
+#: How long deleting a turn's saved conversation may take.
+_FORGET_TIMEOUT_S = 30.0
 _COORDINATES = ("x", "y")
 _ANSWER_RULE = (
     "Answer with exactly one JSON object and nothing else: "
@@ -236,10 +243,21 @@ def _codex(executable: str, prompt: str, _picture: bytes, model: Optional[str], 
     return CliCall(argv + (["--model", model] if model else []) + ["-"], prompt, folder / _REPLY)
 
 
-def _gemini(executable: str, prompt: str, _picture: bytes, model: Optional[str], _folder: Path) -> CliCall:
-    argv = [executable, "-p", f"The window as it is now: @{_PICTURE}", "--output-format", "json",
-            "--approval-mode", "plan"]
-    return CliCall(argv + (["--model", model] if model else []), prompt)
+#: What ``agy`` may not do for the run (its own permission rules, for this session only): run commands, write
+#: files, call MCP servers or read the web. Its file viewer stays, to open the picture.
+_AGY_SETTINGS = json.dumps({"permissions": {"allow": [], "deny": [
+    "command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "unsandboxed(*)"]}})
+_CONVERSATION_ID = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
+_AGY_PICTURE = (f"The attached image is the file {_PICTURE} in your working folder: open it with your file viewer "
+                "and look at it before you answer. Do not run commands or write files; only answer.")
+
+
+def _agy(executable: str, prompt: str, _picture: bytes, model: Optional[str], _folder: Path) -> CliCall:
+    message = {"event": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": f"{prompt}\n{_AGY_PICTURE}"}]}}
+    argv = [executable, "--print=", "--input-format", "stream-json", "--output-format", "stream-json",
+            "--mode", "plan", "--settings", _AGY_SETTINGS]
+    return CliCall(argv + (["--model", model] if model else []), json.dumps(message) + "\n")
 
 
 def _claude_answer(stdout: str, _call: CliCall) -> str:
@@ -260,17 +278,47 @@ def _codex_answer(_stdout: str, call: CliCall) -> str:
     return call.reply_file.read_text(encoding="utf-8")
 
 
-def _gemini_answer(stdout: str, _call: CliCall) -> str:
-    answer = json.loads(stdout[stdout.find("{"):]) if "{" in stdout else {}
-    if answer.get("error"):
-        raise AgentBackendError(f"gemini answered an error: {_clip(str(answer['error'].get('message')))}")
-    return str(answer.get("response") or "")
+def _agy_result(stdout: str) -> Dict[str, Any]:
+    for line in reversed(stdout.splitlines()):
+        if '"event"' not in line:
+            continue
+        event = json.loads(line)
+        if event.get("event") == "result" and isinstance(event.get("result"), dict):
+            return event["result"]
+    raise AgentBackendError(f"agy gave no result: {_clip(stdout[-_ERROR_TAIL:])}")
 
 
-_PROVIDERS: Dict[str, Tuple[Callable[..., CliCall], Callable[[str, CliCall], str]]] = {
-    "claude": (_claude, _claude_answer),
-    "codex": (_codex, _codex_answer),
-    "gemini": (_gemini, _gemini_answer),
+def _agy_answer(stdout: str, _call: CliCall) -> str:
+    result = _agy_result(stdout)
+    if result.get("error") or result.get("status") == "ERROR":
+        raise AgentBackendError(f"agy answered an error: {_clip(str(result.get('error') or result.get('status')))}")
+    return str(result.get("response") or "")
+
+
+def _agy_forget(executable: str, stdout: str) -> Optional[List[str]]:
+    """The command that deletes the turn's saved conversation, as ``claude`` and ``codex`` keep none."""
+    try:
+        conversation = str(_agy_result(stdout).get("conversation_id") or "")
+    except (AgentBackendError, ValueError):
+        return None
+    if not _CONVERSATION_ID.fullmatch(conversation):
+        return None
+    return [executable, "conversations", "clean", "--yes", conversation]
+
+
+@dataclass(frozen=True)
+class _Provider:
+    """How one CLI is run (``make``), how its answer is read (``read``), and what it leaves to delete (``forget``)."""
+
+    make: Callable[..., CliCall]
+    read: Callable[[str, CliCall], str]
+    forget: Optional[Callable[[str, str], Optional[List[str]]]] = None
+
+
+_PROVIDERS: Dict[str, _Provider] = {
+    "claude": _Provider(_claude, _claude_answer),
+    "codex": _Provider(_codex, _codex_answer),
+    "agy": _Provider(_agy, _agy_answer, _agy_forget),
 }
 
 
@@ -305,15 +353,31 @@ class CliAgentBackend(AgentBackend):
         """Run the CLI once and read its decision."""
         picture, size, scale = _fitted_picture(screenshot, self._max_side)
         prompt = build_prompt(self._build_system(goal), self._tools, history, size, scale)
-        make, read = _PROVIDERS[self._provider]
+        provider = _PROVIDERS[self._provider]
+        executable = self._resolved_executable()
         with tempfile.TemporaryDirectory(prefix="ac-agent-cli-") as folder:
             workdir = Path(folder)
             (workdir / _PICTURE).write_bytes(picture)
-            call = make(self._resolved_executable(), prompt, picture, self._model, workdir)
+            call = provider.make(executable, prompt, picture, self._model, workdir)
             completed = self._run(call, workdir)
-            if completed.returncode != 0:
-                raise self._failure(completed, read, call)
-            return parse_decision(read(completed.stdout or "", call), scale)
+            try:
+                if completed.returncode != 0:
+                    raise self._failure(completed, provider.read, call)
+                return parse_decision(provider.read(completed.stdout or "", call), scale)
+            finally:
+                self._forget(provider, executable, completed.stdout or "", workdir)
+
+    def _forget(self, provider: _Provider, executable: str, stdout: str, workdir: Path) -> None:
+        """Delete what the turn left in the CLI's own history; a failure to is logged, never the turn's."""
+        argv = provider.forget(executable, stdout) if provider.forget is not None else None
+        if not argv:
+            return
+        try:
+            self._runner(  # nosec B603  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit  # reason: the resolved CLI, literals and a conversation id it printed (checked to be a UUID); no shell
+                argv, input="", capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=_FORGET_TIMEOUT_S, cwd=str(workdir), check=False)
+        except (subprocess.TimeoutExpired, OSError) as error:
+            autocontrol_logger.warning("could not delete the %s CLI's conversation: %r", self._provider, error)
 
     def _failure(self, completed: Any, read: Callable[[str, CliCall], str], call: CliCall) -> AgentBackendError:
         """Why the CLI failed: its own error when its output says one (not signed in, a limit), else its tail."""

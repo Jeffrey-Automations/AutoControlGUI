@@ -325,7 +325,7 @@ root = tk.Tk(); root.title("ac-regression-target"); root.geometry("360x140+40+40
 entry = tk.Entry(root, font=("Segoe UI", 14)); entry.pack(fill="x"); entry.focus_set()
 label = tk.Label(root, text="waiting", font=("Segoe UI", 14)); label.pack()
 root.bind("<Return>", lambda _event: label.config(text="saved: " + entry.get()))
-root.after(60000, root.destroy); root.mainloop()
+root.after(600000, root.destroy); root.mainloop()
 '''
 
 

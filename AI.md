@@ -101,7 +101,7 @@ posted input and UI Automation, never touching the user's cursor, focus or foreg
 `ac_background_regression` runs a whole regression round there from a JSON spec: an agent drives the
 program with the background window tools alone, the window is filmed into `recording.mp4`, and the run is
 checked against the film, the controls, a rubric of its steps and a baseline of pictures. The run's agent
-is a model asked through its own CLI in print mode by default (`claude -p`, `codex exec`, `gemini -p`),
+is a model asked through its own CLI in print mode by default (`claude -p`, `codex exec`, `agy -p`),
 shown every picture of the window; `"via": "api"` uses the API. Record a baseline once with
 `update_baseline`, then replay its trajectory with `"replay"` on every change, with no model at all.
 

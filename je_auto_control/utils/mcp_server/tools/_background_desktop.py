@@ -122,7 +122,7 @@ def regression(spec: Any, output_directory: Any = None, update_baseline: bool = 
 _REGRESSION_DESCRIPTION = (
     "Run a whole regression on a background desktop, unseen: launch the program, let an agent drive it "
     "through the background window tools alone (a model asked through its own CLI in print mode -- claude -p, "
-    "codex exec, gemini -p -- with each picture of the window attached, its API with via=api, or scripted "
+    "codex exec, agy -p -- with each picture of the window attached, its API with via=api, or scripted "
     "decisions) or replay a "
     "trajectory an earlier run wrote, film the program's windows into recording.mp4 the whole time (its dialogs "
     "and menus composed into one picture, input going to the window shown at a point; a program that closes "
