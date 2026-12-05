@@ -31,7 +31,7 @@ import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
 
@@ -191,7 +191,7 @@ def _goal(data: Mapping[str, Any]) -> str:
     return goal
 
 
-def _decisions(data: Mapping[str, Any]) -> list:
+def _decisions(data: Mapping[str, Any]) -> List[Mapping[str, Any]]:
     decisions = data.get("decisions") or []
     if not isinstance(decisions, list) or not all(isinstance(entry, Mapping) for entry in decisions):
         raise BackgroundRegressionError("agent.decisions is a list of {tool, input} or {stop, message} objects")
