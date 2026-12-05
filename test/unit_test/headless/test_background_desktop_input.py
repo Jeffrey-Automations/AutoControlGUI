@@ -200,7 +200,8 @@ def test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work(tmp_p
 
 
 _QT_SHORTCUTS = '''
-import sys
+import os, sys
+os.environ.pop("QT_QPA_PLATFORM", None)   # a GUI test of the run may set "offscreen"; real windows are needed
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QWidget
@@ -247,7 +248,8 @@ def test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed
 
 
 _QT_MENUS = '''
-import sys
+import os, sys
+os.environ.pop("QT_QPA_PLATFORM", None)   # a GUI test of the run may set "offscreen"; real windows are needed
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QWidget
 log = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
