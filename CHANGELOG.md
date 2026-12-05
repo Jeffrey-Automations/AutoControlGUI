@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- A background desktop's click holds its mouse button in the program thread's own key state while the
+  button-down is handled, so Tk (which makes its ButtonPress from `GetKeyState`) presses its buttons on a
+  posted click. A click outside the client area is hit-tested by the window: a caption button goes as its
+  system command (`SC_CLOSE`, `SC_MINIMIZE`, `SC_MAXIMIZE`, `SC_RESTORE`), a double click on the caption
+  maximizes or restores, a menu bar or scroll bar gets the non-client button messages, and a single click
+  on the caption or a border posts nothing. Such a click's result carries `area` and `command` in place of
+  `client`.
 - An agent's decision may carry a short `note` (what the model saw and plans next): `AgentStep.note` keeps
   it (at most 500 characters), the trajectory of a regression run and `AC_run_agent`'s steps record it, and
   `CliAgentBackend`, whose every turn starts afresh, asks for one and shows the newest eight beside their

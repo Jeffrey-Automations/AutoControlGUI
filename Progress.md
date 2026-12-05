@@ -197,16 +197,14 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 Antigravity CLI（`agy -p`，U-20261205-04）（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai|google` 跑
 `test_background_regression.py` 的實機案例）。還沒跑過的是 `"via": "api"` 的 Anthropic／OpenAI API 後端。
 
-## 背景回歸：真的模型玩遊戲時發現、這一輪沒處理的缺口
+## 背景回歸：WaywardCrown 地圖的按鍵要在遊戲裡再確認
 
-`TODO` — 2026-12-05 WaywardCrown 的 agent playtest 發現；多視窗、程式關閉、模型自己的判定與控制項座標已在 U-20261205-03 處理
+`TODO` — 2026-12-05 playtest 發現的其他缺口已處理（U-20261205-03、-05、-06）
 
-- **投遞的按鍵觸發不了 Qt 的快捷鍵**：playtest 裡 Qt 的快捷鍵對 `background_desktop/_windows.py` 的 `press_key`
-  投遞的按鍵沒有反應，原因還沒查。
-- **點標題列**：點在視窗的非工作區（標題列、關閉鈕）時，`click` 投遞的是 `WM_LBUTTONDOWN` 等工作區訊息而不是
-  `WM_NCLBUTTONDOWN`，標題列的按鈕沒有反應。
-- **Tk 不理會投遞的點擊**：Tk 以 `GetKeyState` 讀滑鼠鍵的狀態產生 ButtonPress，投遞的訊息不改變那個狀態，
-  所以 Tk 只收到 Enter／Motion（`_with_keys_held` 的作法或許可以在按下時標記 `VK_LBUTTON`）。
+playtest 說地圖的按鍵（Space、F1、1-3）沒有反應。U-20261205-06 在小的 Qt 程式上實測，Qt 的視窗快捷鍵與
+`keyPressEvent` 對投遞的按鍵都有反應（隱藏桌面與螢幕外、全螢幕、無框、另一個視窗關閉後），按鍵也沒被當成自動重複，
+所以原因不在 Qt 收按鍵的方式。下一步要對遊戲本身確認按鍵落在哪裡：playtest 的 `SeenDesktop._keyboard` 選的視窗，
+以及遊戲當時的焦點元件是不是 `GameWidget` 底下的（WaywardCrown `tools/agent_playtest/seen_desktop.py`）。
 
 ---
 

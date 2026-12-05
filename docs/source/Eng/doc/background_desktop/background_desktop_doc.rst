@@ -98,6 +98,29 @@ Seeing and driving
   before is handled first, so text typed just before is not read with Ctrl
   held: as many empty messages are sent as were posted, since each message the
   program fetches lets one sent message through.
+* **A click's button** is held the same way while the program handles the
+  button-down, and let go before the button-up: a toolkit that reads the mouse
+  buttons' state rather than the message (Tk makes its ButtonPress from
+  ``GetKeyState``) sees a press and a release, so a Tk button is pressed by a
+  posted click.
+* **The title bar and the window's frame.** A click is first hit-tested by the
+  window itself (``WM_NCHITTEST``). A point in the client area is clicked as
+  above. A caption button goes as the system command it stands for
+  (``WM_SYSCOMMAND``: ``SC_CLOSE``, ``SC_MINIMIZE``, ``SC_MAXIMIZE`` or
+  ``SC_RESTORE``), so the X of a title bar closes the window as it asks to be
+  closed; a double click on the caption maximizes or restores it, and on the
+  system menu icon closes it. A menu bar or a scroll bar outside the client
+  area gets the non-client button messages (``WM_NCLBUTTONDOWN`` / ``UP`` with
+  the hit code). A single click on the caption or a sizing border presses
+  nothing and is not posted (with no real mouse to follow it would start a move
+  or a resize). The result names the ``area`` and the ``command`` sent.
+* **Qt's shortcuts** (``QShortcut`` and ``QAction`` in their default
+  ``Qt::WindowShortcut`` context, which Qt acts on only for its active window)
+  fire on posted keys: a Qt window launched on the desktop is active in its own
+  program, and when a window of the program closes and leaves it no active
+  window, the ``WM_SETFOCUS`` posted before the keys makes Qt take the window as
+  active again. Checked live with Ctrl, Alt and Shift chords, function keys,
+  Escape, Space and digits, in both modes.
 * **set_text** and **invoke** act through UI Automation instead: set an edit's
   value, or press a button, flip a check box or choose an item, at a point of
   the picture. Nothing is typed or clicked, so they work where input does not
@@ -327,9 +350,8 @@ headers they need (Khronos, Apache-2.0 or MIT) are vendored in
 Limits
 ------
 
-* **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
-  Automation's invoke alike: move the focus with ``tab`` and press ``space``,
-  or use the shortcut it is bound to.
+* **UI Automation's invoke on Tk.** A Tk button exposes no invoke pattern
+  that presses it: click it instead.
 * **Windows' software OpenGL** (``GDI Generic``: a machine with no GPU driver,
   such as a CI runner) draws only the part of a window that is on a screen, so
   an OpenGL window parked off-screen stays black, inside the program too; use
