@@ -157,13 +157,21 @@ def _resolved(path: Any, base: Path) -> str:
     A spec can come from a file, an MCP client or an action file, and a run reads a replayed trajectory
     and writes (and clears) a baseline folder: no path in it may reach elsewhere on the disk.
     """
-    candidate = Path(os.path.expanduser(str(path)))
-    full = (candidate if candidate.is_absolute() else base / candidate).resolve()
-    roots = (base.resolve(), Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
-    if not any(full.is_relative_to(root) for root in roots):
+    # Checked as text, before anything on the disk is touched: normpath folds "..", it reads nothing.
+    full = os.path.normpath(os.path.join(os.path.abspath(base), os.path.expanduser(str(path))))
+    roots = (os.path.realpath(base), os.path.realpath(os.getcwd()), os.path.realpath(tempfile.gettempdir()))
+    if not any(_inside(full, root) for root in roots):
         raise BackgroundRegressionError(f"{path} lies outside the spec's folder, the working folder and the "
                                         "temporary folder")
-    return str(full)
+    return full
+
+
+def _inside(path: str, root: str) -> bool:
+    """Whether ``path`` is ``root`` or lies under it, both normalised text (a path on another drive is not)."""
+    try:
+        return os.path.commonpath([os.path.normcase(path), os.path.normcase(root)]) == os.path.normcase(root)
+    except ValueError:
+        return False
 
 
 def _launch(data: Mapping[str, Any], base: Path) -> LaunchSpec:
