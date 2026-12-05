@@ -184,25 +184,44 @@ def _launch(data: Mapping[str, Any], base: Path) -> LaunchSpec:
                       bool(data.get("chromium", False)), bool(data.get("electron", False)))
 
 
-def _agent(data: Mapping[str, Any]) -> AgentSpec:
+def _goal(data: Mapping[str, Any]) -> str:
     goal = data.get("goal")
     if not isinstance(goal, str) or not goal.strip():
         raise BackgroundRegressionError("agent.goal is the task the agent is given, a non-empty string")
+    return goal
+
+
+def _decisions(data: Mapping[str, Any]) -> list:
     decisions = data.get("decisions") or []
     if not isinstance(decisions, list) or not all(isinstance(entry, Mapping) for entry in decisions):
         raise BackgroundRegressionError("agent.decisions is a list of {tool, input} or {stop, message} objects")
-    backend = _choice(data.get("backend", "scripted" if decisions else "anthropic"), BACKENDS, "agent.backend")
-    if backend == "scripted" and not decisions:
+    return decisions
+
+
+def _who_drives(data: Mapping[str, Any], scripted: bool) -> Tuple[str, str]:
+    """The backend (scripted, or a model's family) and how a model is asked (its CLI, or its API)."""
+    backend = _choice(data.get("backend", "scripted" if scripted else "anthropic"), BACKENDS, "agent.backend")
+    if backend == "scripted" and not scripted:
         raise BackgroundRegressionError("a scripted agent needs its decisions")
     via = _choice(data.get("via", "cli"), VIA, "agent.via")
     if via == "api" and backend not in _API_FAMILIES:
         raise BackgroundRegressionError(f"agent.via api is for {', '.join(_API_FAMILIES)}; {backend} goes through "
                                         "its CLI")
-    model, executable = data.get("model"), data.get("executable")
-    return AgentSpec(goal, backend, str(model) if model else None, tuple(dict(entry) for entry in decisions),
+    return backend, via
+
+
+def _text_or_none(value: Any) -> Optional[str]:
+    return str(value) if value else None
+
+
+def _agent(data: Mapping[str, Any]) -> AgentSpec:
+    goal = _goal(data)
+    decisions = _decisions(data)
+    backend, via = _who_drives(data, bool(decisions))
+    return AgentSpec(goal, backend, _text_or_none(data.get("model")), tuple(dict(entry) for entry in decisions),
                      int(_positive(data.get("max_steps", _DEFAULT_MAX_STEPS), "agent.max_steps")),
                      _positive(data.get("wall_seconds", _DEFAULT_WALL_SECONDS), "agent.wall_seconds"),
-                     via, str(executable) if executable else None,
+                     via, _text_or_none(data.get("executable")),
                      _positive(data.get("timeout_s", _DEFAULT_CLI_TIMEOUT_S), "agent.timeout_s"))
 
 
