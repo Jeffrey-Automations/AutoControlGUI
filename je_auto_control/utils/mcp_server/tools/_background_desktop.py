@@ -112,8 +112,9 @@ def regression(spec: Any, output_directory: Any = None, update_baseline: bool = 
     from je_auto_control.utils.background_regression import run_background_regression
     report = run_background_regression(spec, output_directory, bool(update_baseline))
     blocks = [MCPContent.text_block(json.dumps(report, ensure_ascii=False, default=str))]
-    final = Path(report["folder"]) / "final.png"
-    if final.is_file():
+    folder = report.get("folder")
+    final = Path(folder) / "final.png" if folder else None
+    if final is not None and final.is_file():
         blocks.append(MCPContent.image_block(base64.b64encode(final.read_bytes()).decode("ascii")))
     return blocks
 
