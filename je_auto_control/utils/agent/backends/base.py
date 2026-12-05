@@ -54,6 +54,48 @@ def require_offered(name: Any, offered: FrozenSet[str]) -> str:
     return name
 
 
+def stated_success(value: Any) -> Optional[bool]:
+    """A stop's ``success`` as the model gave it: a JSON boolean, else ``None`` (it did not say)."""
+    return value if isinstance(value, bool) else None
+
+
+def _object_with_success(text: str) -> Optional[Dict[str, Any]]:
+    """The first JSON object in ``text`` that has a ``success`` key, if there is one."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            value, _end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            value = None
+        if isinstance(value, dict) and "success" in value:
+            return value
+        start = text.find("{", start + 1)
+    return None
+
+
+def final_answer(text: Any) -> Dict[str, Any]:
+    """The stop decision of a model's reply that calls no tool.
+
+    The reply is the stop's message. When it holds a JSON object with a
+    ``success`` key (``{"stop": true, "success": false, "message": ...}``,
+    as a caller's system prompt may ask for), its boolean is the stop's
+    ``success`` and its ``message``, when it has one, the stop's message;
+    otherwise the stop says nothing of success.
+    """
+    message = text.strip() if isinstance(text, str) else ""
+    decision: Dict[str, Any] = {"stop": True, "message": message}
+    found = _object_with_success(message)
+    if found is None:
+        return decision
+    if isinstance(found.get("message"), str) and found["message"].strip():
+        decision["message"] = found["message"].strip()
+    success = stated_success(found.get("success"))
+    if success is not None:
+        decision["success"] = success
+    return decision
+
+
 def build_default_system_prompt(goal: str) -> str:
     """Wrap the canonical system prompt around the operator's goal."""
     return f"{_DEFAULT_SYSTEM_PROMPT}\nGoal: {goal.strip()}"
@@ -266,6 +308,6 @@ def compact_history(messages: Sequence[Any], summary: str,
 __all__ = [
     "AgentBackendError", "MAX_IMAGE_CHARS", "REQUEST_TIMEOUT_S", "SCREENSHOTS_KEPT",
     "build_default_system_prompt", "compact_history", "count_screenshots",
-    "encode_screenshot_b64", "image_block", "needs_compaction",
-    "prune_old_screenshots", "summarise_steps",
+    "encode_screenshot_b64", "final_answer", "image_block", "needs_compaction",
+    "prune_old_screenshots", "stated_success", "summarise_steps",
 ]

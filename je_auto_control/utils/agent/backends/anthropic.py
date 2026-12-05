@@ -9,7 +9,7 @@ from je_auto_control.utils.agent.backends._computer_toolset import (
 )
 from je_auto_control.utils.agent.backends.base import (
     REQUEST_TIMEOUT_S, AgentBackendError, build_default_system_prompt,
-    compact_history, image_block, needs_compaction, offered_tool_names,
+    compact_history, final_answer, image_block, needs_compaction, offered_tool_names,
     require_offered, summarise_steps,
 )
 
@@ -143,7 +143,7 @@ class AnthropicAgentBackend(AgentBackend):
                     "_tool_use_id": _attr(block, "id"),
                 }, self._scale)
         # No tool_use: the text is the final answer (a truncated turn was
-        # refused above).
+        # refused above); a success it states as JSON is carried.
         text_parts: List[str] = []
         for block in content:
             block_type = (
@@ -152,7 +152,7 @@ class AnthropicAgentBackend(AgentBackend):
             )
             if block_type == "text":
                 text_parts.append(_attr(block, "text") or "")
-        return {"stop": True, "message": "\n".join(text_parts).strip()}
+        return final_answer("\n".join(text_parts))
 
     def _ingest_history(self, history: Sequence[AgentStep]) -> None:
         """Append last tool's result to the running conversation."""
