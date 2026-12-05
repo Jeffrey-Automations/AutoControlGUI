@@ -829,6 +829,24 @@ screenshots are resent (older ones become a text note), so a long run stays
 under the API's request size limit. ``export_anthropic_tools(only=[...])``
 offers exactly the listed commands — an empty list offers none.
 
+Agent backends through a model's CLI
+------------------------------------
+
+``CliAgentBackend(provider, tools=..., model=None, executable=None,
+timeout_s=300)`` asks a model through its own command-line tool in print
+mode instead of its API, one run of the CLI per step: ``"claude"`` runs
+Claude Code (``claude -p``, the picture as an image block of a
+``stream-json`` message, no built-in tools or MCP servers, so the model only
+answers), ``"codex"`` runs ``codex exec --image`` in a read-only sandbox, and
+``"gemini"`` runs ``gemini -p`` with the picture as an ``@`` file in its
+``plan`` approval mode. Each CLI signs in its own way; no key passes through
+AutoControl. The prompt carries the goal, the tools (``tools`` in the
+Anthropic shape), the steps so far and the picture's size, and the model
+answers with one JSON decision. A picture over 1280 pixels is scaled down and
+the answer's ``x`` / ``y`` scaled back. A CLI that fails says why (not signed
+in, a limit, a timeout) as an ``AgentBackendError``. Background regression
+runs use it by default (see Background Desktop).
+
 The Anthropic-only Computer-Use raw path (``computer_20251124``) is
 still available via ``AC_computer_use`` / ``ac_computer_use`` and is
 the right choice when the agent needs to drive a desktop the model

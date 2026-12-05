@@ -93,6 +93,18 @@ tools = export_openai_tools(only=[
 
 A focused toolset is also safer: do not expose shell, process execution, package-loading, or recursive agent commands unless the application explicitly needs them and its security policy allows them.
 
+## Testing an application unseen
+
+An agent that tests a desktop application should not take the user's screen. `ac_background_desktop_*`
+opens a hidden desktop (Windows; an Xvfb display on Linux), launches the program there and drives it with
+posted input and UI Automation, never touching the user's cursor, focus or foreground window.
+`ac_background_regression` runs a whole regression round there from a JSON spec: an agent drives the
+program with the background window tools alone, the window is filmed into `recording.mp4`, and the run is
+checked against the film, the controls, a rubric of its steps and a baseline of pictures. The run's agent
+is a model asked through its own CLI in print mode by default (`claude -p`, `codex exec`, `gemini -p`),
+shown every picture of the window; `"via": "api"` uses the API. Record a baseline once with
+`update_baseline`, then replay its trajectory with `"replay"` on every change, with no model at all.
+
 ## Choosing the right automation layer
 
 AutoControl complements rather than replaces browser-native tools.
@@ -105,6 +117,7 @@ AutoControl complements rather than replaces browser-native tools.
 | Screenshot / VLM GUI localization | AutoControl |
 | Self-healing cross-platform locators | AutoControl |
 | AI agent controlling a real desktop | AutoControl + MCP |
+| AI agent testing an app without the user's screen | AutoControl background desktop and regression runs |
 | Deterministic JSON GUI workflows | AutoControl |
 
 The key combination is real computer input, semantic/visual discovery, self-healing, and agent/MCP integration behind one cross-platform surface.
