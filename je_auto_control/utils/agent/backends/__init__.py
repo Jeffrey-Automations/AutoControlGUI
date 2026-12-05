@@ -13,7 +13,7 @@ is shipped as a PNG image attachment so the model can read the actual
 pixels — that's the whole point of "computer use".
 
 ``CliAgentBackend`` asks a model through its own CLI in print mode instead
-(``claude -p``, ``codex exec``, ``gemini -p``), the picture attached as an
+(``claude -p``, ``codex exec``, ``agy -p``), the picture attached as an
 image the model reads; the CLI signs in its own way.
 
 Neither vendor SDK is a hard dep. Each backend imports its SDK lazily

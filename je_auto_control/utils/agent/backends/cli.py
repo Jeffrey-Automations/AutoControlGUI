@@ -9,19 +9,35 @@ an image the model reads:
   so the model only answers;
 * ``codex``: ``codex exec --image <file>`` in a read-only sandbox, the prompt
   on stdin and the answer read from ``--output-last-message``;
-* ``gemini``: ``gemini -p`` with the prompt on stdin and the picture named by
-  an ``@file`` reference, in its read-only ``plan`` approval mode.
+* ``agy``: Google Antigravity's CLI, ``agy -p`` with the prompt as a
+  ``stream-json`` text message on stdin (its stream takes no image block), the
+  picture a file in its working folder it is told to open with its own file
+  viewer, in ``plan`` mode with its commands, file writes, MCP servers and web
+  reads denied for the run; each turn's conversation is deleted once read.
 
 The CLI signs in its own way (a subscription or a key it keeps), so nothing of
 the user's account passes through here. The model answers with one JSON
-object, ``{"tool": ..., "input": {...}}`` or ``{"stop": true, "message":
-...}``, the same decision every :class:`AgentBackend` returns. A picture
-larger than ``max_image_side`` is scaled down before it is sent, and the
-``x`` / ``y`` of the answer are scaled back to the picture's own pixels.
+object, ``{"tool": ..., "input": {...}}`` or ``{"stop": true, "success":
+true|false, "message": ...}``, the same decision every :class:`AgentBackend`
+returns; a stop whose ``success`` is not a JSON boolean says nothing of it. A
+picture larger than ``max_image_side`` is scaled down before it is sent, and
+the ``x`` / ``y`` of the answer are scaled back to the picture's own pixels.
+What the model is shown of the steps so far is in the pixels of the picture
+it sees: the ``x`` / ``y`` it gave, and the rectangles and centres of a
+controls list (``{"controls": [...]}``), which is shown compactly, one control
+per line, with a larger budget than other results; the trajectory keeps them
+at full size.
+
+Each call of the CLI starts afresh, so the model would see only the steps
+taken, not what it thought when it took them: a decision carries a short
+``note`` (what it saw and what it plans next, which the answer rule asks for),
+the agent loop keeps it on the step, and the prompt shows the newest notes
+beside their steps (see :mod:`._shown` for how many, and how long).
 """
 import base64
 import io
 import json
+import re
 import shutil
 import subprocess  # nosec B404  # reason: runs a model's CLI from a fixed argv, no shell
 import tempfile
@@ -30,10 +46,14 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend
-from je_auto_control.utils.agent.backends.base import AgentBackendError
+from je_auto_control.utils.agent.backends._shown import (
+    COORDINATES, Scale, controls_of, controls_text, note_of, noted_steps, shown_arguments,
+)
+from je_auto_control.utils.agent.backends.base import AgentBackendError, stated_success
+from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 #: The model CLIs a backend can run.
-CLI_PROVIDERS = ("claude", "codex", "gemini")
+CLI_PROVIDERS = ("claude", "codex", "agy")
 #: The longest side of a picture sent to the model; a larger one is scaled down.
 DEFAULT_MAX_IMAGE_SIDE = 1280
 #: How long one turn of the CLI may take.
@@ -42,12 +62,19 @@ _PICTURE = "screenshot.png"
 _REPLY = "reply.txt"
 _HISTORY_STEPS = 30
 _CLIPPED = 300
+#: The characters the latest controls list may take in the prompt (an older one is clipped like any result).
+_CONTROLS_BUDGET = 4000
 _ERROR_TAIL = 600
-_COORDINATES = ("x", "y")
+#: How long deleting a turn's saved conversation may take.
+_FORGET_TIMEOUT_S = 30.0
 _ANSWER_RULE = (
     "Answer with exactly one JSON object and nothing else: "
-    '{"tool": "<tool name>", "input": {<arguments>}} to act, or '
-    '{"stop": true, "message": "<what you see that shows the goal is met, or why it cannot be>"} to finish.')
+    '{"tool": "<tool name>", "input": {<arguments>}, "note": "<what you see now and what you plan next>"} to act, '
+    'or {"stop": true, "success": true, "message": "<what you see that shows the goal is met>"} to finish with '
+    'the goal met, or {"stop": true, "success": false, "message": "<why it cannot be met>"} to give up. '
+    '"success" is required when you stop. Keep the note to one or two sentences: you will be shown it beside '
+    "this step next turn, and it is all you will remember of what you saw and planned (how long you have "
+    "waited, what you counted, which part of the goal is done).")
 Runner = Callable[..., Any]
 
 
@@ -72,20 +99,44 @@ def _tool_line(tool: Mapping[str, Any]) -> str:
     return f"- {tool.get('name')}({', '.join(fields)}): {_clip(str(tool.get('description') or ''))}"
 
 
-def _step_line(number: int, step: Any) -> str:
-    arguments = json.dumps(step.arguments or {}, ensure_ascii=False, default=str)
-    outcome = f"error: {step.error}" if step.error else json.dumps(step.result, ensure_ascii=False, default=str)
-    return f"{number}. {step.tool} {_clip(arguments)} -> {_clip(outcome)}"
+def _step_line(number: int, step: Any, scale: float = 1.0, controls_budget: int = _CLIPPED) -> str:
+    both: Scale = (scale, scale)
+    arguments = json.dumps(shown_arguments(step.arguments or {}, both), ensure_ascii=False, default=str)
+    controls = None if step.error else controls_of(step.result)
+    if step.error:
+        outcome = _clip(f"error: {step.error}")
+    elif controls is not None:
+        outcome = controls_text(controls, both, controls_budget)
+    else:
+        outcome = _clip(json.dumps(step.result, ensure_ascii=False, default=str))
+    return f"{number}. {step.tool} {_clip(arguments)} -> {outcome}"
+
+
+def _step_lines(steps: Sequence[Any], scale: float) -> List[str]:
+    """Every step's line, the newest notes beside theirs; the latest controls list gets the larger budget."""
+    latest = max((index for index, step in enumerate(steps)
+                  if not step.error and controls_of(step.result) is not None), default=None)
+    noted = set(noted_steps(steps))
+    lines: List[str] = []
+    for index, step in enumerate(steps):
+        lines.append(_step_line(index + 1, step, scale, _CONTROLS_BUDGET if index == latest else _CLIPPED))
+        if index in noted:
+            lines.append(f"   your note when you chose it: {note_of(step.note)}")
+    return lines
 
 
 def build_prompt(instructions: str, tools: Sequence[Mapping[str, Any]], history: Sequence[Any],
-                 size: Tuple[int, int]) -> str:
-    """The text of one turn: instructions, the tools, the steps so far and how to answer."""
+                 size: Tuple[int, int], scale: float = 1.0) -> str:
+    """The text of one turn: instructions, the tools, the steps so far and how to answer.
+
+    ``scale`` maps the attached picture's pixels to the full-size ones; the steps' coordinates are shown divided
+    by it, in the pixels of the picture the model sees.
+    """
     steps = [step for step in history if getattr(step, "tool", None)][-_HISTORY_STEPS:]
     lines = [instructions.strip(), "", "Tools you may call (one per answer; ? marks an optional argument):"]
     lines += [_tool_line(tool) for tool in tools]
     lines += ["", "Steps taken so far, oldest first:"]
-    lines += [_step_line(index, step) for index, step in enumerate(steps, 1)] or ["None yet."]
+    lines += _step_lines(steps, scale) or ["None yet."]
     lines += ["", f"The attached image is the window as it is now, {size[0]} x {size[1]} pixels; x and y are "
                   "pixels of this image from its top-left corner.", _ANSWER_RULE]
     return "\n".join(lines)
@@ -111,13 +162,21 @@ def parse_decision(text: str, scale: float = 1.0) -> Dict[str, Any]:
     if found is None:
         raise AgentBackendError(f"the model answered no decision: {_clip(text.strip())!r}")
     if found.get("stop"):
-        return {"stop": True, "message": str(found.get("message") or "")}
+        decision: Dict[str, Any] = {"stop": True, "message": str(found.get("message") or "")}
+        success = stated_success(found.get("success"))
+        if success is not None:
+            decision["success"] = success
+        return decision
     given = found.get("input")
     arguments: Dict[str, Any] = dict(given) if isinstance(given, dict) else {}
-    for key in _COORDINATES:
+    for key in COORDINATES:
         if isinstance(arguments.get(key), (int, float)) and not isinstance(arguments.get(key), bool):
             arguments[key] = round(arguments[key] * scale)
-    return {"tool": str(found.get("tool")), "input": arguments}
+    decision = {"tool": str(found.get("tool")), "input": arguments}
+    note = note_of(found.get("note"))
+    if note is not None:
+        decision["note"] = note
+    return decision
 
 
 def _fitted_picture(screenshot: Optional[bytes], max_side: int) -> Tuple[bytes, Tuple[int, int], float]:
@@ -155,10 +214,21 @@ def _codex(executable: str, prompt: str, _picture: bytes, model: Optional[str], 
     return CliCall(argv + (["--model", model] if model else []) + ["-"], prompt, folder / _REPLY)
 
 
-def _gemini(executable: str, prompt: str, _picture: bytes, model: Optional[str], _folder: Path) -> CliCall:
-    argv = [executable, "-p", f"The window as it is now: @{_PICTURE}", "--output-format", "json",
-            "--approval-mode", "plan"]
-    return CliCall(argv + (["--model", model] if model else []), prompt)
+#: What ``agy`` may not do for the run (its own permission rules, for this session only): run commands, write
+#: files, call MCP servers or read the web. Its file viewer stays, to open the picture.
+_AGY_SETTINGS = json.dumps({"permissions": {"allow": [], "deny": [
+    "command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "unsandboxed(*)"]}})
+_CONVERSATION_ID = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
+_AGY_PICTURE = (f"The attached image is the file {_PICTURE} in your working folder: open it with your file viewer "
+                "and look at it before you answer. Do not run commands or write files; only answer.")
+
+
+def _agy(executable: str, prompt: str, _picture: bytes, model: Optional[str], _folder: Path) -> CliCall:
+    message = {"event": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": f"{prompt}\n{_AGY_PICTURE}"}]}}
+    argv = [executable, "--print=", "--input-format", "stream-json", "--output-format", "stream-json",
+            "--mode", "plan", "--settings", _AGY_SETTINGS]
+    return CliCall(argv + (["--model", model] if model else []), json.dumps(message) + "\n")
 
 
 def _claude_answer(stdout: str, _call: CliCall) -> str:
@@ -179,17 +249,47 @@ def _codex_answer(_stdout: str, call: CliCall) -> str:
     return call.reply_file.read_text(encoding="utf-8")
 
 
-def _gemini_answer(stdout: str, _call: CliCall) -> str:
-    answer = json.loads(stdout[stdout.find("{"):]) if "{" in stdout else {}
-    if answer.get("error"):
-        raise AgentBackendError(f"gemini answered an error: {_clip(str(answer['error'].get('message')))}")
-    return str(answer.get("response") or "")
+def _agy_result(stdout: str) -> Dict[str, Any]:
+    for line in reversed(stdout.splitlines()):
+        if '"event"' not in line:
+            continue
+        event = json.loads(line)
+        if event.get("event") == "result" and isinstance(event.get("result"), dict):
+            return event["result"]
+    raise AgentBackendError(f"agy gave no result: {_clip(stdout[-_ERROR_TAIL:])}")
 
 
-_PROVIDERS: Dict[str, Tuple[Callable[..., CliCall], Callable[[str, CliCall], str]]] = {
-    "claude": (_claude, _claude_answer),
-    "codex": (_codex, _codex_answer),
-    "gemini": (_gemini, _gemini_answer),
+def _agy_answer(stdout: str, _call: CliCall) -> str:
+    result = _agy_result(stdout)
+    if result.get("error") or result.get("status") == "ERROR":
+        raise AgentBackendError(f"agy answered an error: {_clip(str(result.get('error') or result.get('status')))}")
+    return str(result.get("response") or "")
+
+
+def _agy_forget(executable: str, stdout: str) -> Optional[List[str]]:
+    """The command that deletes the turn's saved conversation, as ``claude`` and ``codex`` keep none."""
+    try:
+        conversation = str(_agy_result(stdout).get("conversation_id") or "")
+    except (AgentBackendError, ValueError):
+        return None
+    if not _CONVERSATION_ID.fullmatch(conversation):
+        return None
+    return [executable, "conversations", "clean", "--yes", conversation]
+
+
+@dataclass(frozen=True)
+class _Provider:
+    """How one CLI is run (``make``), how its answer is read (``read``), and what it leaves to delete (``forget``)."""
+
+    make: Callable[..., CliCall]
+    read: Callable[[str, CliCall], str]
+    forget: Optional[Callable[[str, str], Optional[List[str]]]] = None
+
+
+_PROVIDERS: Dict[str, _Provider] = {
+    "claude": _Provider(_claude, _claude_answer),
+    "codex": _Provider(_codex, _codex_answer),
+    "agy": _Provider(_agy, _agy_answer, _agy_forget),
 }
 
 
@@ -223,16 +323,32 @@ class CliAgentBackend(AgentBackend):
     def decide_next_action(self, goal: str, screenshot: Optional[bytes], history: Sequence[Any]) -> Dict[str, Any]:
         """Run the CLI once and read its decision."""
         picture, size, scale = _fitted_picture(screenshot, self._max_side)
-        prompt = build_prompt(self._build_system(goal), self._tools, history, size)
-        make, read = _PROVIDERS[self._provider]
+        prompt = build_prompt(self._build_system(goal), self._tools, history, size, scale)
+        provider = _PROVIDERS[self._provider]
+        executable = self._resolved_executable()
         with tempfile.TemporaryDirectory(prefix="ac-agent-cli-") as folder:
             workdir = Path(folder)
             (workdir / _PICTURE).write_bytes(picture)
-            call = make(self._resolved_executable(), prompt, picture, self._model, workdir)
+            call = provider.make(executable, prompt, picture, self._model, workdir)
             completed = self._run(call, workdir)
-            if completed.returncode != 0:
-                raise self._failure(completed, read, call)
-            return parse_decision(read(completed.stdout or "", call), scale)
+            try:
+                if completed.returncode != 0:
+                    raise self._failure(completed, provider.read, call)
+                return parse_decision(provider.read(completed.stdout or "", call), scale)
+            finally:
+                self._forget(provider, executable, completed.stdout or "", workdir)
+
+    def _forget(self, provider: _Provider, executable: str, stdout: str, workdir: Path) -> None:
+        """Delete what the turn left in the CLI's own history; a failure to is logged, never the turn's."""
+        argv = provider.forget(executable, stdout) if provider.forget is not None else None
+        if not argv:
+            return
+        try:
+            self._runner(  # nosec B603  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit  # reason: the resolved CLI, literals and a conversation id it printed (checked to be a UUID); no shell
+                argv, input="", capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=_FORGET_TIMEOUT_S, cwd=str(workdir), check=False)
+        except (subprocess.TimeoutExpired, OSError) as error:
+            autocontrol_logger.warning("could not delete the %s CLI's conversation: %r", self._provider, error)
 
     def _failure(self, completed: Any, read: Callable[[str, CliCall], str], call: CliCall) -> AgentBackendError:
         """Why the CLI failed: its own error when its output says one (not signed in, a limit), else its tail."""

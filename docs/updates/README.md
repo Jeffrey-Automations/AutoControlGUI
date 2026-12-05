@@ -58,6 +58,12 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261205-08 | 2026-12-05 | The docs describe the regression runs and posted input as they now are | #done #docs #agent #windows | [2026-12](2026-12.md) |
+| U-20261205-07 | 2026-12-05 | A posted click runs the item of a Qt popup menu | #done #windows | [2026-12](2026-12.md) |
+| U-20261205-06 | 2026-12-05 | Tk clicks, title-bar clicks and Qt shortcuts on a background desktop | #done #windows | [2026-12](2026-12.md) |
+| U-20261205-05 | 2026-12-05 | A model's notes across turns, and controls in the picture's pixels for the API backends | #done #agent | [2026-12](2026-12.md) |
+| U-20261205-04 | 2026-12-05 | The google backend asks Antigravity's `agy -p` in place of `gemini -p` | #done #agent #windows | [2026-12](2026-12.md) |
+| U-20261205-03 | 2026-12-05 | Regression runs follow all the program's windows, survive its closing and hold a model to its own verdict | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-02 | 2026-12-05 | Real models drive the background regression through their own CLIs, reading every picture | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-01 | 2026-12-05 | Regression runs on a background desktop: an agent drives, the window is filmed, the run is checked | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261204-12 | 2026-12-04 | ARM64 libraries, OpenGL in a parked start, Vulkan HDR and elevation measured | #decision #agent #windows | [2026-12](2026-12.md) |

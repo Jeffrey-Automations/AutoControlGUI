@@ -1,15 +1,25 @@
-"""Anthropic Claude backend for the AgentLoop."""
+"""Anthropic Claude backend for the AgentLoop.
+
+The screenshot is fitted to the model's image limits, so what the model is
+shown of its earlier steps is in the pixels of the picture it sees: a
+controls list comes back as a compact tool result (one control per line,
+centres in the picture's pixels), and a restarted history's summary shows
+coordinates the same way, with the notes the model wrote beside its tool
+calls (the text of a turn that calls a tool is that step's ``note``). The
+trajectory keeps everything at full size.
+"""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, AgentStep
+from je_auto_control.utils.agent.backends._shown import Scale, note_of, result_text
 from je_auto_control.utils.agent.backends._computer_toolset import (
     fit_screenshot, image_tier, unscale_decision,
 )
 from je_auto_control.utils.agent.backends.base import (
     REQUEST_TIMEOUT_S, AgentBackendError, build_default_system_prompt,
-    compact_history, image_block, needs_compaction, offered_tool_names,
+    compact_history, final_answer, image_block, needs_compaction, offered_tool_names,
     require_offered, summarise_steps,
 )
 
@@ -84,7 +94,7 @@ class AnthropicAgentBackend(AgentBackend):
             # summary holds the last tool's outcome in place of a tool_result.
             self._conversation = compact_history(
                 self._conversation,
-                f"{summarise_steps(goal, history)}\n\n{_NEXT_TOOL_PROMPT}",
+                f"{summarise_steps(goal, history, self._shown_scale())}\n\n{_NEXT_TOOL_PROMPT}",
                 image_block(screenshot))
         else:
             # Track the previous turn's tool_result, if any.
@@ -121,6 +131,10 @@ class AnthropicAgentBackend(AgentBackend):
             ) from exc
         return self._handle_response(response)
 
+    def _shown_scale(self) -> Scale:
+        """Full-size pixels per pixel of the latest screenshot sent (``_scale`` maps the other way)."""
+        return 1.0 / self._scale[0], 1.0 / self._scale[1]
+
     # --- response parsing -------------------------------------------
 
     def _handle_response(self, response: Any) -> Dict[str, Any]:
@@ -137,22 +151,19 @@ class AnthropicAgentBackend(AgentBackend):
                 else getattr(block, "type", None)
             )
             if block_type == "tool_use":
-                return unscale_decision({
+                # A copy: the block stays in the conversation in the picture's pixels, as the model gave it.
+                decision = unscale_decision({
                     "tool": require_offered(_attr(block, "name"), self._offered),
-                    "input": _attr(block, "input") or {},
+                    "input": dict(_attr(block, "input") or {}),
                     "_tool_use_id": _attr(block, "id"),
                 }, self._scale)
+                note = note_of(_text_of(content))
+                if note is not None:
+                    decision["note"] = note
+                return decision
         # No tool_use: the text is the final answer (a truncated turn was
-        # refused above).
-        text_parts: List[str] = []
-        for block in content:
-            block_type = (
-                block.get("type") if isinstance(block, dict)
-                else getattr(block, "type", None)
-            )
-            if block_type == "text":
-                text_parts.append(_attr(block, "text") or "")
-        return {"stop": True, "message": "\n".join(text_parts).strip()}
+        # refused above); a success it states as JSON is carried.
+        return final_answer(_text_of(content))
 
     def _ingest_history(self, history: Sequence[AgentStep]) -> None:
         """Append last tool's result to the running conversation."""
@@ -169,16 +180,14 @@ class AnthropicAgentBackend(AgentBackend):
         if tool_use_id is None:
             return
         # Capped, as the computer-use backend does: the whole result went
-        # into the history and was resent every step.
-        result_content = (
-            (str(last.error) if last.error else str(last.result))[:_MAX_RESULT_CHARS],
-        )
+        # into the history and was resent every step. A controls list is shown
+        # in the pixels of the screenshot that comes with this turn.
         self._conversation.append({
             "role": "user",
             "content": [{
                 "type": "tool_result",
                 "tool_use_id": tool_use_id,
-                "content": result_content[0],
+                "content": result_text(last, self._shown_scale(), _MAX_RESULT_CHARS),
                 "is_error": bool(last.error),
             }],
         })
@@ -194,6 +203,16 @@ def _build_user_content(screenshot: Optional[bytes]) -> List[Dict[str, Any]]:
 
 
 _NEXT_TOOL_PROMPT = "Latest screenshot above. Pick the next AC_* tool to call."
+
+
+def _text_of(content: Sequence[Any]) -> str:
+    """The text blocks of a reply, joined."""
+    parts: List[str] = []
+    for block in content:
+        block_type = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
+        if block_type == "text":
+            parts.append(_attr(block, "text") or "")
+    return "\n".join(parts)
 
 
 def _attr(block: Any, name: str) -> Any:

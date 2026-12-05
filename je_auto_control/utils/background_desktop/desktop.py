@@ -386,6 +386,17 @@ class BackgroundDesktop:
             return self._thread.call(_windows.describe_windows, self._parker.windows())
         return self._thread.call(lambda: _windows.describe_windows(_windows.desktop_windows(self._handle)))
 
+    def program_windows(self) -> List[Dict[str, Any]]:
+        """The visible windows of the programs launched here (the processes of the desktop's job), front to back.
+
+        A hidden desktop can also show windows of other processes; a caller that must reach only the program
+        it launched (a regression run) lists these.
+        """
+        listed = self.windows()
+        if self._parker is not None:                    # off-screen: windows() lists the job's alone
+            return listed
+        return [window for window in listed if self._in_job(int(window.get("pid") or 0))]
+
     def _resolve(self, window: Any) -> int:
         from je_auto_control.utils.background_desktop._choose import choose_window
         return choose_window(self.windows(), window)

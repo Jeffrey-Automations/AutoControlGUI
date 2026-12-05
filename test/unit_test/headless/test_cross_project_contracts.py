@@ -306,3 +306,33 @@ def test_commands_webrunner_sends_keep_their_parameters():
     keys = executor.event_dict["AC_get_keyboard_keys_table"]()
     assert "enter" in keys or "return" in keys
     assert "tab" in keys  # WR_ac_basic_auth moves from the username to the password field with it
+
+
+def test_background_regression_names_the_wayward_crown_playtest_uses():
+    """WaywardCrown's ``tools/agent_playtest`` runs scenarios through these and wraps the desktop it is given.
+
+    It calls ``run_background_regression(spec, folder, update_baseline, desktop_factory=...)`` with a spec from
+    ``spec_from_mapping(data, base)``, its factory builds ``BackgroundDesktop(None, spec.mode,
+    spec.wake_display)`` and wraps the methods below, catches ``BackgroundDesktopError``, and rebuilds a
+    capture with ``dataclasses.replace`` on its ``window``, ``rect``, ``image`` and ``blank``.
+    """
+    import dataclasses
+    import inspect
+
+    from je_auto_control.utils.background_desktop._picture import DesktopCapture
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+    from je_auto_control.utils.background_regression import run_background_regression
+    from je_auto_control.utils.background_regression.spec import RegressionSpec, spec_from_mapping
+
+    assert issubclass(BackgroundDesktopError, Exception)
+    parameters = inspect.signature(run_background_regression).parameters
+    assert list(parameters)[:3] == ["spec", "output_directory", "update_baseline"]
+    assert "desktop_factory" in parameters
+    assert list(inspect.signature(spec_from_mapping).parameters) == ["data", "base_directory"]
+    assert {"mode", "wake_display"} <= {field.name for field in dataclasses.fields(RegressionSpec)}
+    assert list(inspect.signature(BackgroundDesktop.__init__).parameters)[1:] == ["name", "mode", "wake_display"]
+    for method in ("launch", "windows", "program_windows", "capture", "click", "invoke", "set_text",
+                   "press_key", "type_text", "controls", "close"):
+        assert callable(getattr(BackgroundDesktop, method)), method
+    assert {"window", "rect", "image", "blank"} <= {field.name for field in dataclasses.fields(DesktopCapture)}

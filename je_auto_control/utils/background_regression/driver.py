@@ -1,18 +1,21 @@
-"""The agent's hands on a background desktop: the only tools it is given, bound to one desktop and window.
+"""The agent's hands on a background desktop: the only tools it is given, bound to one desktop and program.
 
 The agent of a regression run never reaches the user's desktop: its tools are
 the background desktop's window tools alone (look, read the controls, click,
 type, press keys, set text, invoke), every one bound to the run's own desktop
-whatever ``session`` the model names, and aimed at the program's window
-unless the model names another window of that desktop. Opening desktops,
-launching programs and every other executor command are refused, which the
-agent loop records as that step's error.
+whatever ``session`` the model names, and aimed at the program's windows as
+one picture (see :mod:`.program_view`): a point goes to the window shown
+there, keys to an open dialog or else the main window. A window the model
+names must be one of the program's. Opening desktops, launching programs and
+every other executor command are refused, which the agent loop records as
+that step's error.
 """
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, FakeAgentBackend
 from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
+from je_auto_control.utils.background_regression.program_view import ProgramView, rect_of
 from je_auto_control.utils.background_regression.spec import FAMILY_CLI, AgentSpec
 
 #: The executor commands a regression's agent may call: its tool list for a model, too.
@@ -24,11 +27,11 @@ AGENT_TOOLS = (
 
 
 class BackgroundTools:
-    """Calls ``AC_background_desktop_*`` tools on one desktop, on its program's window by default."""
+    """Calls ``AC_background_desktop_*`` tools on one desktop, on its program's windows as one picture."""
 
-    def __init__(self, desktop: Any, window: Any) -> None:
-        self._desktop = desktop
-        self._window = window
+    def __init__(self, view: ProgramView) -> None:
+        self._view = view
+        self._desktop = view.desktop
         self._handlers: Dict[str, Callable[..., Any]] = {
             "AC_background_desktop_windows": self._windows,
             "AC_background_desktop_capture": self._capture,
@@ -49,48 +52,76 @@ class BackgroundTools:
         call = {key: value for key, value in dict(arguments).items() if key != "session"}
         return handler(**call)
 
-    def _aim(self, window: Any) -> Any:
-        return self._window if window in (None, "") else window
+    def _named(self, window: Any) -> Optional[int]:
+        """The window the model named (one of the program's), or None to use the program's picture."""
+        return None if window in (None, "") else self._view.named(window)
 
     def _windows(self) -> Dict[str, Any]:
-        return {"windows": self._desktop.windows()}
+        windows = [dict(window) for window in self._view.windows()]
+        frame = self._view.shown_frame()
+        for window in windows:
+            rect = rect_of(window)
+            window["in_picture"] = [rect.left - frame.left, rect.top - frame.top, rect.width, rect.height]
+        return {"windows": windows, "main": self._view.main.get("window")}
 
     def _capture(self, window: Any = None) -> Dict[str, Any]:
-        return self._desktop.capture(self._aim(window)).describe()
+        named = self._named(window)
+        if named is None:
+            return self._view.picture().describe()
+        return self._desktop.capture(named).describe()
 
     def _controls(self, window: Any = None, max_depth: Any = DEFAULT_MAX_DEPTH,
                   max_nodes: Any = DEFAULT_MAX_NODES) -> Dict[str, Any]:
-        return {"controls": self._desktop.controls(self._aim(window), int(max_depth), int(max_nodes))}
+        named = self._named(window)
+        if named is None:
+            return {"controls": self._view.controls(int(max_depth), int(max_nodes))}
+        return {"controls": self._desktop.controls(named, int(max_depth), int(max_nodes))}
+
+    def _at(self, act: Callable[..., Any], window: Any, x: Any, y: Any, *rest: Any) -> Any:
+        """``act`` at a point: of the program's picture (the window shown there), or of a named window's own."""
+        named = self._named(window)
+        if named is None:
+            return self._view.act_at(act, int(x), int(y), *rest)
+        return act(named, int(x), int(y), *rest)
 
     def _click(self, x: Any, y: Any, window: Any = None, button: str = "left", double: Any = False) -> Any:
-        return self._desktop.click(self._aim(window), int(x), int(y), str(button), bool(double))
+        return self._at(self._desktop.click, window, x, y, str(button), bool(double))
 
     def _type(self, text: str, window: Any = None) -> Any:
-        return self._desktop.type_text(self._aim(window), str(text))
+        named = self._named(window)
+        return self._desktop.type_text(self._view.keyboard() if named is None else named, str(text))
 
     def _key(self, key: str, window: Any = None) -> Any:
-        return self._desktop.press_key(self._aim(window), str(key))
+        named = self._named(window)
+        return self._desktop.press_key(self._view.keyboard() if named is None else named, str(key))
 
     def _set_text(self, x: Any, y: Any, text: str, window: Any = None) -> Any:
-        return self._desktop.set_text(self._aim(window), int(x), int(y), str(text))
+        return self._at(self._desktop.set_text, window, x, y, str(text))
 
     def _invoke(self, x: Any, y: Any, window: Any = None) -> Any:
-        return self._desktop.invoke(self._aim(window), int(x), int(y))
+        return self._at(self._desktop.invoke, window, x, y)
 
 
 def system_prompt(window_title: str) -> Callable[[str], str]:
     """The model's instructions for a run whose program shows ``window_title``."""
     def build(goal: str) -> str:
         return (
-            "You test a program running on a background desktop that nobody watches. Each screenshot is "
-            f"the program's window ({window_title!r}) as that desktop drew it; x and y are pixels of that "
-            "picture, from its top-left corner. Use only the AC_background_desktop_* tools you are given; "
-            "the window defaults to the program's, so leave it out unless a dialog opens in another window "
-            "(AC_background_desktop_windows lists them). Typing goes to the control that has the focus: click "
-            "a field first when it may not. Prefer "
-            "AC_background_desktop_controls with set_text / invoke where the program exposes its controls. "
-            "When the goal is met, stop and say what you saw that shows it; if it cannot be met, stop and "
-            f"say why.\n\nGoal: {goal}")
+            "You test a program running on a background desktop that nobody watches. Each screenshot shows "
+            f"the program's windows (its main window {window_title!r}, with its dialogs and menus where they "
+            "lie) as that desktop drew them; x and y are pixels of that picture, from its top-left corner. A "
+            "picture that says the program's windows are closed means the program has closed. Use only the "
+            "AC_background_desktop_* tools you are given and leave their window argument out: a click, "
+            "set_text or invoke goes to the window shown at that point, and typing and keys go to an open "
+            "dialog, else to the main window, into the control that has the focus: click a field first when "
+            "it may not. AC_background_desktop_controls lists the controls with their centres in the "
+            "picture; prefer set_text / invoke there where the program exposes its controls. With each tool "
+            "call say in a sentence what you see and what you plan next: it is kept as that step's note, and "
+            "what you are shown of your earlier steps carries it (how long you have waited, what is done). "
+            "When you are "
+            "done, stop and say whether the goal was met: success true with what you saw that shows it, or "
+            "success false with why it cannot be met. Finish with exactly one JSON object, "
+            '{"stop": true, "success": true or false, "message": "..."}, and call no tool in that answer.'
+            f"\n\nGoal: {goal}")
     return build
 
 

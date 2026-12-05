@@ -14,11 +14,15 @@ the MCP server or the GUI::
       "checks": {"controls_contain": ["hello"], "baseline": "baseline"}
     }
 
+``checks.program_exits`` (``true``: the program must have exited by the end,
+as when closing it is the goal; ``false``: it must still run) is checked
+only when it is given.
+
 Exactly one of ``agent`` (a model, or ``"backend": "scripted"`` with its
 ``decisions``, drives the program) and ``replay`` (a trajectory an earlier
 run wrote is played again) says who drives it. A model is asked through its
 own CLI in print mode unless ``"via": "api"``: ``anthropic`` runs Claude Code
-(``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``gemini -p``,
+(``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``agy -p`` (Antigravity CLI),
 each signed in its own way and shown every picture of the window. Without a
 ``backend`` an agent with ``decisions`` is scripted and any other is
 ``anthropic``. Relative paths are read against the spec file's folder, and
@@ -40,7 +44,7 @@ BACKENDS = ("scripted", "anthropic", "openai", "google")
 #: How a model is asked: its own CLI in print mode (the default), or its API.
 VIA = ("cli", "api")
 #: The CLI each model family is asked through.
-FAMILY_CLI = {"anthropic": "claude", "openai": "codex", "google": "gemini"}
+FAMILY_CLI = {"anthropic": "claude", "openai": "codex", "google": "agy"}
 _API_FAMILIES = ("anthropic", "openai")
 #: What a baseline compares: the last picture only, or the picture after every step too.
 COMPARE_WHAT = ("final", "steps")
@@ -106,6 +110,8 @@ class CheckSpec:
     tolerance_pct: float = _DEFAULT_TOLERANCE_PCT
     per_pixel_threshold: int = _DEFAULT_PIXEL_THRESHOLD
     masks: Tuple[Tuple[int, int, int, int], ...] = ()
+    #: True: the program must have exited by the end; False: it must still run; None: not checked.
+    program_exits: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -251,6 +257,13 @@ def _known_rubric(rubric: Mapping[str, Any]) -> None:
                                         f"it takes some of {sorted(RUBRIC_KEYS)}")
 
 
+def _program_exits(value: Any) -> Optional[bool]:
+    if value is None or isinstance(value, bool):
+        return value
+    raise BackgroundRegressionError("checks.program_exits is true (the program must have exited by the end) or "
+                                    f"false (it must still run), not {value!r}")
+
+
 def _checks(data: Mapping[str, Any], base: Path) -> CheckSpec:
     contain = data.get("controls_contain") or []
     if isinstance(contain, str):
@@ -265,7 +278,8 @@ def _checks(data: Mapping[str, Any], base: Path) -> CheckSpec:
                      _choice(data.get("compare", "final"), COMPARE_WHAT, "checks.compare"),
                      max(0.0, float(data.get("tolerance_pct", _DEFAULT_TOLERANCE_PCT))),
                      int(data.get("per_pixel_threshold", _DEFAULT_PIXEL_THRESHOLD)),
-                     tuple(_mask(entry) for entry in data.get("masks") or []))
+                     tuple(_mask(entry) for entry in data.get("masks") or []),
+                     _program_exits(data.get("program_exits")))
 
 
 def _driver(data: Mapping[str, Any], base: Path) -> Tuple[Optional[AgentSpec], Optional[str]]:

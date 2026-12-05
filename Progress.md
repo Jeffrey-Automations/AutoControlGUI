@@ -189,14 +189,22 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 - 真的桌面 PNG 的請求大小離 32 MB 多遠。
 - 兩個後端都沒送 `cache_control`，所以現在本來就沒有 prompt cache；要開的話是另一個請求形狀的改動。
 
-## 背景回歸：Gemini CLI 與 API 路徑還沒實際跑過
+## 背景回歸：API 路徑還沒實際跑過
 
-`TODO` — Gemini CLI 要先在這台電腦登入；API 路徑屬付費 API 驗收，暫緩
+`TODO` — 付費 API 驗收，維護者暫緩
 
-Claude Code（`claude -p`）與 Codex（`codex exec`）兩個 CLI 已在真的隱藏桌面上讀畫面並完成目標
-（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai` 跑 `test_background_regression.py` 的實機案例）。
-還沒跑過的：`"backend": "google"`（`gemini -p`，這台的 Gemini CLI 沒有設定登入方式，回 exit 41），
-以及 `"via": "api"` 的 Anthropic／OpenAI API 後端。
+三個 CLI 都已在真的隱藏桌面上讀畫面並完成目標：Claude Code（`claude -p`）、Codex（`codex exec`）與
+Antigravity CLI（`agy -p`，U-20261205-04）（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai|google` 跑
+`test_background_regression.py` 的實機案例）。還沒跑過的是 `"via": "api"` 的 Anthropic／OpenAI API 後端。
+
+## 背景回歸：WaywardCrown 地圖的按鍵要在遊戲裡再確認
+
+`TODO` — 2026-12-05 playtest 發現的其他缺口已處理（U-20261205-03、-05、-06）
+
+playtest 說地圖的按鍵（Space、F1、1-3）沒有反應。U-20261205-06 在小的 Qt 程式上實測，Qt 的視窗快捷鍵與
+`keyPressEvent` 對投遞的按鍵都有反應（隱藏桌面與螢幕外、全螢幕、無框、另一個視窗關閉後），按鍵也沒被當成自動重複，
+所以原因不在 Qt 收按鍵的方式。下一步要對遊戲本身確認按鍵落在哪裡：playtest 的 `SeenDesktop._keyboard` 選的視窗，
+以及遊戲當時的焦點元件是不是 `GameWidget` 底下的（WaywardCrown `tools/agent_playtest/seen_desktop.py`）。
 
 ---
 

@@ -1,13 +1,22 @@
-"""OpenAI ChatCompletions backend for the AgentLoop."""
+"""OpenAI ChatCompletions backend for the AgentLoop.
+
+The screenshot goes at its own size, so a controls list comes back as a
+compact tool result (one control per line) whose centres are already the
+picture's pixels. The whole conversation, the model's text beside each tool
+call included, is replayed every turn (only older screenshots are dropped),
+so the model keeps its own reasoning; that text is also the step's ``note``,
+which the trajectory records.
+"""
 from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Optional, Sequence
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, AgentStep
+from je_auto_control.utils.agent.backends._shown import UNSCALED, note_of, result_text
 from je_auto_control.utils.agent.backends.base import (
     REQUEST_TIMEOUT_S, AgentBackendError, build_default_system_prompt,
-    encode_screenshot_b64, prune_old_screenshots,
+    encode_screenshot_b64, final_answer, prune_old_screenshots,
     offered_tool_names, require_offered,
 )
 
@@ -113,11 +122,10 @@ class OpenAIAgentBackend(AgentBackend):
             return
         # Capped, as the computer-use backend does: the whole result went
         # into the history and was resent every step.
-        body = (str(last.error) if last.error else str(last.result))[:_MAX_RESULT_CHARS]
         self._messages.append({
             "role": "tool",
             "tool_call_id": self._pending_tool_call_id,
-            "content": body,
+            "content": result_text(last, UNSCALED, _MAX_RESULT_CHARS),
         })
         self._pending_tool_call_id = None
 
@@ -137,13 +145,16 @@ class OpenAIAgentBackend(AgentBackend):
             name = require_offered(fn.name, self._offered)
             args = _parse_arguments(name, fn.arguments)
             self._pending_tool_call_id = call.id
-            return {"tool": name, "input": args}
+            decision: Dict[str, Any] = {"tool": name, "input": args}
+            note = note_of(getattr(message, "content", None))
+            if note is not None:
+                decision["note"] = note
+            return decision
         # No tool call → final answer, unless the turn was truncated at the
         # token cap: returning a length-cut reply as the final answer would
-        # silently end the run mid-plan.
+        # silently end the run mid-plan. A success it states as JSON is carried.
         _raise_if_truncated(choice)
-        text = getattr(message, "content", None) or ""
-        return {"stop": True, "message": text.strip() if isinstance(text, str) else ""}
+        return final_answer(getattr(message, "content", None) or "")
 
 
 #: The Chat Completions API's documented tool limit.

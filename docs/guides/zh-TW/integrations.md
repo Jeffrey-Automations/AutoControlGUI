@@ -53,8 +53,19 @@ OpenAI agent 請使用 `export_openai_tools(only=[...])` 提供聚焦工具集�
 
 agent 可以不用使用者的畫面測試桌面應用程式：`ac_background_desktop_*` 開一個隱藏桌面（Windows；Linux 是 Xvfb
 顯示器），在上面操作程式；`ac_background_regression`（`AC_background_regression`、`run_background_regression`）
-依 JSON 規格跑完一整輪回歸測試：啟動程式、讓 agent 只用背景視窗工具操作、把視窗錄成 `recording.mp4`，
-再拿影片、控制項、步驟與畫面跟 baseline 比對。報告、`steps.mp4` 與 `trajectory.jsonl` 都寫在這一輪的資料夾裡。
+依 JSON 規格跑完一整輪回歸測試：啟動程式、讓 agent 只用背景視窗工具操作、把程式錄成 `recording.mp4`，
+再檢查 agent 的判定，並拿影片、控制項、步驟與畫面跟 baseline 比對。報告、`steps.mp4` 與 `trajectory.jsonl`
+都寫在這一輪的資料夾裡。
+
+- **程式的所有視窗。** 對話框、選單與附屬視窗都依主視窗的畫框合成一張畫面並錄進影片；點擊送到那一點上顯示的視窗，
+  按鍵送到開著的對話框。只看得到、也只碰得到這一輪啟動的程式的視窗。
+- **程式可以被關掉。** 關掉後畫面會寫明視窗已關閉，之後的動作記成那一步的錯誤，這一輪仍然報告每一步。
+  `"checks": {"program_exits": true}` 要求結束時程式已經關閉（`false` 則要求仍在執行）。
+- **agent 的判定。** 只有 agent 以 `{"stop": true, "success": true, "message": ...}` 停止時，`drive` 才通過；
+  `"success": false`，或模型停止時沒給 `success`，都算失敗。每個決定可以附一段簡短的 `note`（看到什麼、打算做什麼），
+  之後的回合會再拿給模型看，trajectory 也會記下來。
+- **投遞的輸入做得到什麼。** 點擊 Win32、WinForms、Tk 與 Qt 的控制項、標題列按鈕、選單列與 Qt 彈出選單的項目；
+  文字、按鍵與組合鍵，包括 Qt 的視窗快捷鍵。不能懸停、拖曳，也沒有滾輪。
 
 一輪測試的 agent 預設透過模型自己的 CLI 非互動模式詢問，而不是 API：
 
@@ -62,9 +73,10 @@ agent 可以不用使用者的畫面測試桌面應用程式：`ac_background_de
 |---|---|---|
 | `anthropic`（預設） | `claude -p`（Claude Code） | stdin 上的影像區塊；不給它任何工具 |
 | `openai` | `codex exec` | `--image`，唯讀沙箱 |
-| `google` | `gemini -p` | `@` 檔案引用，plan 模式 |
+| `google` | `agy -p`（Antigravity CLI） | 它用自己的檔案檢視器打開的檔案；plan 模式，禁止執行指令與寫檔 |
 
 每個 CLI 用它自己的登入，所以要先安裝並登入一次；寫 `"via": "api"` 則改用 Anthropic 或 OpenAI 的 API。
+不論畫面怎麼縮放，每個後端給模型的控制項清單與先前步驟的 `x`／`y`，都是它收到的那張畫面的像素。
 `CliAgentBackend` 也能給其他 `AgentLoop` 使用。以 `update_baseline` 記下的一輪，之後可以用 `"replay"`
 不靠模型重播。詳見[背景桌面](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)。
 
