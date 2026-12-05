@@ -888,6 +888,23 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     x86/x64, ac_hook_portable.c's virtual/import tables on ARM64, whose layer is in native/arm64/)
 ```
 
+A regression run goes the same way on a desktop of its own:
+
+```
+run_background_regression | AC_background_regression | ac_background_regression (MCP) | tab's Actions menu
+  → utils/background_regression/spec (the JSON spec: launch, mode, agent or replay, record, checks)
+  → runner: BackgroundDesktop(mode) → launch → wait for the window
+      recorder.WindowRecorder: capture the window from that desktop, real-time paced → recording.mp4
+      AgentLoop(backend, tool_runner=driver.BackgroundTools)  — the background window tools only;
+        the backend is a model's CLI in print mode by default (agent/backends/cli.CliAgentBackend:
+        claude -p | codex exec | gemini -p, the window's picture attached), its API with via=api,
+        bound to the run's desktop and window; or a replay of trajectory.jsonl through the same tools
+      after each step: step-NN.png, a mark on the film; at the end final.png
+  → checks: drive, film (frames played back, blank ratio, motion), controls_contain, trajectory rubric,
+            baseline goldens (or update_baseline writes them with the trajectory)
+  → steps.mp4 (video_report), report.json; the desktop closed
+```
+
 Nothing on this path sends input to the user's own windows: no `SendInput`, no `BitBlt` of a window
 DC (on a hidden desktop that reads the real screen), and a window handle is only accepted when it
 belongs to the session (its desktop, or off-screen a process of its job). The off-screen mode exists

@@ -2208,4 +2208,8 @@ simplified_chinese_word_dict.update({
     "bgd_no_control": "请先在列表中选一个控件。",
     "bgd_wake_label": "屏幕外：屏幕关闭时把它打开",
     "bgd_electron_label": "Electron 应用（VS Code、Discord 等）",
+    "bgd_regression_btn": "从规格文件运行回归测试…",
+    "bgd_regression_pick": "选择回归测试规格",
+    "bgd_status_regression_passed": "回归测试 {name} 通过（{total} 项检查通过 {passed} 项）。录像与报告：{folder}",
+    "bgd_status_regression_failed": "回归测试 {name} 失败（{total} 项检查只有 {passed} 项通过）。录像与报告：{folder}",
 })

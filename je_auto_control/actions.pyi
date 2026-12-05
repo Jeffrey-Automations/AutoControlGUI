@@ -785,6 +785,13 @@ def AC_background_desktop_type(session: str, text: str, window: Any = ...) -> Di
 def AC_background_desktop_windows(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_windows``: its visible windows, front to back."""
 
+def AC_background_regression(
+    spec: Any,
+    output_directory: str | None = ...,
+    update_baseline: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_regression``: launch a program on a background desktop, let the spec's agent drive it"""
+
 def AC_baggage_format(items: Any) -> Dict[str, Any]:
     """Adapter: serialise an items dict into a W3C baggage {header}."""
 

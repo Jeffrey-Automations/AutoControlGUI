@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '4c2124d5eb52d6f99d9e353f488b6c8271f6f2e5fe432b0ae10c547cbce65f6a'
+PUBLIC_ORDER_SHA256 = '19a899ac7ebdddf25287dbdcd3a1230089cf420d1b930a25c4a7e1ead9e530d7'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -37,6 +37,7 @@ _UTILS_AX_PROPS = 'je_auto_control.utils.ax_props'
 _UTILS_AX_TEXT = 'je_auto_control.utils.ax_text'
 _UTILS_AX_TREE_WALK = 'je_auto_control.utils.ax_tree_walk'
 _UTILS_BACKGROUND_DESKTOP = 'je_auto_control.utils.background_desktop'
+_UTILS_BACKGROUND_REGRESSION = 'je_auto_control.utils.background_regression'
 _UTILS_BAGGAGE = 'je_auto_control.utils.baggage'
 _UTILS_BIDI_CHECK = 'je_auto_control.utils.bidi_check'
 _UTILS_BULKHEAD = 'je_auto_control.utils.bulkhead'
@@ -1474,6 +1475,8 @@ EXPORTS: dict[str, ExportBinding] = {
     'close_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'close_background_desktop'),
     'list_background_desktops': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'list_background_desktops'),
     'open_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'open_background_desktop'),
+    'BackgroundRegressionError': AttributeBinding(_UTILS_BACKGROUND_REGRESSION, 'BackgroundRegressionError'),
+    'run_background_regression': AttributeBinding(_UTILS_BACKGROUND_REGRESSION, 'run_background_regression'),
     'wait_for_lock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_lock'),
     'classify_lock_transitions': AttributeBinding(_UTILS_LOCK_SESSION, 'classify_lock_transitions'),
     'ime_state': AttributeBinding(_UTILS_IME_STATE, 'ime_state'),
@@ -1563,6 +1566,7 @@ EXPORTS: dict[str, ExportBinding] = {
     'run_agent': AttributeBinding(_UTILS_AGENT_AGENT_LOOP, 'run_agent'),
     'AgentBackendError': AttributeBinding(_UTILS_AGENT_BACKENDS, 'AgentBackendError'),
     'AnthropicAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'AnthropicAgentBackend'),
+    'CliAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'CliAgentBackend'),
     'ComputerUseAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'ComputerUseAgentBackend'),
     'OpenAIAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'OpenAIAgentBackend'),
     'run_computer_use': AttributeBinding(_UTILS_AGENT_COMPUTER_USE, 'run_computer_use'),

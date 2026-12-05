@@ -696,6 +696,18 @@ helper（``je_auto_control.gui.flow_editor.layout_steps``）可單元
 長時間執行也不會超過 API 的請求大小上限。``export_anthropic_tools(only=[...])``
 只提供列出的指令——空清單就是一個都不提供。
 
+透過模型 CLI 的 agent backend
+------------------------------
+
+``CliAgentBackend(provider, tools=..., model=None, executable=None, timeout_s=300)``
+不經 API，改以模型自己的命令列工具非互動模式詢問，每一步執行一次 CLI：``"claude"`` 執行 Claude Code
+（\ ``claude -p``，畫面以 ``stream-json`` 訊息裡的影像區塊送出，不給它內建工具與 MCP 伺服器，所以模型只能回答）；
+``"codex"`` 在唯讀沙箱裡執行 ``codex exec --image``；``"gemini"`` 以 ``plan`` 核准模式執行 ``gemini -p``，
+畫面以 ``@`` 檔案引用。每個 CLI 用它自己的登入，AutoControl 不經手任何金鑰。提示內容包含目標、工具
+（Anthropic 格式的 ``tools``）、目前為止的步驟與畫面尺寸，模型回一個 JSON 決定；超過 1280 像素的畫面會先縮小，
+回答裡的 ``x``／``y`` 再換算回來。CLI 失敗時（沒登入、用量上限、逾時）以 ``AgentBackendError`` 說明原因。
+背景回歸測試預設使用它（見「背景桌面」）。
+
 Anthropic 原生 Computer-Use 路徑（``computer_20251124``）仍透過
 ``AC_computer_use`` / ``ac_computer_use`` 提供，適合需要由模型
 直接看見桌面像素的場景。

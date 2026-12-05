@@ -347,6 +347,79 @@ Limits
   ``SendInput`` or screen capture) does not work in the hidden mode.
 * macOS has no background desktop.
 
+Regression runs
+---------------
+
+``run_background_regression`` (``AC_background_regression``, the
+``ac_background_regression`` MCP tool, or **Run a regression from a spec
+file** in the tab's Actions menu) does a whole test round on a background
+desktop of its own, and the user's desktop is never touched:
+
+1. the desktop is opened in the spec's mode and the program launched there;
+2. its window is filmed from that desktop into ``recording.mp4`` for the whole
+   run, paced to real time, each step marked at its moment;
+3. an agent drives the program: a model, given the goal and each picture of
+   the window, or scripted ``decisions``; or a trajectory an earlier run wrote
+   is replayed. The agent's
+   only tools are the background desktop's window tools (look, read the
+   controls, click, type, press keys, set text, invoke), bound to the run's
+   desktop and to the program's window; opening desktops, launching programs
+   and every other command are refused and recorded as that step's error;
+4. the run is checked: the agent finished; the film plays back whole and is
+   not blank (and changes, when ``min_motion`` is set); the window's controls
+   hold the expected text; the steps meet a ``trajectory`` rubric (see
+   ``evaluate_trajectory``); and the last picture, or the picture after every
+   step, matches its golden in the baseline folder;
+5. the run's folder gets ``steps.mp4`` (each step's picture with its caption,
+   green or red by its outcome), ``trajectory.jsonl``, ``step-NN.png``,
+   ``final.png``, a ``diff-*.png`` for each picture that differs, and
+   ``report.json``, which the call also returns; the desktop is closed,
+   killing what was launched there.
+
+.. code-block:: json
+
+    {
+      "name": "editor-typing",
+      "mode": "hidden",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Type hello into the editor and press Enter",
+                "backend": "anthropic", "max_steps": 15},
+      "record": {"fps": 4, "max_blank_ratio": 0.2},
+      "checks": {"controls_contain": ["hello"],
+                 "trajectory": {"required_actions": ["AC_background_desktop_type"]},
+                 "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
+                 "masks": [[0, 0, 40, 20]]}
+    }
+
+A model is asked through its own command-line tool in print mode, not its
+API, unless ``"via": "api"``: ``"backend": "anthropic"`` (the default for an
+agent without ``decisions``) runs Claude Code (``claude -p``, the picture sent
+as an image block, no tools of its own), ``"openai"`` runs ``codex exec
+--image`` in a read-only sandbox, and ``"google"`` runs ``gemini -p`` with the
+picture as an ``@`` file in its read-only plan mode. Each CLI uses its own
+sign-in, so it has to be installed and signed in once (``executable`` names it
+when it is not on ``PATH``; ``model`` and ``timeout_s`` are passed on). Each
+step runs the CLI once with the goal, the tools, the steps so far and the
+window's picture, and the model answers with one JSON decision; a picture
+larger than 1280 pixels is scaled down and the answer's ``x`` / ``y`` scaled
+back. A CLI that fails (not signed in, a limit, a timeout) ends the run with
+its message in the ``drive`` check, and the steps taken so far are still
+filmed and reported. ``"via": "api"`` uses the Anthropic or OpenAI API with
+their keys instead.
+
+A first run with ``update_baseline=true`` records its pictures and its
+trajectory in the baseline folder instead of comparing with them. A later spec
+with ``"replay": "baseline/trajectory.jsonl"`` in place of ``agent`` plays
+those steps again without a model, which is the regression to run on every
+change; a step that was refused when it was recorded is not counted against
+the replay. Relative paths in a spec file are read against its folder, and every
+path in a spec (the baseline, the replay, the working folder) must lie inside
+that folder, the working folder or the temporary folder: a run writes and
+clears its baseline, and a spec may come from an MCP client.
+``masks`` (``[left, top, right, bottom]``) leave out parts of a picture that
+change on their own, such as a blinking caret or a clock.
+
 From Python
 -----------
 
@@ -392,8 +465,9 @@ Action files
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
 ``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
-``_set_text``, ``_invoke`` and ``_controls``. The Script Builder lists them
-under **Background Desktop**.
+``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
+runs a whole regression (see above). The Script Builder lists them under
+**Background Desktop**.
 
 MCP
 ---
@@ -403,6 +477,8 @@ The same twelve operations are MCP tools named ``ac_background_desktop_*``.
 facts as text, with a hint when the picture is blank. Launching, clicking,
 typing, pressing keys, setting text, invoking and closing are marked
 destructive, so a client that confirms such calls asks first.
+``ac_background_regression`` runs a whole regression and returns its report and
+the run's last picture; it is marked destructive too.
 
 GUI
 ---
@@ -413,4 +489,6 @@ the command line typed in the tab (with the Chromium switches when that box is
 checked), refreshes the window list, captures the selected window, reads its
 controls, types the text or presses the key typed in the tab, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
-the window at that spot. Closing the tab closes its desktop.
+the window at that spot. **Run a regression from a spec file** runs one on a
+desktop of its own, then shows its verdict, the folder with the film and the
+report, and its last picture. Closing the tab closes its desktop.

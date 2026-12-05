@@ -51,6 +51,28 @@ JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp
 
 For OpenAI agent integrations, expose a focused allow-list with `export_openai_tools(only=[...])` instead of passing the complete AutoControl command catalogue. This both fits provider limits and reduces the authority given to the model.
 
+### Testing an application unseen: background regression runs
+
+An agent can test a desktop application without the user's screen: `ac_background_desktop_*` opens a
+hidden desktop (Windows; an Xvfb display on Linux) and drives a program there, and
+`ac_background_regression` (`AC_background_regression`, `run_background_regression`) runs a whole
+regression round from a JSON spec: launch, let an agent drive with the background window tools alone,
+film the window into `recording.mp4`, and check the film, the controls, the steps and the pictures
+against a baseline. Its report, `steps.mp4` and `trajectory.jsonl` are written to the run's folder.
+
+The agent of a run is asked through the model's own CLI in print mode by default, not its API:
+
+| `backend` | Runs | The window's picture |
+|---|---|---|
+| `anthropic` (default) | `claude -p` (Claude Code) | an image block on stdin; no tools of its own |
+| `openai` | `codex exec` | `--image`, read-only sandbox |
+| `google` | `gemini -p` | an `@` file, plan mode |
+
+Each CLI uses its own sign-in, so install it and sign in once; `"via": "api"` uses the Anthropic or
+OpenAI API instead. `CliAgentBackend` is the same backend for any other `AgentLoop`. A run recorded
+with `update_baseline` is replayed later with `"replay"` and no model. See
+[Background Desktop](../../source/Eng/doc/background_desktop/background_desktop_doc.rst).
+
 ### Project identity
 
 **Project:** AutoControl<br>
@@ -66,7 +88,7 @@ For OpenAI agent integrations, expose a focused allow-list with `export_openai_t
 
 | Surface | Start it with | Notes |
 |---|---|---|
-| **MCP server** | `je_auto_control_mcp` (stdio) or `AC_start_mcp_http_server` | 835 tools for Claude Desktop / Claude Code / custom tool loops: the full `ac_*` surface plus short model-friendly aliases for common GUI actions. Speaks the stateless MCP 2026-07-28 beside the `initialize`-based revisions. Bearer auth, TLS, audit log, rate limit, plugin hot-reload, CI fake backend. |
+| **MCP server** | `je_auto_control_mcp` (stdio) or `AC_start_mcp_http_server` | 836 tools for Claude Desktop / Claude Code / custom tool loops: the full `ac_*` surface plus short model-friendly aliases for common GUI actions. Speaks the stateless MCP 2026-07-28 beside the `initialize`-based revisions. Bearer auth, TLS, audit log, rate limit, plugin hot-reload, CI fake backend. |
 | **REST API** | `je_auto_control start-rest` | Bearer token, per-IP rate limit + lockout, SQLite audit hook, `/metrics`, `/openapi.json`, `/docs` Swagger UI, `/dashboard`. |
 | **TCP socket server** | `je_auto_control start-server` | Newline-framed JSON action lists after an `AUTH <token>` handshake (see below). Binds `127.0.0.1` by default. |
 | **pytest plugin** | installed automatically | Fixtures plus a Gherkin step library for pytest-bdd / behave. |

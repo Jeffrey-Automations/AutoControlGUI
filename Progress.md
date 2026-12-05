@@ -189,6 +189,15 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 - 真的桌面 PNG 的請求大小離 32 MB 多遠。
 - 兩個後端都沒送 `cache_control`，所以現在本來就沒有 prompt cache；要開的話是另一個請求形狀的改動。
 
+## 背景回歸：Gemini CLI 與 API 路徑還沒實際跑過
+
+`TODO` — Gemini CLI 要先在這台電腦登入；API 路徑屬付費 API 驗收，暫緩
+
+Claude Code（`claude -p`）與 Codex（`codex exec`）兩個 CLI 已在真的隱藏桌面上讀畫面並完成目標
+（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai` 跑 `test_background_regression.py` 的實機案例）。
+還沒跑過的：`"backend": "google"`（`gemini -p`，這台的 Gemini CLI 沒有設定登入方式，回 exit 41），
+以及 `"via": "api"` 的 Anthropic／OpenAI API 後端。
+
 ---
 
 ## libei 半開交握的原生資源回收尚待驗證

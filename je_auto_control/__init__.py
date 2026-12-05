@@ -212,6 +212,10 @@ if _TYPE_CHECKING:
         list_background_desktops,
         open_background_desktop,
     )
+    from je_auto_control.utils.background_regression import (
+        BackgroundRegressionError,
+        run_background_regression,
+    )
     from je_auto_control.utils.lock_session import (
         classify_lock_transitions,
         lock_session,
@@ -1348,6 +1352,7 @@ if _TYPE_CHECKING:
     from je_auto_control.utils.agent.backends import (
         AgentBackendError,
         AnthropicAgentBackend,
+        CliAgentBackend,
         ComputerUseAgentBackend,
         OpenAIAgentBackend,
     )
@@ -2582,6 +2587,8 @@ __all__ = [
     "background_controls", "background_desktop_support", "background_invoke", "background_launch",
     "background_press_key", "background_set_text", "background_type", "background_windows",
     "close_background_desktop", "list_background_desktops", "open_background_desktop",
+    # Regression runs there: an agent drives the program unseen, filmed, then checked
+    "BackgroundRegressionError", "run_background_regression",
     "wait_for_lock", "classify_lock_transitions",
     "ime_state", "is_composing", "wait_for_composition_commit",
     "decode_conversion_mode",
@@ -2620,7 +2627,7 @@ __all__ = [
     # Agent loop + production backends
     "AgentBackend", "AgentBudget", "AgentLoop", "AgentResult", "AgentStep",
     "FakeAgentBackend", "run_agent",
-    "AgentBackendError", "AnthropicAgentBackend", "ComputerUseAgentBackend",
+    "AgentBackendError", "AnthropicAgentBackend", "CliAgentBackend", "ComputerUseAgentBackend",
     "OpenAIAgentBackend",
     "run_computer_use", "computer_use_result_to_dict",
     # DAG orchestrator
