@@ -201,16 +201,12 @@ Antigravity CLI（`agy -p`，U-20261205-04）（`AUTOCONTROL_LIVE_AGENT_CLI=anth
 
 `TODO` — 2026-12-05 WaywardCrown 的 agent playtest 發現；多視窗、程式關閉、模型自己的判定與控制項座標已在 U-20261205-03 處理
 
-- **CLI 的回合之間沒有筆記**：`CliAgentBackend` 每一步重新執行一次 CLI，模型只看得到前面步驟的工具與結果，
-  看不到自己前幾回合的想法；長流程（等兩分鐘的載入畫面、數到某個時刻）容易重複或忘記做到哪裡。
 - **投遞的按鍵觸發不了 Qt 的快捷鍵**：playtest 裡 Qt 的快捷鍵對 `background_desktop/_windows.py` 的 `press_key`
   投遞的按鍵沒有反應，原因還沒查。
 - **點標題列**：點在視窗的非工作區（標題列、關閉鈕）時，`click` 投遞的是 `WM_LBUTTONDOWN` 等工作區訊息而不是
   `WM_NCLBUTTONDOWN`，標題列的按鈕沒有反應。
 - **Tk 不理會投遞的點擊**：Tk 以 `GetKeyState` 讀滑鼠鍵的狀態產生 ButtonPress，投遞的訊息不改變那個狀態，
   所以 Tk 只收到 Enter／Motion（`_with_keys_held` 的作法或許可以在按下時標記 `VK_LBUTTON`）。
-- **API 後端的控制項座標**：`"via": "api"` 的 Anthropic／OpenAI 後端把圖縮小時，工具結果裡的控制項中心點仍是原尺寸，
-  只有 CLI 後端換算成模型看到的那張圖的像素。
 
 ---
 

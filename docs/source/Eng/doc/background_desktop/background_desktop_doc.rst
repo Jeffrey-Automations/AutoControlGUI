@@ -490,7 +490,24 @@ the picture it is sent: when the picture was scaled down, the ``x`` / ``y`` of
 earlier steps and the centres of a controls list are scaled with it. The
 latest controls list is shown one control per line (role, name, value, centre)
 with a budget of 4,000 characters, where any other result is clipped at 300;
-the trajectory and the report keep every result at full size.
+the trajectory and the report keep every result at full size. The Anthropic
+API backend (``"via": "api"``) does the same with the picture it fits to the
+model's image limits: a controls list comes back as that compact tool result,
+in the picture's pixels, and so do the steps a restarted history summarises.
+The OpenAI API backend sends the picture at its own size, so its controls are
+already in the picture's pixels; it gets the compact form too.
+
+Each decision may carry a short ``note``: what the model saw and what it plans
+next. The CLI backend's answer rule asks for one, because every turn runs the
+CLI afresh and the model would otherwise see only its earlier tools and their
+results, not its own reasoning (how long it has waited through a loading
+screen, what it counted, which part of the goal is done). The agent loop keeps
+it on the step (``AgentStep.note``, at most 500 characters), the prompt shows
+the newest eight notes beside their steps (300 characters each), and the
+trajectory records it as each entry's ``note``. With the API backends the
+text a model writes beside a tool call is that step's note: the OpenAI
+conversation keeps it anyway, and the Anthropic backend's summary of a
+restarted history shows the newest notes the same way.
 
 From Python
 -----------

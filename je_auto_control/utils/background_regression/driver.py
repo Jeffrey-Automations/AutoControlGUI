@@ -114,7 +114,10 @@ def system_prompt(window_title: str) -> Callable[[str], str]:
             "set_text or invoke goes to the window shown at that point, and typing and keys go to an open "
             "dialog, else to the main window, into the control that has the focus: click a field first when "
             "it may not. AC_background_desktop_controls lists the controls with their centres in the "
-            "picture; prefer set_text / invoke there where the program exposes its controls. When you are "
+            "picture; prefer set_text / invoke there where the program exposes its controls. With each tool "
+            "call say in a sentence what you see and what you plan next: it is kept as that step's note, and "
+            "what you are shown of your earlier steps carries it (how long you have waited, what is done). "
+            "When you are "
             "done, stop and say whether the goal was met: success true with what you saw that shows it, or "
             "success false with why it cannot be met. Finish with exactly one JSON object, "
             '{"stop": true, "success": true or false, "message": "..."}, and call no tool in that answer.'

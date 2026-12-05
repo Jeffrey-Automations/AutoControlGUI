@@ -829,6 +829,7 @@ def _run_agent(goal: str,
                 "arguments": step.arguments,
                 "error": step.error,
                 "stop_reason": step.stop_reason,
+                "note": step.note,
             }
             for step in result.steps
         ],

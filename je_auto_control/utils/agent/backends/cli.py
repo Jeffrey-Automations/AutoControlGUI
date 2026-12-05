@@ -27,6 +27,12 @@ it sees: the ``x`` / ``y`` it gave, and the rectangles and centres of a
 controls list (``{"controls": [...]}``), which is shown compactly, one control
 per line, with a larger budget than other results; the trajectory keeps them
 at full size.
+
+Each call of the CLI starts afresh, so the model would see only the steps
+taken, not what it thought when it took them: a decision carries a short
+``note`` (what it saw and what it plans next, which the answer rule asks for),
+the agent loop keeps it on the step, and the prompt shows the newest notes
+beside their steps (see :mod:`._shown` for how many, and how long).
 """
 import base64
 import io
@@ -40,6 +46,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend
+from je_auto_control.utils.agent.backends._shown import (
+    COORDINATES, Scale, controls_of, controls_text, note_of, noted_steps, shown_arguments,
+)
 from je_auto_control.utils.agent.backends.base import AgentBackendError, stated_success
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -55,17 +64,17 @@ _HISTORY_STEPS = 30
 _CLIPPED = 300
 #: The characters the latest controls list may take in the prompt (an older one is clipped like any result).
 _CONTROLS_BUDGET = 4000
-_CONTROL_TEXT = 40
 _ERROR_TAIL = 600
 #: How long deleting a turn's saved conversation may take.
 _FORGET_TIMEOUT_S = 30.0
-_COORDINATES = ("x", "y")
 _ANSWER_RULE = (
     "Answer with exactly one JSON object and nothing else: "
-    '{"tool": "<tool name>", "input": {<arguments>}} to act, or '
-    '{"stop": true, "success": true, "message": "<what you see that shows the goal is met>"} to finish with '
+    '{"tool": "<tool name>", "input": {<arguments>}, "note": "<what you see now and what you plan next>"} to act, '
+    'or {"stop": true, "success": true, "message": "<what you see that shows the goal is met>"} to finish with '
     'the goal met, or {"stop": true, "success": false, "message": "<why it cannot be met>"} to give up. '
-    '"success" is required when you stop.')
+    '"success" is required when you stop. Keep the note to one or two sentences: you will be shown it beside '
+    "this step next turn, and it is all you will remember of what you saw and planned (how long you have "
+    "waited, what you counted, which part of the goal is done).")
 Runner = Callable[..., Any]
 
 
@@ -90,72 +99,30 @@ def _tool_line(tool: Mapping[str, Any]) -> str:
     return f"- {tool.get('name')}({', '.join(fields)}): {_clip(str(tool.get('description') or ''))}"
 
 
-def _shown(value: Any, scale: float) -> Any:
-    """A full-size pixel coordinate in the pixels of the picture the model sees (``scale`` maps those back)."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return round(value / scale)
-    return value
-
-
-def _shown_arguments(arguments: Mapping[str, Any], scale: float) -> Dict[str, Any]:
-    return {key: _shown(value, scale) if key in _COORDINATES else value for key, value in arguments.items()}
-
-
-def _point(pair: Any, scale: float) -> str:
-    if isinstance(pair, (list, tuple)) and len(pair) == len(_COORDINATES):
-        return f"({_shown(pair[0], scale)}, {_shown(pair[1], scale)})"
-    return "(?)"
-
-
-def _control_line(control: Mapping[str, Any], scale: float) -> str:
-    """One control as the model reads it: role, name, value and its centre in the picture it sees."""
-    line = str(control.get("role") or "control")
-    for key in ("name", "value"):
-        text = str(control.get(key) or "").replace("\n", " ").strip()
-        if text:
-            line += f" {key}={json.dumps(text[:_CONTROL_TEXT], ensure_ascii=False)}"
-    return f"{line} at {_point(control.get('center'), scale)}"
-
-
-def _controls_of(result: Any) -> Optional[List[Mapping[str, Any]]]:
-    controls = result.get("controls") if isinstance(result, Mapping) else None
-    if isinstance(controls, list) and all(isinstance(control, Mapping) for control in controls):
-        return controls
-    return None
-
-
-def _controls_text(controls: Sequence[Mapping[str, Any]], scale: float, budget: int) -> str:
-    """A controls list, one compact line each, cut at ``budget`` characters with a count of the rest."""
-    lines: List[str] = []
-    used = 0
-    for index, control in enumerate(controls):
-        line = _control_line(control, scale)
-        if used + len(line) + 1 > budget:
-            lines.append(f"... {len(controls) - index} more controls not shown")
-            break
-        lines.append(line)
-        used += len(line) + 1
-    return f"{len(controls)} controls, centres in the attached picture's pixels:\n  " + "\n  ".join(lines)
-
-
 def _step_line(number: int, step: Any, scale: float = 1.0, controls_budget: int = _CLIPPED) -> str:
-    arguments = json.dumps(_shown_arguments(step.arguments or {}, scale), ensure_ascii=False, default=str)
-    controls = None if step.error else _controls_of(step.result)
+    both: Scale = (scale, scale)
+    arguments = json.dumps(shown_arguments(step.arguments or {}, both), ensure_ascii=False, default=str)
+    controls = None if step.error else controls_of(step.result)
     if step.error:
         outcome = _clip(f"error: {step.error}")
     elif controls is not None:
-        outcome = _controls_text(controls, scale, controls_budget)
+        outcome = controls_text(controls, both, controls_budget)
     else:
         outcome = _clip(json.dumps(step.result, ensure_ascii=False, default=str))
     return f"{number}. {step.tool} {_clip(arguments)} -> {outcome}"
 
 
 def _step_lines(steps: Sequence[Any], scale: float) -> List[str]:
-    """Every step's line; the latest controls list gets the larger budget, older ones are clipped."""
+    """Every step's line, the newest notes beside theirs; the latest controls list gets the larger budget."""
     latest = max((index for index, step in enumerate(steps)
-                  if not step.error and _controls_of(step.result) is not None), default=None)
-    return [_step_line(index + 1, step, scale, _CONTROLS_BUDGET if index == latest else _CLIPPED)
-            for index, step in enumerate(steps)]
+                  if not step.error and controls_of(step.result) is not None), default=None)
+    noted = set(noted_steps(steps))
+    lines: List[str] = []
+    for index, step in enumerate(steps):
+        lines.append(_step_line(index + 1, step, scale, _CONTROLS_BUDGET if index == latest else _CLIPPED))
+        if index in noted:
+            lines.append(f"   your note when you chose it: {note_of(step.note)}")
+    return lines
 
 
 def build_prompt(instructions: str, tools: Sequence[Mapping[str, Any]], history: Sequence[Any],
@@ -202,10 +169,14 @@ def parse_decision(text: str, scale: float = 1.0) -> Dict[str, Any]:
         return decision
     given = found.get("input")
     arguments: Dict[str, Any] = dict(given) if isinstance(given, dict) else {}
-    for key in _COORDINATES:
+    for key in COORDINATES:
         if isinstance(arguments.get(key), (int, float)) and not isinstance(arguments.get(key), bool):
             arguments[key] = round(arguments[key] * scale)
-    return {"tool": str(found.get("tool")), "input": arguments}
+    decision = {"tool": str(found.get("tool")), "input": arguments}
+    note = note_of(found.get("note"))
+    if note is not None:
+        decision["note"] = note
+    return decision
 
 
 def _fitted_picture(screenshot: Optional[bytes], max_side: int) -> Tuple[bytes, Tuple[int, int], float]:
