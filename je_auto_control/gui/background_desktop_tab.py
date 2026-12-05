@@ -9,13 +9,14 @@ in the Actions menu.
 import base64
 import functools
 import shlex
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QImage, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSplitter,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
@@ -25,12 +26,14 @@ from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.utils.background_desktop import sessions
 from je_auto_control.utils.background_desktop.desktop import background_desktop_support
+from je_auto_control.utils.background_regression import run_background_regression
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 _COLUMNS = ("window", "title", "pid", "size")
 _MODES = ("hidden", "offscreen")
 #: The widest the window's picture is shown; a click is scaled back by the same factor.
 _PREVIEW_WIDTH = 640
+_JSON_FILE_FILTER = "JSON (*.json)"
 
 
 def _t(key: str) -> str:
@@ -143,7 +146,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             ("bgd_capture_btn", self._capture), ("bgd_controls_btn", self._read_controls),
             ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key),
             ("bgd_set_text_btn", self._set_text_selected), ("bgd_invoke_btn", self._invoke_selected),
-            ("bgd_close_btn", self._close),
+            ("bgd_regression_btn", self._regression), ("bgd_close_btn", self._close),
         ]
 
     def dispose(self) -> None:
@@ -294,6 +297,25 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         if session is not None and self._run(functools.partial(sessions.close_background_desktop, session),
                                              self._closed):
             self._session = None
+
+    def _pick_spec(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(self, _t("bgd_regression_pick"), "", _JSON_FILE_FILTER)
+        return path
+
+    def _regression(self) -> None:
+        """Run a regression spec on a desktop of its own; the tab's desktop, if open, is left as it is."""
+        path = self._pick_spec()
+        if path:
+            self._run(functools.partial(run_background_regression, path), self._regression_done)
+
+    def _regression_done(self, report: Dict[str, Any]) -> None:
+        final = Path(report["folder"]) / "final.png"
+        if final.is_file():
+            self._picture.show_image(decoded_image(final.read_bytes(), "PNG"))
+        checks = report.get("checks") or []
+        self._status_text.show("bgd_status_regression_passed" if report["passed"] else "bgd_status_regression_failed",
+                               name=report["name"], passed=sum(1 for entry in checks if entry["passed"]),
+                               total=len(checks), folder=report["folder"])
 
     def _closed(self, _result: object) -> None:
         self._table.setRowCount(0)

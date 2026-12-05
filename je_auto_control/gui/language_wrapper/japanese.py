@@ -2271,4 +2271,9 @@ japanese_word_dict.update({
     "bgd_no_control": "先に一覧からコントロールを選んでください。",
     "bgd_wake_label": "画面外: オフのディスプレイをオンにする",
     "bgd_electron_label": "Electron アプリ（VS Code、Discord など）",
+    "bgd_regression_btn": "仕様ファイルから回帰テストを実行…",
+    "bgd_regression_pick": "回帰テストの仕様を選択",
+    "bgd_status_regression_passed": "回帰テスト {name} は合格（{total} 件中 {passed} 件）。録画とレポート: {folder}",
+    "bgd_status_regression_failed": ("回帰テスト {name} は不合格（{total} 件中 {passed} 件合格）。"
+                                     "録画とレポート: {folder}"),
 })

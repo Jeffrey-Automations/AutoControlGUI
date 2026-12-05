@@ -2278,4 +2278,9 @@ english_word_dict.update({
     "bgd_no_control": "Select a control in the list first.",
     "bgd_wake_label": "Off-screen: wake a display that is off (shows your desktop)",
     "bgd_electron_label": "Electron app (VS Code, Discord …)",
+    "bgd_regression_btn": "Run a regression from a spec file…",
+    "bgd_regression_pick": "Choose a regression spec",
+    "bgd_status_regression_passed": "Regression {name} passed ({passed} of {total} checks). Film and report: {folder}",
+    "bgd_status_regression_failed": ("Regression {name} FAILED ({passed} of {total} checks passed). "
+                                     "Film and report: {folder}"),
 })

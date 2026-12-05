@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Background regression runs: `run_background_regression` (`AC_background_regression`, the
+  `ac_background_regression` MCP tool, and the Background Desktop tab's Actions menu) runs a whole test
+  round from a JSON spec on a background desktop of its own. The program is launched there; an agent (a
+  model's backend, or scripted decisions) drives it with the background window tools alone, bound to that
+  desktop and window, or a recorded trajectory is replayed; the window is filmed from that desktop into
+  `recording.mp4`, paced to real time with each step marked. The run is then checked (the agent finished,
+  the film plays back whole and is not blank, the controls hold the expected text, the steps meet a
+  rubric, the pictures match a baseline folder), and `steps.mp4`, `trajectory.jsonl`, the step pictures
+  and `report.json` are written. `update_baseline` records the baseline and the trajectory instead.
+
 - CI fixes for the background desktop: `dev.toml` ships the same native files as `pyproject.toml`; the
   background desktop commands are reviewed as operator commands (like `AC_execute_process`); the shipped
   `actions.pyi` lists them; the tab's long check box texts are shorter; `shiboken6` is read as `Any` by

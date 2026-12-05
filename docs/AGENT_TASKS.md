@@ -256,6 +256,12 @@ screens' edge, with the focus handed back if they take it. It is a separate
 surface, not a managed-task target: it grants no task authority and records no task receipts. See
 `docs/source/Eng/doc/background_desktop/background_desktop_doc.rst`.
 
+`ac_background_regression` (`AC_background_regression`) runs a whole regression there from a JSON spec:
+the agent of the run (a model's backend, or scripted decisions) gets only the background window tools,
+bound to the run's own desktop and window, while the window is filmed; the run is then checked against
+the film, the controls, a rubric of its steps and a baseline of pictures, and a recorded trajectory
+replays later without a model.
+
 ## Human takeover and persistent budgets
 
 The default Windows shared-desktop helper installs owned, presence-only keyboard/mouse hooks before
