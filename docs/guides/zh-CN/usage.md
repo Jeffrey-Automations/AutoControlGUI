@@ -107,6 +107,8 @@ python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
 | 自愈定位器 | `self_heal_run`、`self_heal_locate`、`self_heal_click` | `AC_self_heal_click` | Self-Healing |
 | 自然语言规划 | `plan_actions`、`run_from_description` | `AC_llm_plan` | LLM Planner |
 | Computer-use agent | `AgentLoop`、`run_agent` | `AC_run_agent` | Computer Use |
+| 背景桌面 | `BackgroundDesktop`、`open_background_desktop`、`background_capture`、`background_click`、`background_type` | `AC_background_desktop_*` | Background Desktop |
+| 背景回归测试 | `run_background_regression`、`CliAgentBackend` | `AC_background_regression` | Background Desktop（操作菜单） |
 | 录制与回放 | `record`、`stop_record` | `AC_record`、`AC_stop_record` | Record |
 | JSON 脚本 | `execute_action`、`execute_files` | 全部 927 个命令 | Script、Script Builder |
 | 变量与流程控制 | `execute_action_with_vars` | `AC_set_var`、`AC_loop`、`AC_for_each`、`AC_try`、`AC_retry` | Variables |
