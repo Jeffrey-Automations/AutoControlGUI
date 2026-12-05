@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261205-04 | 2026-12-05 | The google backend asks Antigravity's `agy -p` in place of `gemini -p` | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-03 | 2026-12-05 | Regression runs follow all the program's windows, survive its closing and hold a model to its own verdict | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-02 | 2026-12-05 | Real models drive the background regression through their own CLIs, reading every picture | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-01 | 2026-12-05 | Regression runs on a background desktop: an agent drives, the window is filmed, the run is checked | #done #agent #windows | [2026-12](2026-12.md) |

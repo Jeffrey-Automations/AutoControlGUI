@@ -66,7 +66,7 @@ The agent of a run is asked through the model's own CLI in print mode by default
 |---|---|---|
 | `anthropic` (default) | `claude -p` (Claude Code) | an image block on stdin; no tools of its own |
 | `openai` | `codex exec` | `--image`, read-only sandbox |
-| `google` | `gemini -p` | an `@` file, plan mode |
+| `google` | `agy -p` (Antigravity CLI) | a file it opens with its own viewer; plan mode, commands and file writes denied |
 
 Each CLI uses its own sign-in, so install it and sign in once; `"via": "api"` uses the Anthropic or
 OpenAI API instead. `CliAgentBackend` is the same backend for any other `AgentLoop`. A run recorded

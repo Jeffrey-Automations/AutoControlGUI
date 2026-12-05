@@ -838,8 +838,11 @@ mode instead of its API, one run of the CLI per step: ``"claude"`` runs
 Claude Code (``claude -p``, the picture as an image block of a
 ``stream-json`` message, no built-in tools or MCP servers, so the model only
 answers), ``"codex"`` runs ``codex exec --image`` in a read-only sandbox, and
-``"gemini"`` runs ``gemini -p`` with the picture as an ``@`` file in its
-``plan`` approval mode. Each CLI signs in its own way; no key passes through
+``"agy"`` runs Google's Antigravity CLI (``agy -p``): its ``stream-json``
+input takes no image block, so the prompt goes as a text message and the
+picture is a file in its working folder it opens with its own file viewer, in
+``plan`` mode with commands, file writes, MCP servers and web reads denied for
+the run; each turn's saved conversation is deleted once its answer is read. Each CLI signs in its own way; no key passes through
 AutoControl. The prompt carries the goal, the tools (``tools`` in the
 Anthropic shape), the steps so far and the picture's size, and the model
 answers with one JSON decision. A picture over 1280 pixels is scaled down and

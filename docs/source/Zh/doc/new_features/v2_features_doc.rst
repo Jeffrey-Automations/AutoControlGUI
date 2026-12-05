@@ -702,8 +702,9 @@ helper（``je_auto_control.gui.flow_editor.layout_steps``）可單元
 ``CliAgentBackend(provider, tools=..., model=None, executable=None, timeout_s=300)``
 不經 API，改以模型自己的命令列工具非互動模式詢問，每一步執行一次 CLI：``"claude"`` 執行 Claude Code
 （\ ``claude -p``，畫面以 ``stream-json`` 訊息裡的影像區塊送出，不給它內建工具與 MCP 伺服器，所以模型只能回答）；
-``"codex"`` 在唯讀沙箱裡執行 ``codex exec --image``；``"gemini"`` 以 ``plan`` 核准模式執行 ``gemini -p``，
-畫面以 ``@`` 檔案引用。每個 CLI 用它自己的登入，AutoControl 不經手任何金鑰。提示內容包含目標、工具
+``"codex"`` 在唯讀沙箱裡執行 ``codex exec --image``；``"agy"`` 執行 Google 的 Antigravity CLI（\ ``agy -p``）：它的 ``stream-json`` 輸入不收影像區塊，
+所以提示以文字訊息送出，畫面是工作資料夾裡由它用自己的檔案檢視器打開的檔案；以 ``plan`` 模式執行，
+這一輪禁止它執行指令、寫檔、呼叫 MCP 伺服器與讀網頁，每回合存下的對話在讀完回答後刪除。每個 CLI 用它自己的登入，AutoControl 不經手任何金鑰。提示內容包含目標、工具
 （Anthropic 格式的 ``tools``）、目前為止的步驟與畫面尺寸，模型回一個 JSON 決定；超過 1280 像素的畫面會先縮小，
 回答裡的 ``x``／``y`` 再換算回來。CLI 失敗時（沒登入、用量上限、逾時）以 ``AgentBackendError`` 說明原因。
 背景回歸測試預設使用它（見「背景桌面」）。

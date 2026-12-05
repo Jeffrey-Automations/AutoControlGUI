@@ -22,7 +22,7 @@ Exactly one of ``agent`` (a model, or ``"backend": "scripted"`` with its
 ``decisions``, drives the program) and ``replay`` (a trajectory an earlier
 run wrote is played again) says who drives it. A model is asked through its
 own CLI in print mode unless ``"via": "api"``: ``anthropic`` runs Claude Code
-(``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``gemini -p``,
+(``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``agy -p`` (Antigravity CLI),
 each signed in its own way and shown every picture of the window. Without a
 ``backend`` an agent with ``decisions`` is scripted and any other is
 ``anthropic``. Relative paths are read against the spec file's folder, and
@@ -44,7 +44,7 @@ BACKENDS = ("scripted", "anthropic", "openai", "google")
 #: How a model is asked: its own CLI in print mode (the default), or its API.
 VIA = ("cli", "api")
 #: The CLI each model family is asked through.
-FAMILY_CLI = {"anthropic": "claude", "openai": "codex", "google": "gemini"}
+FAMILY_CLI = {"anthropic": "claude", "openai": "codex", "google": "agy"}
 _API_FAMILIES = ("anthropic", "openai")
 #: What a baseline compares: the last picture only, or the picture after every step too.
 COMPARE_WHAT = ("final", "steps")

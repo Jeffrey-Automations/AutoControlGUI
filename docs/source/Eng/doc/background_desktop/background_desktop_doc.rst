@@ -399,8 +399,9 @@ A model is asked through its own command-line tool in print mode, not its
 API, unless ``"via": "api"``: ``"backend": "anthropic"`` (the default for an
 agent without ``decisions``) runs Claude Code (``claude -p``, the picture sent
 as an image block, no tools of its own), ``"openai"`` runs ``codex exec
---image`` in a read-only sandbox, and ``"google"`` runs ``gemini -p`` with the
-picture as an ``@`` file in its read-only plan mode. Each CLI uses its own
+--image`` in a read-only sandbox, and ``"google"`` runs Google's Antigravity
+CLI (``agy -p``) in plan mode with its commands and file writes denied, the
+picture a file it opens with its own file viewer. Each CLI uses its own
 sign-in, so it has to be installed and signed in once (``executable`` names it
 when it is not on ``PATH``; ``model`` and ``timeout_s`` are passed on). Each
 step runs the CLI once with the goal, the tools, the steps so far and the

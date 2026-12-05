@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The `google` backend of a regression run, and `CliAgentBackend`'s third provider, now run Google's
+  Antigravity CLI (`agy -p`): the prompt goes as a `stream-json` text message (its stream takes no image
+  block) and the picture is a file it opens with its own file viewer, in `plan` mode with commands, file
+  writes, MCP servers and web reads denied for the run; each turn's saved conversation is deleted once its
+  answer is read. Behaviour change: the `gemini` provider (`gemini -p`) is removed; use `"agy"`.
 - Background regression runs follow every window of the program, not one: its dialogs, menus and owned
   windows (on Windows the windows of the run's job, on Linux of its Xvfb display; never another process's)
   are composed into one picture in the main window's frame, grown to take in a window lying past it, and

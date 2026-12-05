@@ -62,7 +62,7 @@ agent 可以不用用户的屏幕测试桌面应用程序：`ac_background_deskt
 |---|---|---|
 | `anthropic`（默认） | `claude -p`（Claude Code） | stdin 上的图像块；不给它任何工具 |
 | `openai` | `codex exec` | `--image`，只读沙箱 |
-| `google` | `gemini -p` | `@` 文件引用，plan 模式 |
+| `google` | `agy -p`（Antigravity CLI） | 它用自己的文件查看器打开的文件；plan 模式，禁止执行命令与写文件 |
 
 每个 CLI 用它自己的登录，所以要先安装并登录一次；写 `"via": "api"` 则改用 Anthropic 或 OpenAI 的 API。
 `CliAgentBackend` 也能给其他 `AgentLoop` 使用。以 `update_baseline` 记下的一轮，之后可以用 `"replay"`
