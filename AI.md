@@ -98,11 +98,18 @@ A focused toolset is also safer: do not expose shell, process execution, package
 An agent that tests a desktop application should not take the user's screen. `ac_background_desktop_*`
 opens a hidden desktop (Windows; an Xvfb display on Linux), launches the program there and drives it with
 posted input and UI Automation, never touching the user's cursor, focus or foreground window.
+On Windows, posted clicks press Win32, WinForms, Tk and Qt controls, a title bar's buttons and the items of Qt popup
+menus; text, keys and chords reach the focused control, Qt's window shortcuts included. There is no hover,
+drag or mouse wheel.
 `ac_background_regression` runs a whole regression round there from a JSON spec: an agent drives the
-program with the background window tools alone, the window is filmed into `recording.mp4`, and the run is
-checked against the film, the controls, a rubric of its steps and a baseline of pictures. The run's agent
-is a model asked through its own CLI in print mode by default (`claude -p`, `codex exec`, `agy -p`),
-shown every picture of the window; `"via": "api"` uses the API. Record a baseline once with
+program with the background window tools alone, every window of the program (its dialogs and menus) is
+composed into one picture and filmed into `recording.mp4`, and the run is checked against the agent's own
+verdict, the film, the controls, a rubric of its steps, a baseline of pictures and, with
+`checks.program_exits`, whether the program has exited by the end. The run's agent is a model asked
+through its own CLI in print mode by default (`claude -p`, `codex exec`, `agy -p`), shown every picture of
+the program with controls in that picture's pixels; `"via": "api"` uses the API. It ends with
+`{"stop": true, "success": true|false, "message": ...}` (a stop without `success` fails `drive`), and each
+decision may carry a short `note` it is shown again on later turns. Record a baseline once with
 `update_baseline`, then replay its trajectory with `"replay"` on every change, with no model at all.
 
 ## Choosing the right automation layer

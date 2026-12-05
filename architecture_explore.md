@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,672 |
-| 程式碼總行數 | 263,333 |
+| 程式碼總行數 | 263,336 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -520,7 +520,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.9 AI / Agent / LLM
 
-> 14 個套件、約 62,060 行。
+> 14 個套件、約 62,063 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -534,7 +534,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/cua_action/` | 204 | 標準化 computer-use 動作結構（Anthropic／OpenAI → `AC_*`） |
 | `utils/llm/` | 396 | 自然語言 → action list 規劃器 + Anthropic／null 後端；規劃執行隔離頂層變數並沿用巢狀範圍 |
 | `utils/mcp_registry/` | 97 | MCP registry `server.json` 資訊清單產生（可被發現） |
-| `utils/mcp_server/` | 22,846 | **無頭 MCP 伺服器**（預設註冊 836 個工具＝817 個 `ac_*` + 19 個別名）：stdio + HTTP 傳輸、工具工廠與處理器、資源、prompt、稽核、限流、外掛熱重載 |
+| `utils/mcp_server/` | 22,849 | **無頭 MCP 伺服器**（預設註冊 836 個工具＝817 個 `ac_*` + 19 個別名）：stdio + HTTP 傳輸、工具工廠與處理器、資源、prompt、稽核、限流、外掛熱重載 |
 | `utils/tool_use_schema/` | 194 | 把 `AC_*` 指令匯出成 Claude／OpenAI 的 tool-use schema |
 | `utils/trajectory_eval/` | 132 | agent 軌跡評估：依評分規準為一次執行打分 |
 | `utils/vision/` | 668 | VLM 元素定位器（依描述找元素）+ Anthropic／OpenAI／null 後端 |
@@ -714,8 +714,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `utils/background_desktop/` | 4,402 | Background desktops where agents launch, see and drive applications without touching the user's desktop.（兩種模式：`hidden` 以 `CreateDesktopW` 另開桌面、程式以 `lpDesktop` 啟動；`offscreen` 給 GPU 繪製的程式，跑在使用者桌面上，`_offscreen.py` 的 `WindowParker` 以視窗事件 hook 把 job 內程式的視窗停到所有螢幕之外（以最小化啟動、空區域下還原、`SWP_ASYNCWINDOWPOS` 移動）、搶走前景時立刻還回、移出工作列、session 期間保持螢幕開啟——Windows 只合成螢幕上的桌面，其他地方的 GPU 視窗沒有畫面；`_screen.py` 以電源通知追蹤螢幕開關、判斷工作階段是否鎖定，可選擇喚醒螢幕。Windows 不合成畫面時（隱藏桌面、鎖定期間才建立的視窗），`_framehook.py` 把 `native/ac_frame_hook_x64.dll`（`ac_frame_hook.c` 加收錄的 MinHook，`scripts/build_frame_hook.py` 以 MSVC 建置）載入 job 內的 64 位元程式，在 `SwapBuffers`／`wglSwapBuffers` 或 DXGI `Present`／`Present1` 前讀一格畫面（Direct3D 12 另包 `ExecuteCommandLists` 取得程式的 direct queue；Vulkan 由 `native/ac_vk_layer_<arch>.dll` 這個 layer 在 `vkQueuePresentKHR` 讀取，經環境變數只在 session 啟動的程式裡啟用，提權的 session 另登錄於 HKLM，見 `_vk_layer.py`；Direct3D 9 在 `ac_frame_d3d9.c`，一般 Direct3D 9 在桌面未顯示時改用 9Ex 裝置在 `ac_frame_d3d9ex.c`，HDR 轉換在 `ac_frame_convert.c`；攔截經 `ac_hook.h`（x86/x64 用 MinHook，ARM64 用改虛擬函式表與匯入表的 `ac_hook_portable.c`，ARM64 的 Vulkan layer 在 `native/arm64/`）；`_inject.py` 以程式自己的 `LoadLibraryW` 載入 64 或 32 位元程式庫，64 位元程式在暫停時就載入），經 `Local\AutoControlFrameHook_<pid>` section 傳回；`_capture.py` 以視窗自己的 DPI 感知擷取，被 Windows 縮放的程式放大成實體像素。組合鍵以 `AttachThreadInput` + `SetKeyboardState` 只在程式自己的鍵盤狀態按住修飾鍵，之前投遞的訊息先以送出的空訊息排空。以 `chromium=True` 啟動的 Chromium 瀏覽器與以 `electron=True` 啟動的 Electron App 由 `_chromium.py` 經 DevTools 操作（`_devtools.py` 協定、`_websocket.py` 標準函式庫 RFC 6455 用戶端，只連 127.0.0.1）：無視窗啟動、在背景視窗開網頁、網頁內的點擊／文字／按鍵直接送給網頁、擷取的網頁區由瀏覽器自己的合成器提供。Linux 上 `BackgroundDesktop()` 建立 `_xvfb.XvfbDesktop`：專屬 Xvfb（隨機 cookie、不開 TCP），程式在各自的行程群組中以 X11 啟動，`GetImage` 擷取畫面（含 OpenGL）、`_xinput.py` 以 XTEST 輸入、`_xcontrols.py` 以 AT-SPI 讀取並操作 session 自己行程的控制項；`_x11_names.py`、`_choose.py`、`_picture.py` 為跨平台的純資料與共用型別。啟動的一切收進 job object；輸入一律是投遞給視窗的訊息，`set_text`／`invoke` 走 UI Automation；畫面用 `PrintWindow`，絕不 `BitBlt` 視窗 DC；`sessions.py` 是 executor／MCP／GUI 共用的具名 session） |
-| `utils/background_regression/` | 1,685 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai）或 replay 既有的 trajectory、錄影與檢查設定；`program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`driver.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
+| `utils/background_desktop/` | 4,402 | Background desktops where agents launch, see and drive applications without touching the user's desktop.（兩種模式：`hidden` 以 `CreateDesktopW` 另開桌面、程式以 `lpDesktop` 啟動；`offscreen` 給 GPU 繪製的程式，跑在使用者桌面上，`_offscreen.py` 的 `WindowParker` 以視窗事件 hook 把 job 內程式的視窗停到所有螢幕之外（以最小化啟動、空區域下還原、`SWP_ASYNCWINDOWPOS` 移動）、搶走前景時立刻還回、移出工作列、session 期間保持螢幕開啟——Windows 只合成螢幕上的桌面，其他地方的 GPU 視窗沒有畫面；`_screen.py` 以電源通知追蹤螢幕開關、判斷工作階段是否鎖定，可選擇喚醒螢幕。Windows 不合成畫面時（隱藏桌面、鎖定期間才建立的視窗），`_framehook.py` 把 `native/ac_frame_hook_x64.dll`（`ac_frame_hook.c` 加收錄的 MinHook，`scripts/build_frame_hook.py` 以 MSVC 建置）載入 job 內的 64 位元程式，在 `SwapBuffers`／`wglSwapBuffers` 或 DXGI `Present`／`Present1` 前讀一格畫面（Direct3D 12 另包 `ExecuteCommandLists` 取得程式的 direct queue；Vulkan 由 `native/ac_vk_layer_<arch>.dll` 這個 layer 在 `vkQueuePresentKHR` 讀取，經環境變數只在 session 啟動的程式裡啟用，提權的 session 另登錄於 HKLM，見 `_vk_layer.py`；Direct3D 9 在 `ac_frame_d3d9.c`，一般 Direct3D 9 在桌面未顯示時改用 9Ex 裝置在 `ac_frame_d3d9ex.c`，HDR 轉換在 `ac_frame_convert.c`；攔截經 `ac_hook.h`（x86/x64 用 MinHook，ARM64 用改虛擬函式表與匯入表的 `ac_hook_portable.c`，ARM64 的 Vulkan layer 在 `native/arm64/`）；`_inject.py` 以程式自己的 `LoadLibraryW` 載入 64 或 32 位元程式庫，64 位元程式在暫停時就載入），經 `Local\AutoControlFrameHook_<pid>` section 傳回；`_capture.py` 以視窗自己的 DPI 感知擷取，被 Windows 縮放的程式放大成實體像素。組合鍵以 `AttachThreadInput` + `SetKeyboardState` 只在程式自己的鍵盤狀態按住修飾鍵，之前投遞的訊息先以送出的空訊息排空；點擊的滑鼠鍵同樣只在處理按下時標成按著（Tk 由 `GetKeyState` 讀），點擊先以 `WM_NCHITTEST` 命中測試，標題列按鈕改送 `WM_SYSCOMMAND`，按下後再投遞一個按著鍵、偏一像素的移動並與放開一起排入佇列，讓 Qt 選單收到的離開通知排在放開之後。以 `chromium=True` 啟動的 Chromium 瀏覽器與以 `electron=True` 啟動的 Electron App 由 `_chromium.py` 經 DevTools 操作（`_devtools.py` 協定、`_websocket.py` 標準函式庫 RFC 6455 用戶端，只連 127.0.0.1）：無視窗啟動、在背景視窗開網頁、網頁內的點擊／文字／按鍵直接送給網頁、擷取的網頁區由瀏覽器自己的合成器提供。Linux 上 `BackgroundDesktop()` 建立 `_xvfb.XvfbDesktop`：專屬 Xvfb（隨機 cookie、不開 TCP），程式在各自的行程群組中以 X11 啟動，`GetImage` 擷取畫面（含 OpenGL）、`_xinput.py` 以 XTEST 輸入、`_xcontrols.py` 以 AT-SPI 讀取並操作 session 自己行程的控制項；`_x11_names.py`、`_choose.py`、`_picture.py` 為跨平台的純資料與共用型別。啟動的一切收進 job object；輸入一律是投遞給視窗的訊息，`set_text`／`invoke` 走 UI Automation；畫面用 `PrintWindow`，絕不 `BitBlt` 視窗 DC；`sessions.py` 是 executor／MCP／GUI 共用的具名 session） |
+| `utils/background_regression/` | 1,685 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai／google）或 replay 既有的 trajectory、錄影與檢查設定；`program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`driver.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
 | `utils/clipboard/` | 472 | 跨平台無頭剪貼簿存取（文字 + 影像）＋ `win32_clipboard_api.py`：**所有剪貼簿格式共用的 Win32 原型與 open/alloc/lock 流程**（`open_clipboard()` 會等過短暫被別的行程佔住的剪貼簿——Win32 一次只允許一個行程開啟，別人正在複製就必然失敗）（`argtypes` 只宣告一半曾讓四支 writer 在 64 位元上必然丟 `OverflowError`，見 CHANGELOG）。`set_clipboard_image` 同時接受 PNG 位元組與檔案路徑——先前這個名字在本子套件裡有**兩份不同簽章的實作**（`clipboard.py` 吃 bytes、`clipboard_image.py` 吃路徑），匯錯來源只會在執行期才炸，已合併成一支 |
 | `utils/clipboard_files/` | 118 | 剪貼簿檔案清單（CF_HDROP）：純 DROPFILES 封裝 + Win32 存取 |
 | `utils/clipboard_formats/` | 156 | 檢視與分類剪貼簿可用格式（純分類／差異 + Win32 列舉） |
@@ -775,7 +775,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `document_commands.py` | 51 | `AC_generate_sop`／`AC_generate_code` 的 adapter：寫出的文件保留機密參照，已知 `${var}` 照常代換，`${secrets.*}` 與尚未綁定的名稱照原樣保留。 |
 | `ref_commands.py` | 61 | `AC_resolve_ref`／`AC_resolve_refs` 的 adapter：回傳參照的值，但 `env://` 的值登記到本次執行的機密遮罩，不以明文進日誌、journal 與 MCP 稽核。 |
 
-#### `utils/mcp_server/`（22,846 行，836 個工具）— 最大子系統
+#### `utils/mcp_server/`（22,849 行，836 個工具）— 最大子系統
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -797,7 +797,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `stdio.py` | 23 | Lazy stdio entry point with optional host-configured tool availability. |
 | `discovery.py` | 141 | Bounded, authority-filtered tool summaries and detached schemas from one registry snapshot. |
 | `tools/_discovery.py` | 73 | Small discovery tools query the active server registry instead of constructing another catalogue. |
-| `tools/_background_desktop.py` | 269 | 背景桌面 MCP 工具：開啟（hidden／offscreen）／啟動（可加 Chromium 參數）／列視窗／擷取（回影像區塊，空白時附提示）／點擊／打字／按鍵／設定文字／觸發／控制項／關閉，以及 `ac_background_regression`（整輪背景回歸，回傳報告與最後畫面）。 |
+| `tools/_background_desktop.py` | 272 | 背景桌面 MCP 工具：開啟（hidden／offscreen）／啟動（可加 Chromium 參數）／列視窗／擷取（回影像區塊，空白時附提示）／點擊／打字／按鍵／設定文字／觸發／控制項／關閉，以及 `ac_background_regression`（整輪背景回歸，回傳報告與最後畫面）。 |
 | `tools/_capabilities.py` | 40 | 唯讀能力 MCP schema 與共用 headless adapter；拒絕外部 context／授權資料。 |
 | `tools/_diagnostics.py` | 51 | 主動唯讀診斷 MCP；共用 report、request-owned 取消與進度，拒絕外部 token／授權資料。 |
 | `tools/_handlers_scheduling.py` | 200 | 同一種 adapter，排程主題：排程器、觸發器、熱鍵常駐。 |
@@ -1665,7 +1665,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | 層／子系統 | 檔案數 | 行數 |
 | --- | ---: | ---: |
 | `gui/` | 172 | 47,061 |
-| `utils/mcp_server/` | 64 | 22,846 |
+| `utils/mcp_server/` | 64 | 22,849 |
 | `utils/remote_desktop/` | 79 | 17,946 |
 | `utils/executor/` | 17 | 11,288 |
 | `utils/usb/` | 22 | 5,558 |
@@ -1685,7 +1685,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 879 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,111 | 121,485 |
-| **總計** | **1,658** | **262,430** |
+| **總計** | **1,658** | **262,433** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

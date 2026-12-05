@@ -122,8 +122,9 @@ def regression(spec: Any, output_directory: Any = None, update_baseline: bool = 
 _REGRESSION_DESCRIPTION = (
     "Run a whole regression on a background desktop, unseen: launch the program, let an agent drive it "
     "through the background window tools alone (a model asked through its own CLI in print mode -- claude -p, "
-    "codex exec, agy -p -- with each picture of the window attached, its API with via=api, or scripted "
-    "decisions) or replay a "
+    "codex exec, agy -p -- with each picture of the program attached and its controls in that picture's "
+    "pixels, its API with via=api, or scripted decisions; each decision may carry a short note shown again on "
+    "later turns) or replay a "
     "trajectory an earlier run wrote, film the program's windows into recording.mp4 the whole time (its dialogs "
     "and menus composed into one picture, input going to the window shown at a point; a program that closes "
     "leaves the run going), then check the run: the agent said the goal was met (a model's stop must carry "
@@ -202,7 +203,9 @@ def background_desktop_tools() -> List[MCPTool]:
         MCPTool(
             name="ac_background_desktop_click",
             description=("Click at (x, y) of a window's captured picture (or a control's center from "
-                         "ac_background_desktop_controls), by posted window messages."),
+                         "ac_background_desktop_controls), by posted window messages. Presses Win32, Tk and "
+                         "Qt controls and the items of Qt popup menus; on a title bar its close, minimize and "
+                         "maximize buttons work and the result names the area clicked."),
             input_schema=schema({"session": _SESSION, "x": {"type": "integer"}, "y": {"type": "integer"},
                                  "window": _WINDOW,
                                  "button": {"type": "string", "enum": ["left", "right", "middle"]},
