@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261205-07 | 2026-12-05 | A posted click runs the item of a Qt popup menu | #done #windows | [2026-12](2026-12.md) |
 | U-20261205-06 | 2026-12-05 | Tk clicks, title-bar clicks and Qt shortcuts on a background desktop | #done #windows | [2026-12](2026-12.md) |
 | U-20261205-05 | 2026-12-05 | A model's notes across turns, and controls in the picture's pixels for the API backends | #done #agent | [2026-12](2026-12.md) |
 | U-20261205-04 | 2026-12-05 | The google backend asks Antigravity's `agy -p` in place of `gemini -p` | #done #agent #windows | [2026-12](2026-12.md) |

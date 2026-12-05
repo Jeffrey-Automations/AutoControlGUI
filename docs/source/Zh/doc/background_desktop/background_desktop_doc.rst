@@ -60,6 +60,11 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
   所以剛輸入的文字不會被當成按著 Ctrl：送出與投遞數量相同的空訊息，因為程式每取一則訊息就會先處理一則送來的訊息。
 * **點擊的滑鼠鍵**\ 也以同樣方式，在程式處理按下訊息時標成按著，放開訊息之前放掉：讀滑鼠鍵狀態而不讀訊息的工具組
   （Tk 以 ``GetKeyState`` 產生 ButtonPress）因此看得到按下與放開，投遞的點擊按得動 Tk 的按鈕。
+* **彈出選單。** 背景桌面上真正的游標不在任何視窗上，所以要求在滑鼠離開時通知它的視窗（\ ``TrackMouseEvent``\ ）
+  會立刻收到「已離開」。Qt 在按下時就提出這個要求，``QMenu`` 若在放開前收到這個離開，就會忘了剛才按住的項目，
+  放開時只把選單關掉。所以點擊在按下與放開之間，會先投遞一個偏一個像素、按鍵仍按著的移動，並和放開訊息一起排進佇列：
+  這個移動讓指標回到項目上，它再引發的離開通知則排在放開之後。``QMenu.exec()`` 或工具按鈕下拉開出的 Qt 彈出選單，
+  投遞的點擊點下項目就會執行它的動作。
 * **標題列與視窗框。** 點擊先由視窗自己做命中測試（\ ``WM_NCHITTEST``\ ）。落在工作區就照上面的方式點；
   標題列的按鈕改送它代表的系統命令（\ ``WM_SYSCOMMAND``\ ：``SC_CLOSE``、``SC_MINIMIZE``、``SC_MAXIMIZE``
   或 ``SC_RESTORE``），所以點標題列的 X 會像使用者要求關閉一樣關掉視窗；在標題列上連按兩下會最大化或還原，
@@ -218,6 +223,11 @@ x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨�
 限制
 ----
 
+* **投遞的輸入做得到什麼。** 兩種模式都實測過：點擊 Win32、WinForms、Tk 與 Qt 的控制項；標題列的按鈕與在標題列上連按兩下；
+  工作區外的選單列與捲軸；Qt 彈出選單的項目；文字、具名按鍵與組合鍵，包括 Qt 的視窗快捷鍵。
+  做不到的：拖曳標題列移動視窗、拖曳邊框調整大小（在那裡單按什麼都不投遞）；懸停、拖放與滾輪
+  （session 的輸入只有點擊、文字、按鍵、``set_text`` 與 ``invoke``）；以及不讀訊息、改讀真正游標位置
+  （\ ``GetCursorPos``\ ）的程式。
 * **Tk 的 UI Automation invoke。** Tk 的按鈕沒有能按下它的 invoke 模式：請直接點擊它。
 * **Windows 內建的軟體 OpenGL**\ （``GDI Generic``：沒有 GPU 驅動的電腦，例如 CI 執行機）只畫視窗在螢幕上的部分，
   所以停放在螢幕外的 OpenGL 視窗一直是黑的，從程式內部讀到的也是；這種情況請改用 hidden 模式，那裡擷取得到。
@@ -262,6 +272,23 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
                  "trajectory": {"required_actions": ["AC_background_desktop_type"]},
                  "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
                  "masks": [[0, 0, 40, 20]]}
+    }
+
+寫好的 ``decisions`` 和模型的回答同一個形狀：工具呼叫可以附 ``note``，停止時附上判定。
+下面這份規格關閉程式，並要求結束時程式已經關掉：
+
+.. code-block:: json
+
+    {
+      "name": "editor-quits",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Quit the editor",
+                "decisions": [
+                  {"tool": "AC_background_desktop_key", "input": {"key": "ctrl+q"},
+                   "note": "the File menu says Ctrl+Q quits"},
+                  {"stop": true, "success": true, "message": "the editor closed"}]},
+      "checks": {"program_exits": true}
     }
 
 模型預設透過它自己的命令列工具以非互動模式詢問，而不是 API（要用 API 才寫 ``"via": "api"``）：

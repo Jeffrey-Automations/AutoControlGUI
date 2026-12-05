@@ -36,6 +36,8 @@ MOUSE_BUTTONS: Dict[str, Tuple[int, int, int, int]] = {
 _NC_BUTTONS: Dict[str, Tuple[int, int, int]] = {"left": (0x00A1, 0x00A2, 0x00A3), "right": (0x00A4, 0x00A5, 0x00A6),
                                                 "middle": (0x00A7, 0x00A8, 0x00A9)}
 _BUTTON_KEYS: Dict[str, int] = {"left": 0x01, "right": 0x02, "middle": 0x04}
+#: How far aside (pixels) the move between a click's down and up goes: see ``_released``.
+_NUDGE = 1
 _WM_NCHITTEST = 0x0084
 _WM_SYSCOMMAND = 0x0112
 _HIT_WAIT_MS = 2000
@@ -166,6 +168,21 @@ def _pressed_while(target: int, button: str, post: Callable[[], None]) -> None:
         post()
 
 
+def _released(target: int, point: wintypes.POINT, up: int, held: int) -> None:
+    """Post the button-up behind a one-pixel move with the button still held, the two queued together.
+
+    A window that asks to hear when the mouse leaves it (``TrackMouseEvent``, as Qt does on the next mouse
+    message once it has heard of a leave) is told at once that it has left: the real cursor is on no
+    window of this desktop. That leave is queued while the button-down is handled, ahead of a button-up
+    posted afterwards, and a Qt menu that hears it forgets the item it was pressed on, so the release only
+    closes it. The move brings the pointer back over the item first (one pixel aside, since Qt drops a
+    move to where the pointer already is), and the leave it starts in turn queues behind the up.
+    """
+    nudge = -_NUDGE if point.x >= _NUDGE else _NUDGE
+    _post(target, _win32.WM_MOUSEMOVE, held, _make_lparam(point.x + nudge, point.y))
+    _post(target, up, 0, _make_lparam(point.x, point.y))
+
+
 def _client_click(top: int, target: int, point: wintypes.POINT, button: str, double: bool) -> None:
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
@@ -174,10 +191,10 @@ def _client_click(top: int, target: int, point: wintypes.POINT, button: str, dou
     _clicked_in[top] = target
     _post(target, _win32.WM_MOUSEMOVE, 0, lparam)
     _pressed_while(target, button, lambda: _post(target, down, held, lparam))
-    _post(target, up, 0, lparam)
+    _released(target, point, up, held)
     if double:
         _pressed_while(target, button, lambda: _post(target, double_click, held, lparam))
-        _post(target, up, 0, lparam)
+        _released(target, point, up, held)
 
 
 def _caption_command(top: int, code: int, button: str, double: bool) -> Optional[Tuple[str, int]]:

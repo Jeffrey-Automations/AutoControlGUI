@@ -1,12 +1,14 @@
-"""Posted input on a background desktop as a toolkit reads it: Tk's clicks, the title bar, Qt's shortcuts.
+"""Posted input on a background desktop as a toolkit reads it: Tk's clicks, the title bar, Qt's shortcuts
+and menus.
 
-The unit tests check which messages a click outside the client area becomes,
-with the posting stood in for. The live tests start small Tk and Qt programs
-on a real hidden (or off-screen) desktop: a Tk button pressed by a posted
-click (Tk reads the mouse button's state through ``GetKeyState``), a window's
-title bar and its close button, and Qt's window shortcuts reached by posted
-keys. Each watches the user's foreground window the whole time: it must never
-be one of the program's.
+The unit tests check which messages a click becomes, with the posting stood
+in for. The live tests start small Tk and Qt programs on a real hidden (or
+off-screen) desktop: a Tk button pressed by a posted click (Tk reads the mouse
+button's state through ``GetKeyState``), a window's title bar and its close
+button, Qt's window shortcuts reached by posted keys, and the items of Qt's
+popup menus (a ``QMenu`` hears a leave between the press and the release,
+since the real cursor is on no window of the desktop). Each watches the user's
+foreground window the whole time: it must never be one of the program's.
 """
 import ctypes
 import importlib.util
@@ -69,6 +71,21 @@ def test_a_border_takes_no_click_and_a_right_click_on_a_caption_button_is_no_com
     assert not posted
     _windows._non_client_click(0, 0, 20, point, "right", False)  # pylint: disable=protected-access
     assert [message for _hwnd, message, _code in posted] == [0x00A4, 0x00A5]
+
+
+def test_a_click_queues_its_up_behind_a_move_with_the_button_held(posted, monkeypatch):
+    """The leave a toolkit hears after the press must queue behind the up: the move and the up go together."""
+    monkeypatch.setattr(_windows, "_pressed_while", lambda _target, _button, post: post())
+    _windows._client_click(1, 2, _windows.wintypes.POINT(40, 12), "left", False)  # pylint: disable=protected-access
+    assert posted == [(2, 0x0200, 0), (2, 0x0201, 0x0001), (2, 0x0200, 0x0001), (2, 0x0202, 0)]
+
+
+def test_the_move_between_down_and_up_stays_one_pixel_aside_inside_the_window(monkeypatch):
+    sent = []
+    monkeypatch.setattr(_windows, "_post", lambda _hwnd, message, _wparam, lparam: sent.append((message, lparam)))
+    _windows._released(2, _windows.wintypes.POINT(0, 5), 0x0202, 1)  # pylint: disable=protected-access
+    _windows._released(2, _windows.wintypes.POINT(30, 5), 0x0202, 1)  # pylint: disable=protected-access
+    assert [lparam & 0xFFFF for message, lparam in sent if message == 0x0200] == [1, 29]
 
 
 # --- live: a program on a real background desktop -------------------------
@@ -142,10 +159,10 @@ def test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work(tmp_p
     script.write_text(_TK_CLICKS, encoding="utf-8")
     with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
         pid = session.launch([sys.executable, str(script), str(log)])["pid"]
+        assert _window(session, "ac-tk-click-test"), session.windows()
+        time.sleep(0.5)                                        # off-screen, it is parked a moment after it shows
         window = _window(session, "ac-tk-click-test")
-        assert window, session.windows()
         hwnd, (width, height) = window["window"], window["rect"][2:]
-        time.sleep(0.5)
         session.click(hwnd, width // 2, height // 2)          # Tk's ButtonPress needs the button held
         assert _poll(lambda: "pressed" in _lines(log))
         caption = session.click(hwnd, width // 3, 12)
@@ -208,4 +225,66 @@ def test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed
         before = len(_lines(log))
         session.press_key(window["window"], "f5")
         assert _poll(lambda: _lines(log)[before:] == ["F5"], 5.0), _lines(log)
+    assert pid not in watch.owners
+
+
+_QT_MENUS = '''
+import sys
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QWidget
+log = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
+app = QApplication(sys.argv)
+window = QWidget(); window.setWindowTitle("ac-qt-menu-test"); layout = QHBoxLayout(window)
+grow = (QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+menu = QMenu(window)
+for name in ("first", "second", "third"):
+    menu.addAction(name, lambda n=name: log.write("exec " + n + "\\n"))
+button = QPushButton("Open"); button.setSizePolicy(*grow)
+button.clicked.connect(lambda: menu.exec(button.mapToGlobal(button.rect().bottomLeft())))
+tool = QToolButton(); tool.setText("Tool"); tool.setSizePolicy(*grow)
+tool.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+drop = QMenu(tool)
+for name in ("alpha", "beta"):
+    drop.addAction(name, lambda n=name: log.write("tool " + n + "\\n"))
+tool.setMenu(drop)
+layout.addWidget(button); layout.addWidget(tool)
+window.resize(360, 160); window.move(40, 40); window.show()
+QTimer.singleShot(120000, app.quit); app.exec()
+'''
+
+
+def _popup_now(session):
+    return next((entry for entry in session.windows() if "Popup" in entry["class_name"]), None)
+
+
+def _pick(session, hwnd, at, row_of):
+    """Open a menu by a click at ``at`` of the window, then click the popup's item at ``row_of`` of its height;
+    whether the popup closed after."""
+    session.click(hwnd, *at)
+    popup = _poll(lambda: _popup_now(session))
+    assert popup, session.windows()
+    width, height = popup["rect"][2:]
+    time.sleep(0.3)
+    session.click(popup["window"], width // 2, round(height * row_of))
+    return _poll(lambda: _popup_now(session) is None, 5.0)
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_a_posted_click_runs_the_item_of_a_qt_popup_menu(tmp_path, mode):
+    """A posted click on an item of a ``QMenu``, opened by ``exec()`` or by a tool button, runs its action:
+    the leave Qt hears between the press and the release (the real cursor is elsewhere) must not undo it."""
+    if importlib.util.find_spec("PySide6") is None:
+        pytest.skip("PySide6 is not installed")
+    script, log = tmp_path / "target.py", tmp_path / "log.txt"
+    script.write_text(_QT_MENUS, encoding="utf-8")
+    with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
+        pid = session.launch([sys.executable, str(script), str(log)])["pid"]
+        window = _window(session, "ac-qt-menu-test")
+        assert window, session.windows()
+        hwnd, (width, height) = window["window"], window["rect"][2:]
+        time.sleep(1.0)
+        assert _pick(session, hwnd, (width // 4, height // 2), 0.5)              # the middle of three items
+        assert _poll(lambda: "exec second" in _lines(log), 5.0), _lines(log)
+        assert _pick(session, hwnd, (width * 3 // 4, height // 2), 0.75)         # the second of two
+        assert _poll(lambda: "tool beta" in _lines(log), 5.0), _lines(log)
     assert pid not in watch.owners
