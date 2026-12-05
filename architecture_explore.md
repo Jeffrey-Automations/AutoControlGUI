@@ -27,8 +27,8 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 
 | 指標 | 數值 |
 | --- | ---: |
-| Python 模組總數（含周邊子專案） | 1,671 |
-| 程式碼總行數 | 263,065 |
+| Python 模組總數（含周邊子專案） | 1,672 |
+| 程式碼總行數 | 263,213 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -296,7 +296,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.1 執行引擎與腳本資產
 
-> 25 個套件、約 20,423 行。
+> 25 個套件、約 20,424 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -308,7 +308,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/decision_table/` | 112 | DMN 風格決策表：規則 + 命中策略，把分支外部化 |
 | `utils/deterministic/` | 116 | 決定性執行控制：固定亂數種子 + 凍結時鐘 |
 | `utils/action_journal/` | 866 | 結構化動作日誌：schema v1、寫入前遮罩、跨行程排序／尾端復原、executor 明確 scope 擷取與本機 parallel／DAG parent 傳遞；門面、AC／MCP、Script Builder 與 CLI 擷取／有界查閱；observer／路徑政策隨巢狀根與 workers 保留，Run History 查閱與手動 history 關聯共用相同來源。 |
-| `utils/executor/` | 11,287 | **核心**。`Executor` 指令分派表（774 個 `AC_*`）、參數插值、乾跑、逐步 callback；`flow_control` 提供 34 個區塊指令（迴圈／分支／try／巨集／變數） |
+| `utils/executor/` | 11,288 | **核心**。`Executor` 指令分派表（774 個 `AC_*`）、參數插值、乾跑、逐步 callback；`flow_control` 提供 34 個區塊指令（迴圈／分支／try／巨集／變數） |
 | `utils/flow_debugger/` | 166 | action list 的單步除錯器與追蹤器 |
 | `utils/input_macro/` | 490 | 定時輸入事件：錄製結果的整形（`timeline`／`InputRecorder`，Windows 與 macOS 共用）、重播與宣告式輸入序列 DSL |
 | `utils/json/` | 99 | action JSON 檔讀寫與正規化格式化（`fmt --check` 的後端） |
@@ -520,12 +520,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.9 AI / Agent / LLM
 
-> 14 個套件、約 61,918 行。
+> 14 個套件、約 62,060 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/a2a/` | 92 | A2A（agent-to-agent）agent card 產生 |
-| `utils/agent/` | 2,722 | 閉環 Computer-Use Agent 主迴圈 + Anthropic／OpenAI／Computer-Use 三後端 |
+| `utils/agent/` | 2,864 | 閉環 Computer-Use Agent 主迴圈 + Anthropic／OpenAI／Computer-Use 三後端 |
 | `utils/agent_runtime/` | 33,785 | 受管任務、服務、控制權世代、結果驗證與本機推論；所有入口共用執行層。 |
 | `utils/agent_memory/` | 178 | agent 的持久化情節記憶（goal → trajectory → outcome） |
 | `utils/agent_replay/` | 67 | 可攜的 agent 軌跡追蹤（記錄 observation→action 並重播） |
@@ -710,12 +710,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.16 系統、視窗與剪貼簿
 
-> 18 個套件、約 8,766 行。
+> 18 個套件、約 8,771 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/background_desktop/` | 4,282 | Background desktops where agents launch, see and drive applications without touching the user's desktop.（兩種模式：`hidden` 以 `CreateDesktopW` 另開桌面、程式以 `lpDesktop` 啟動；`offscreen` 給 GPU 繪製的程式，跑在使用者桌面上，`_offscreen.py` 的 `WindowParker` 以視窗事件 hook 把 job 內程式的視窗停到所有螢幕之外（以最小化啟動、空區域下還原、`SWP_ASYNCWINDOWPOS` 移動）、搶走前景時立刻還回、移出工作列、session 期間保持螢幕開啟——Windows 只合成螢幕上的桌面，其他地方的 GPU 視窗沒有畫面；`_screen.py` 以電源通知追蹤螢幕開關、判斷工作階段是否鎖定，可選擇喚醒螢幕。Windows 不合成畫面時（隱藏桌面、鎖定期間才建立的視窗），`_framehook.py` 把 `native/ac_frame_hook_x64.dll`（`ac_frame_hook.c` 加收錄的 MinHook，`scripts/build_frame_hook.py` 以 MSVC 建置）載入 job 內的 64 位元程式，在 `SwapBuffers`／`wglSwapBuffers` 或 DXGI `Present`／`Present1` 前讀一格畫面（Direct3D 12 另包 `ExecuteCommandLists` 取得程式的 direct queue；Vulkan 由 `native/ac_vk_layer_<arch>.dll` 這個 layer 在 `vkQueuePresentKHR` 讀取，經環境變數只在 session 啟動的程式裡啟用，提權的 session 另登錄於 HKLM，見 `_vk_layer.py`；Direct3D 9 在 `ac_frame_d3d9.c`，一般 Direct3D 9 在桌面未顯示時改用 9Ex 裝置在 `ac_frame_d3d9ex.c`，HDR 轉換在 `ac_frame_convert.c`；攔截經 `ac_hook.h`（x86/x64 用 MinHook，ARM64 用改虛擬函式表與匯入表的 `ac_hook_portable.c`，ARM64 的 Vulkan layer 在 `native/arm64/`）；`_inject.py` 以程式自己的 `LoadLibraryW` 載入 64 或 32 位元程式庫，64 位元程式在暫停時就載入），經 `Local\AutoControlFrameHook_<pid>` section 傳回；`_capture.py` 以視窗自己的 DPI 感知擷取，被 Windows 縮放的程式放大成實體像素。組合鍵以 `AttachThreadInput` + `SetKeyboardState` 只在程式自己的鍵盤狀態按住修飾鍵，之前投遞的訊息先以送出的空訊息排空。以 `chromium=True` 啟動的 Chromium 瀏覽器與以 `electron=True` 啟動的 Electron App 由 `_chromium.py` 經 DevTools 操作（`_devtools.py` 協定、`_websocket.py` 標準函式庫 RFC 6455 用戶端，只連 127.0.0.1）：無視窗啟動、在背景視窗開網頁、網頁內的點擊／文字／按鍵直接送給網頁、擷取的網頁區由瀏覽器自己的合成器提供。Linux 上 `BackgroundDesktop()` 建立 `_xvfb.XvfbDesktop`：專屬 Xvfb（隨機 cookie、不開 TCP），程式在各自的行程群組中以 X11 啟動，`GetImage` 擷取畫面（含 OpenGL）、`_xinput.py` 以 XTEST 輸入、`_xcontrols.py` 以 AT-SPI 讀取並操作 session 自己行程的控制項；`_x11_names.py`、`_choose.py`、`_picture.py` 為跨平台的純資料與共用型別。啟動的一切收進 job object；輸入一律是投遞給視窗的訊息，`set_text`／`invoke` 走 UI Automation；畫面用 `PrintWindow`，絕不 `BitBlt` 視窗 DC；`sessions.py` 是 executor／MCP／GUI 共用的具名 session） |
-| `utils/background_regression/` | 1,680 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai）或 replay 既有的 trajectory、錄影與檢查設定；`program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`driver.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
+| `utils/background_regression/` | 1,685 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai）或 replay 既有的 trajectory、錄影與檢查設定；`program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`driver.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
 | `utils/clipboard/` | 472 | 跨平台無頭剪貼簿存取（文字 + 影像）＋ `win32_clipboard_api.py`：**所有剪貼簿格式共用的 Win32 原型與 open/alloc/lock 流程**（`open_clipboard()` 會等過短暫被別的行程佔住的剪貼簿——Win32 一次只允許一個行程開啟，別人正在複製就必然失敗）（`argtypes` 只宣告一半曾讓四支 writer 在 64 位元上必然丟 `OverflowError`，見 CHANGELOG）。`set_clipboard_image` 同時接受 PNG 位元組與檔案路徑——先前這個名字在本子套件裡有**兩份不同簽章的實作**（`clipboard.py` 吃 bytes、`clipboard_image.py` 吃路徑），匯錯來源只會在執行期才炸，已合併成一支 |
 | `utils/clipboard_files/` | 118 | 剪貼簿檔案清單（CF_HDROP）：純 DROPFILES 封裝 + Win32 存取 |
 | `utils/clipboard_formats/` | 156 | 檢視與分類剪貼簿可用格式（純分類／差異 + Win32 列舉） |
@@ -757,11 +757,11 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `windows_window.py` | 65 | Query a specified HWND's current owner and child windows without activation or input. |
 | `windows_native.py` | 113 | Typed Win32 query/read bindings and caller-sized memory information layouts. |
 
-#### `utils/executor/`（11,287 行）— 執行核心
+#### `utils/executor/`（11,288 行）— 執行核心
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
-| `action_executor.py` | 8,722 | `Executor` 類別與 `event_dict` 分派表（774 個指令），另含數百個把 utils 能力接成指令的 adapter 函式；全域單例 `executor` 與 `add_command_to_executor()` 擴充點。 |
+| `action_executor.py` | 8,723 | `Executor` 類別與 `event_dict` 分派表（774 個指令），另含數百個把 utils 能力接成指令的 adapter 函式；全域單例 `executor` 與 `add_command_to_executor()` 擴充點。 |
 | `flow_control.py` | 730 | 真正的流程控制：`AC_loop`／`AC_for_each`／`AC_while_*`／`AC_if_*`／`AC_try`／`AC_retry`／`AC_parallel`／`AC_define_macro`／`AC_call_macro`／變數指令（`AC_set_var`／`AC_get_var`／`AC_inc_var`）。`LoopBreak`／`LoopContinue` 以例外實作。34 個區塊指令的分派表 `BLOCK_COMMANDS` 也在這裡，含下一列匯入的資料來源指令。 |
 | `flow_data_commands.py` | 275 | `AC_*_to_var` 資料來源與轉換指令：shell、時鐘、亂數、PDF、TOTP、SQL、檔案、HTTP、OCR，加上 `AC_assert_var`／`AC_assert_db`／`AC_assert_duration`／`AC_transform_var`。都不執行巢狀 action list，所以沒有迴圈／分支語意。 |
 | `action_schema.py` | 225 | action list 的結構驗證：形狀、參數型別、未知指令拒絕。單一走訪同時支援兩種消費方式：`validate_actions()` 遇到第一個問題就拋、`unknown_command_names()` 收齊全部不認得的名字（REST `/execute` 用它回 400）。 |
@@ -1338,18 +1338,18 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `runner.py` | 461 | DAG runner: schedule nodes with parallel execution + skip cascade. |
 | `task_contract.py` | 27 | Closed immutable managed-task payloads for existing DAG surfaces. |
 
-#### `utils/background_regression/`（1,680 行／9 檔）
+#### `utils/background_regression/`（1,685 行／9 檔）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
 | `__init__.py` | 9 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked. |
 | `checks.py` | 168 | What a finished background regression run is held to: its film, the program's controls, its steps, its pictures. |
 | `commands.py` | 16 | The ``AC_background_regression`` executor command: a spec (object or file path) in, the run's report out. |
-| `driver.py` | 170 | The agent's hands on a background desktop: the only tools it is given, bound to one desktop and program. |
+| `driver.py` | 173 | The agent's hands on a background desktop: the only tools it is given, bound to one desktop and program. |
 | `errors.py` | 6 | The background regression's error type. |
 | `program_view.py` | 385 | The program under test as one picture: its windows on the run's desktop, composed, driven where they show. |
 | `recorder.py` | 178 | Film one background window while a run drives it: captures paced to real time, written to a video file. |
-| `runner.py` | 424 | Run a regression on a background desktop: launch, let the agent drive while the program is filmed, check it all. |
+| `runner.py` | 426 | Run a regression on a background desktop: launch, let the agent drive while the program is filmed, check it all. |
 | `spec.py` | 324 | A background regression run described as plain data: what to launch, who drives it, what is checked. |
 
 #### 其他多檔子套件
@@ -1357,7 +1357,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | 子套件 | 檔案組成 |
 | --- | --- |
 | `accessibility/` | `accessibility_api.py`（公開 API）、`element.py`（dataclass）、`tree.py`（遞迴樹傾印）、`walker.py`（唯讀走訪的單一常駐執行緒，stop 不再等待）、`recorder.py`（輪詢式事件錄製）、`backends/`：`base.py` 330 行抽象、`windows_backend.py` 801 行（comtypes UIA）、`windows_events.py`（以單一期限及取消 token 等待焦點事件）、`windows_reads.py` 142 行（pattern／文字範圍／表頭／元素屬性的純讀取與 `UIA_READ_ERRORS`）、`windows_query.py` 176 行（UIA 搜尋起點、可中斷走訪、快取請求、NULL COM 指標判定與 `UIA_ERRORS`）、`windows_state.py` 98 行（控制項狀態讀取與密碼欄位判定）、`macos_backend.py` 125 行（pyobjc AX）、`null_backend.py` fallback |
-| `agent/` | `agent_loop.py`、`computer_use.py`、`backends/`：`anthropic.py`、`anthropic_computer_use.py`（644 行）、`_computer_toolset.py`（141 行，GA `computer_toolset_20260801` 的批次、依高解析度層級上限縮放截圖、座標換算與 `zoom` 裁切）、`openai.py`、`cli.py`（`CliAgentBackend`：不經 API，改以模型自己的 CLI 非互動模式詢問——`claude -p`（stream-json 訊息附影像區塊、不給工具與 MCP）、`codex exec --image`（唯讀沙箱）、`agy -p`（Antigravity CLI：stream-json 文字訊息、畫面是它以檔案檢視器打開的檔案、plan 模式且禁止指令與寫檔，每回合的對話讀完即刪）；過大的畫面先縮小、回答的 x／y 再換算回來）、`base.py` |
+| `agent/` | `agent_loop.py`、`computer_use.py`、`backends/`：`anthropic.py`、`anthropic_computer_use.py`（644 行）、`_computer_toolset.py`（141 行，GA `computer_toolset_20260801` 的批次、依高解析度層級上限縮放截圖、座標換算與 `zoom` 裁切）、`openai.py`、`cli.py`（`CliAgentBackend`：不經 API，改以模型自己的 CLI 非互動模式詢問——`claude -p`（stream-json 訊息附影像區塊、不給工具與 MCP）、`codex exec --image`（唯讀沙箱）、`agy -p`（Antigravity CLI：stream-json 文字訊息、畫面是它以檔案檢視器打開的檔案、plan 模式且禁止指令與寫檔，每回合的對話讀完即刪）；過大的畫面先縮小、回答的 x／y 再換算回來；決定可帶 `note`，之後的提示在步驟旁顯示最新的筆記）、`_shown.py`（給模型看的先前步驟：畫面像素的座標、精簡的控制項清單與筆記，CLI 與 API 後端共用）、`base.py` |
 | `ocr/` | `ocr_engine.py`（門面）、`structure.py`（版面）、`tesseract_setup.py`（找執行檔、`TESSDATA_PREFIX`、`ocr_status`／`ocr_languages`；`None` 與 `[]` 分開回報）、`backends/`：`tesseract_backend.py`、`easyocr_backend.py`、`paddleocr_backend.py`、`base.py` |
 | `vision/` | `vlm_api.py`、`frame_capture.py`（記憶體邏輯影像與範圍內原點，保留可注入 bytes 接縫）、`backends/`：`anthropic_backend.py`、`openai_backend.py`、`null_backend.py`、`_parse.py`、`base.py` |
 | `llm/` | `planner.py`、`backends/`：`anthropic_backend.py`、`null_backend.py`、`base.py` |
@@ -1667,14 +1667,14 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `gui/` | 172 | 47,061 |
 | `utils/mcp_server/` | 64 | 22,846 |
 | `utils/remote_desktop/` | 79 | 17,946 |
-| `utils/executor/` | 17 | 11,287 |
+| `utils/executor/` | 17 | 11,288 |
 | `utils/usb/` | 22 | 5,558 |
 | `je_auto_control/`（頂層 3 檔） | 5 | 5,267 |
 | `utils/accessibility/` | 17 | 3,674 |
 | `wrapper/` | 25 | 6,177 |
 | `windows/` | 24 | 2,481 |
 | `utils/rest_api/` | 8 | 2,276 |
-| `utils/agent/` | 14 | 2,722 |
+| `utils/agent/` | 15 | 2,864 |
 | `linux_with_x11/` | 19 | 1,382 |
 | `linux_wayland/` | 25 | 4,503 |
 | `utils/triggers/` | 4 | 1,450 |
@@ -1684,8 +1684,8 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `osx/` | 17 | 988 |
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 879 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,111 | 121,360 |
-| **總計** | **1,657** | **262,162** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,111 | 121,365 |
+| **總計** | **1,658** | **262,310** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

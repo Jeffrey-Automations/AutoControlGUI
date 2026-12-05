@@ -902,7 +902,8 @@ run_background_regression | AC_background_regression | ac_background_regression 
       recorder.WindowRecorder: capture that picture from the desktop, real-time paced → recording.mp4
       AgentLoop(backend, tool_runner=driver.BackgroundTools)  — the background window tools only;
         the backend is a model's CLI in print mode by default (agent/backends/cli.CliAgentBackend:
-        claude -p | codex exec | agy -p, the picture attached, earlier steps shown in its pixels),
+        claude -p | codex exec | agy -p, the picture attached, earlier steps shown in its pixels with the
+        model's own notes beside them; the API backends show controls in the picture's pixels too),
         its API with via=api, bound to the run's desktop and the program's windows; or a replay of
         trajectory.jsonl through the same tools; a model's stop carries success true|false
       after each step: step-NN.png, a mark on the film; at the end final.png

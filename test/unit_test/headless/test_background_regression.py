@@ -261,6 +261,17 @@ def test_a_scripted_agent_runs_is_filmed_checked_and_reported(tmp_path):
     assert steps[-1]["action"] == {"stop": True, "message": "typed"}
 
 
+def test_the_trajectory_records_the_note_each_decision_gave(tmp_path):
+    spec = _spec()
+    spec["agent"]["decisions"] = [
+        {"tool": "AC_background_desktop_type", "input": {"text": "hi"}, "note": "the field is empty; typing"},
+        {"stop": True, "success": True, "message": "typed", "note": "hi is shown"}]
+    _run(tmp_path, spec)
+    steps = [json.loads(line) for line in (tmp_path / "run" / "trajectory.jsonl").read_text(
+        encoding="utf-8").splitlines()]
+    assert [step.get("note") for step in steps] == ["the field is empty; typing", "hi is shown"]
+
+
 def test_a_baseline_is_recorded_then_held_and_a_changed_picture_fails_with_a_diff(tmp_path):
     checks = {"baseline": str(tmp_path / "golden"), "compare": "steps"}
     recorded, _desktop = _run(tmp_path, _spec(checks=checks), "first", update_baseline=True)

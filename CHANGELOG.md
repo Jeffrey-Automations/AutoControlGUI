@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- An agent's decision may carry a short `note` (what the model saw and plans next): `AgentStep.note` keeps
+  it (at most 500 characters), the trajectory of a regression run and `AC_run_agent`'s steps record it, and
+  `CliAgentBackend`, whose every turn starts afresh, asks for one and shows the newest eight beside their
+  steps. The API backends keep the text a model writes beside a tool call as its note, and the Anthropic
+  backend's summary of a restarted history shows the newest notes.
+- The Anthropic and OpenAI API backends return a controls list to the model compactly, one control per
+  line, with centres in the pixels of the picture it is sent (the Anthropic backend scales the picture to
+  the model's limits; its summaries of earlier steps are scaled the same way); the trajectory keeps them
+  at full size. The Anthropic backend no longer rewrites the model's own tool call in its conversation to
+  full-size coordinates.
 - The `google` backend of a regression run, and `CliAgentBackend`'s third provider, now run Google's
   Antigravity CLI (`agy -p`): the prompt goes as a `stream-json` text message (its stream takes no image
   block) and the picture is a file it opens with its own file viewer, in `plan` mode with commands, file

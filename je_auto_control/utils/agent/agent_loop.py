@@ -31,6 +31,8 @@ class AgentStep:
     stop_reason: Optional[str] = None
     #: A stop's own verdict: whether the backend said the goal was met (None when it did not say).
     success: Optional[bool] = None
+    #: What the backend said it saw and planned when it chose this step (a decision's ``note``), if anything.
+    note: Optional[str] = None
 
 
 @dataclass
@@ -43,6 +45,17 @@ class AgentResult:
 
 
 _STOP = "stop"
+#: The longest note a step keeps of its decision.
+MAX_NOTE_CHARS = 500
+
+
+def _note(decision: Dict[str, Any]) -> Optional[str]:
+    """The decision's note, if it gave a text one, cut to ``MAX_NOTE_CHARS``."""
+    note = decision.get("note")
+    if not isinstance(note, str) or not note.strip():
+        return None
+    note = note.strip()
+    return note if len(note) <= MAX_NOTE_CHARS else note[:MAX_NOTE_CHARS] + "..."
 
 
 class AgentBackend:
@@ -52,7 +65,10 @@ class AgentBackend:
     the conversation history. They return ``{"tool": "AC_*", "input":
     {...}}`` to act, or ``{"stop": True, "message": "..."}`` to halt; a
     stop may carry ``"success": true|false``, whether the goal was met,
-    which the stop's :class:`AgentStep` keeps.
+    which the stop's :class:`AgentStep` keeps. Any decision may carry a
+    short ``"note"`` (what the model saw and plans next), which the step
+    keeps as well, bounded to ``MAX_NOTE_CHARS``, so a backend that sees
+    only the history can show it again.
     """
 
     def decide_next_action(self,
@@ -167,6 +183,7 @@ class AgentLoop:
                 index=index, tool=None, arguments=None,
                 stop_reason=result.final_message,
                 success=stated if isinstance(stated, bool) else None,
+                note=_note(decision),
             ))
             return True
         tool = decision.get("tool")
@@ -179,9 +196,11 @@ class AgentLoop:
             result.steps.append(AgentStep(
                 index=index, tool=tool, arguments=None,
                 error=f"backend returned non-object input: {arguments!r}",
+                note=_note(decision),
             ))
             return False
         step = self._dispatch_tool(index, tool, arguments)
+        step.note = _note(decision)
         result.steps.append(step)
         if metrics:
             outcome = "error" if step.error else "ok"

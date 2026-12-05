@@ -5,6 +5,9 @@ import base64
 import json
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from je_auto_control.utils.agent.backends._shown import (
+    UNSCALED, Scale, controls_of, controls_text, note_of, noted_steps, shown_arguments,
+)
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
 
@@ -173,6 +176,8 @@ MAX_IMAGE_CHARS = 20_000_000
 #: action's arguments and outcome.
 _SUMMARY_STEPS = 60
 _SUMMARY_FIELD_CHARS = 240
+#: The characters the newest controls list may take in a summary (an older one is clipped like any outcome).
+_SUMMARY_CONTROLS_CHARS = 4000
 
 _SUMMARY_HEAD = (
     "This session continues a task that is already under way. The earlier "
@@ -242,26 +247,46 @@ def _clip(text: str) -> str:
     return text[:_SUMMARY_FIELD_CHARS] + "..."
 
 
-def _step_line(number: int, step: Any) -> str:
-    """One executed action: its tool, arguments and outcome, each bounded."""
+def _step_line(number: int, step: Any, scale: Scale, controls_budget: int) -> str:
+    """One executed action: its tool, arguments and outcome, each bounded, in the picture's pixels."""
     try:
-        arguments = json.dumps(step.arguments or {}, ensure_ascii=False, default=repr)
+        arguments = json.dumps(shown_arguments(step.arguments or {}, scale), ensure_ascii=False, default=repr)
     except (TypeError, ValueError):
         arguments = repr(step.arguments)
+    controls = None if step.error else controls_of(step.result)
     if step.error:
-        outcome = f"error: {step.error}"
+        outcome = _clip(f"error: {step.error}")
+    elif controls is not None:
+        outcome = controls_text(controls, scale, controls_budget)
     elif step.result is None:
         outcome = "ok"
     else:
-        outcome = str(step.result)
-    return f"{number}. {step.tool} {_clip(arguments)} -> {_clip(outcome)}"
+        outcome = _clip(str(step.result))
+    return f"{number}. {step.tool} {_clip(arguments)} -> {outcome}"
 
 
-def summarise_steps(goal: str, history: Sequence[Any]) -> str:
+def _summary_lines(steps: Sequence[Any], first: int, scale: Scale) -> List[str]:
+    """The listed actions, the newest controls list with a larger budget and the newest notes beside theirs."""
+    latest = max((index for index, step in enumerate(steps)
+                  if not step.error and controls_of(step.result) is not None), default=None)
+    noted = set(noted_steps(steps))
+    lines: List[str] = []
+    for index, step in enumerate(steps):
+        budget = _SUMMARY_CONTROLS_CHARS if index == latest else _SUMMARY_FIELD_CHARS
+        lines.append(_step_line(first + index, step, scale, budget))
+        if index in noted:
+            lines.append(f"   your note when you chose it: {note_of(step.note)}")
+    return lines
+
+
+def summarise_steps(goal: str, history: Sequence[Any], scale: Scale = UNSCALED) -> str:
     """The summary a restarted history opens with: the goal and the actions run so far.
 
     ``history`` is the loop's ``AgentStep`` list. The newest actions are
     listed in full; a very long run says how many older ones are left out.
+    ``scale`` (full-size pixels per pixel of the picture the model sees)
+    puts their ``x`` / ``y`` and controls' centres in the picture's pixels,
+    and the newest notes the model gave are shown beside their actions.
     """
     steps = [step for step in history if getattr(step, "tool", None)]
     lines = [_SUMMARY_HEAD, "", f"Goal: {goal.strip()}", ""]
@@ -272,8 +297,7 @@ def summarise_steps(goal: str, history: Sequence[Any]) -> str:
         lines.append("Actions executed so far, oldest first (tool, arguments -> outcome):")
         if skipped:
             lines.append(f"({skipped} earlier actions are not listed.)")
-        lines.extend(_step_line(skipped + offset + 1, step)
-                     for offset, step in enumerate(steps[skipped:]))
+        lines.extend(_summary_lines(steps[skipped:], skipped + 1, scale))
     lines.extend(["", _SUMMARY_TAIL])
     return "\n".join(lines)
 

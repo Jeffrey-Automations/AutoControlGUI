@@ -846,9 +846,12 @@ the run; each turn's saved conversation is deleted once its answer is read. Each
 AutoControl. The prompt carries the goal, the tools (``tools`` in the
 Anthropic shape), the steps so far and the picture's size, and the model
 answers with one JSON decision. A picture over 1280 pixels is scaled down and
-the answer's ``x`` / ``y`` scaled back. A CLI that fails says why (not signed
-in, a limit, a timeout) as an ``AgentBackendError``. Background regression
-runs use it by default (see Background Desktop).
+the answer's ``x`` / ``y`` scaled back. A decision may carry a short ``note``
+(what the model saw and plans next), which the answer rule asks for: the loop
+keeps it on the step (``AgentStep.note``) and the next prompts show the newest
+eight beside their steps, since each run of the CLI starts afresh. A CLI that
+fails says why (not signed in, a limit, a timeout) as an ``AgentBackendError``.
+Background regression runs use it by default (see Background Desktop).
 
 The Anthropic-only Computer-Use raw path (``computer_20251124``) is
 still available via ``AC_computer_use`` / ``ac_computer_use`` and is

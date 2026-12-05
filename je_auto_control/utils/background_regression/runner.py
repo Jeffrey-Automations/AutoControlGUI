@@ -262,6 +262,8 @@ class _Run:
                 entry["result"] = _json_safe(step.result)
                 if step.error:
                     entry["error"] = step.error
+            if step.note:
+                entry["note"] = step.note
             trajectory.append(entry)
         return trajectory
 
