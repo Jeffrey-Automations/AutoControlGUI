@@ -893,15 +893,22 @@ A regression run goes the same way on a desktop of its own:
 ```
 run_background_regression | AC_background_regression | ac_background_regression (MCP) | tab's Actions menu
   → utils/background_regression/spec (the JSON spec: launch, mode, agent or replay, record, checks)
-  → runner: BackgroundDesktop(mode) → launch → wait for the window
-      recorder.WindowRecorder: capture the window from that desktop, real-time paced → recording.mp4
+  → runner: BackgroundDesktop(mode) → launch → wait for the window the spec names
+      program_view.ProgramView: the program's windows only (program_windows(): the job's processes;
+        on Linux the session's Xvfb display), composed back to front into one picture in the main
+        window's frame (grown to take in a window lying past it); a point goes to the window shown
+        there, keys to an open dialog; the main window followed when it closes, and a closed
+        program's picture says so (actions refused as step errors, the run goes on)
+      recorder.WindowRecorder: capture that picture from the desktop, real-time paced → recording.mp4
       AgentLoop(backend, tool_runner=driver.BackgroundTools)  — the background window tools only;
         the backend is a model's CLI in print mode by default (agent/backends/cli.CliAgentBackend:
-        claude -p | codex exec | gemini -p, the window's picture attached), its API with via=api,
-        bound to the run's desktop and window; or a replay of trajectory.jsonl through the same tools
+        claude -p | codex exec | gemini -p, the picture attached, earlier steps shown in its pixels),
+        its API with via=api, bound to the run's desktop and the program's windows; or a replay of
+        trajectory.jsonl through the same tools; a model's stop carries success true|false
       after each step: step-NN.png, a mark on the film; at the end final.png
-  → checks: drive, film (frames played back, blank ratio, motion), controls_contain, trajectory rubric,
-            baseline goldens (or update_baseline writes them with the trajectory)
+  → checks: drive (a model must say success), film (frames played back, blank ratio, motion),
+            controls_contain, trajectory rubric, baseline goldens (or update_baseline writes them with
+            the trajectory), program_exits
   → steps.mp4 (video_report), report.json; the desktop closed
 ```
 
@@ -958,6 +965,7 @@ AT-SPI filtered to the session's process groups (`_xcontrols.py`).
 | Jeffrey_RPA | Editable install of **this working tree**: uncommitted changes here reach it immediately. Single facade `JeffreyRPA/_gui_control.py`. | Top-level names (e.g. `click_mouse`, `hotkey`, `write`, `screen_size`, `get_pixel`, `post_click_to_window`) and internal paths `je_auto_control.wrapper.auto_control_window`, `je_auto_control.wrapper.auto_control_keyboard.WRITE_CONTROL_KEYS`, `je_auto_control.utils.monitor_layout` (`logical_virtual_rect`, `enumerate_monitors`), and `wrapper.platform_wrapper.keyboard_keys_table` / `mouse_keys_table` — it validates every key name a user types against the keyboard table and reverse-looks-up recorded virtual keys through it, so a name removed there becomes a rejected hotkey over in that repo. Added so it can drop its own copies: the Tesseract setup helpers `find_tesseract_cmd`, `set_tessdata_dir`, `ocr_languages` (`None` when the engine cannot be asked, `[]` when it has no language data) and `ocr_status`; `click_mouse(clicks=, interval=)` for a double-click in one call; `tween_drag` / `drag_path` pacing (`step_delay_s`, `settle_s`); `keyboard_key_name` and `wrapper.platform_wrapper.keyboard_key_aliases` for reverse lookups that never answer with an alias, plus the Windows table's OEM keys, `browser_home`, lower-case `launch_app2` and its aliases (`ctrl`, `esc`, `enter`, `win`, `pgup`, `numpad0`, ...), which match the names and codes of its own `KEY_ALIASES` / `_EXTRA_KEY_CODES`. |
 | PyBreeze | Subprocess `python -m je_auto_control --execute_str <json>` / `--execute_file <path>`; on Windows the JSON string arrives double-encoded. | Legacy CLI flags; also embeds `je_auto_control.gui.main_widget.AutoControlGUIWidget` and calls `record` / `stop_record` in-process. |
 | TestPioneer | Optional extra `gui = ["je_auto_control"]`; `parallel_run` starts `python -m je_auto_control --execute_file <path>`. It sets `TEST_PIONEER_ARTIFACT_DIR` for the runner. | `execute_action`, `execute_files`, `RecordingThread`; the `--execute_file` flag. | The flag's exit status, 1 when an action failed (`recorded_failures()` in `__main__.py`); the `<name>_success.json` / `<name>_failure.json` pair, written below the artifact directory for a relative name (`utils/generate_report/report_path.py`).
+| WaywardCrown | Its playtest (`tools/agent_playtest/`, run with this checkout's interpreter) runs each scenario as a regression spec. | `je_auto_control.utils.background_regression.run_background_regression(spec, folder, update_baseline, desktop_factory=...)`, `...background_regression.spec.spec_from_mapping(data, base_directory)` and the report's `checks` (`name`, `passed`, `detail`; a failed launch is the check `setup`), `steps` and `elapsed_s`; its `desktop_factory` builds `je_auto_control.utils.background_desktop.desktop.BackgroundDesktop(None, spec.mode, spec.wake_display)` and wraps its `launch`, `windows`, `program_windows` (reached through the wrapper), `capture`, `click`, `invoke`, `set_text`, `press_key`, `type_text`, `controls` and `close`, catches `background_desktop.errors.BackgroundDesktopError`, and copies a `DesktopCapture` with `dataclasses.replace` (`window`, `rect`, `image`, `blank`). |
 | WebRunner | Optional extra `autocontrol = ["je_auto_control>=0.0.224"]`; `je_web_runner/utils/autocontrol_bridge/` (`WR_ac_*`) imports this package only when one of those commands runs. | `je_auto_control.utils.executor.action_executor.executor`: `execute_action(actions, raise_on_error=True)`, whose record values it reads in action order, and `known_commands()`; its native commands send `AC_write` (`write_string`), `AC_write_secret` (`secret`, from `WR_ac_basic_auth`), `AC_type_keyboard` (`keycode`), `AC_get_keyboard_keys_table` (the `enter` or `return` key), `AC_locate_image_center` (`image`, `detect_threshold`) and `AC_click_mouse` (`mouse_keycode`, `x`, `y` in this DPI-aware process's coordinates). It refuses `AC_shell_command`, `AC_execute_process`, `AC_add_package_*`, `AC_execute_action`, `AC_execute_files`, `AC_run_agent` and `AC_web_*` by name, so renaming one of them would let it through WebRunner's bridge. |
 
 **Guarded by** `test/unit_test/headless/test_cross_project_contracts.py`: every legacy CLI flag (short and long, run as a
@@ -965,7 +973,8 @@ real child process, including PyBreeze's double-encoded `--execute_str`), the fa
 (Jeffrey_RPA's list is every `ac.<name>` in `_gui_control.py`, plus the names and keyword parameters added so it
 can drop its own copies), the `auto_control_window` functions Jeffrey_RPA calls,
 its three internal imports, the two key tables (shape everywhere, Windows key names on Windows),
-`AutoControlGUIWidget`, and the executor API and refused command names WebRunner's bridge relies on. The test only knows what this table knows: when a consumer starts relying on something
+`AutoControlGUIWidget`, the executor API and refused command names WebRunner's bridge relies on, and the
+background regression and desktop names WaywardCrown's playtest calls and wraps. The test only knows what this table knows: when a consumer starts relying on something
 new, add it to both.
 
 **Outbound (optional):** `utils/webrunner_bridge/bridge.py` imports WebRunner's supported module

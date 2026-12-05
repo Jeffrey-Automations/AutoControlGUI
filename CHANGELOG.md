@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+- Background regression runs follow every window of the program, not one: its dialogs, menus and owned
+  windows (on Windows the windows of the run's job, on Linux of its Xvfb display; never another process's)
+  are composed into one picture in the main window's frame, grown to take in a window lying past it, and
+  filmed; a click, `invoke` or `set_text` goes to the window shown at that point, keys and typing to an
+  open dialog. The main window is matched by its exact title first, and followed to another window of the
+  program when it closes. Behaviour change: a `window` the agent names must be one of the program's.
+- A program that closes no longer ends a regression run as a `setup` failure: its picture says the
+  program's windows are closed, actions are refused as step errors, and every step is reported. The new
+  `checks.program_exits` (`true`: the program must have exited by the end; `false`: it must still run).
+- The `drive` check of a regression run passes only when a model says the goal was met: a stop is
+  `{"stop": true, "success": true|false, "message": ...}` (asked for by the CLI backend and the run's
+  system prompt; the API backends read it from a final reply that states it as JSON), recorded in the
+  trajectory's stop entry. Behaviour change: a model's stop without `success` now fails `drive`; scripted
+  decisions without it pass as before. `AgentStep` has a `success` field.
+- `CliAgentBackend` shows the model its earlier steps in the pixels of the scaled picture it is sent (the
+  `x` / `y` given, the centres of a controls list), and the latest controls list compactly, one control per
+  line, with a 4,000-character budget; the trajectory keeps them at full size.
+- `BackgroundDesktop.program_windows()` lists the windows of the programs launched on the desktop.
+
 - Background regression runs: `run_background_regression` (`AC_background_regression`, the
   `ac_background_regression` MCP tool, and the Background Desktop tab's Actions menu) runs a whole test
   round from a JSON spec on a background desktop of its own. The program is launched there; an agent (a

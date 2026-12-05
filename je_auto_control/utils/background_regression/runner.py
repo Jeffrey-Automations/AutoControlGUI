@@ -1,32 +1,38 @@
-"""Run a regression on a background desktop: launch, let the agent drive while the window is filmed, check it all.
+"""Run a regression on a background desktop: launch, let the agent drive while the program is filmed, check it all.
 
 One call does the whole round, and the user's own desktop is never touched:
 
 1. a background desktop is opened (``hidden``, or ``offscreen`` for programs
    that draw through the GPU) and the program under test launched on it;
-2. its window is filmed from that desktop into ``recording.mp4`` for the
-   whole run, each step marked at its moment;
+2. its windows, composed into one picture (see :mod:`.program_view`), are
+   filmed from that desktop into ``recording.mp4`` for the whole run, each
+   step marked at its moment; once the program has closed, the picture says so
+   and the run goes on;
 3. the agent drives it through the background tools alone (see
    :mod:`.driver`), or a trajectory an earlier run wrote is replayed; the
    picture after every step is kept (``step-NN.png``) and the steps are
    written as ``trajectory.jsonl``;
-4. the run is checked (see :mod:`.checks`): the agent finished, the film plays
-   back whole and is not blank, the program's controls hold the expected text,
-   the steps meet a rubric, and the pictures match a baseline;
+4. the run is checked (see :mod:`.checks`): the agent said the goal was met,
+   the film plays back whole and is not blank, the program's controls hold the
+   expected text, the steps meet a rubric, the pictures match a baseline, and,
+   where the spec asks, the program has exited (or still runs) at the end;
 5. ``steps.mp4`` (each step's picture, captioned and coloured by its outcome)
    and ``report.json`` are written, and the desktop is closed, killing what
    was launched there.
 """
 import json
 import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, AgentBudget, AgentLoop, AgentResult
 from je_auto_control.utils.background_regression import checks as run_checks
+from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_regression.driver import BackgroundTools, make_backend
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
+from je_auto_control.utils.background_regression.program_view import ProgramView
 from je_auto_control.utils.background_regression.recorder import WindowRecorder, WriterFactory
 from je_auto_control.utils.background_regression.spec import RegressionSpec, load_spec
 from je_auto_control.utils.exception.control_signals import raise_if_run_interrupted
@@ -46,6 +52,8 @@ _STILL_PIXEL_THRESHOLD = 16
 _SECONDS_PER_STEP = 2.0
 _STEP_VIDEO_FPS = 10
 _CAPTION_ARGUMENTS = 60
+#: How long a run whose program must have exited waits for its processes to end once the steps are done.
+_EXIT_GRACE_SECONDS = 10.0
 #: What one step of a replay may raise and still leave the run to go on (as the agent loop records them).
 _STEP_ERRORS = (AutoControlException, TypeError, ValueError, RuntimeError, OSError, LookupError, AttributeError)
 
@@ -71,7 +79,9 @@ def _default_desktop(spec: RegressionSpec) -> Any:
 
 def _caption(index: int, action: Dict[str, Any]) -> str:
     if action.get("stop"):
-        return f"{index}. stop: {action.get('message') or ''}"
+        success = action.get("success")
+        said = "" if success is None else (" (goal met)" if success else " (goal not met)")
+        return f"{index}. stop{said}: {action.get('message') or ''}"
     arguments = json.dumps(action.get("input") or {}, ensure_ascii=False, default=str)
     if len(arguments) > _CAPTION_ARGUMENTS:
         arguments = arguments[:_CAPTION_ARGUMENTS - 1] + "…"
@@ -97,8 +107,36 @@ class _Guarded(AgentBackend):
             return {"backend_error": f"{type(error).__name__}: {error}"}
 
 
+@dataclass
+class _Drive:
+    """How the driving went: whether it passed, the agent's (or the replay's) message, the steps, and why not."""
+
+    passed: bool
+    message: Optional[str]
+    trajectory: List[Dict[str, Any]] = field(default_factory=list)
+    note: str = ""
+
+
+def _agent_verdict(result: AgentResult, scripted: bool) -> Tuple[bool, str]:
+    """Whether the agent's run met the goal, and a note on why it did not.
+
+    A model must say so: its stop's ``success`` is true. A stop that does not say counts as not met for a
+    model, and as met for scripted decisions (written before ``success`` existed).
+    """
+    stop = result.steps[-1] if result.steps and result.steps[-1].tool is None else None
+    if not result.succeeded or stop is None:
+        return False, ""
+    if stop.success is None:
+        if scripted:
+            return True, ""
+        return False, "the model stopped without saying whether the goal was met (no success in its stop)"
+    if not stop.success:
+        return False, "the model says the goal was not met"
+    return True, ""
+
+
 class _Run:
-    """One run's state: the desktop, the window, the film and the steps taken."""
+    """One run's state: the desktop, the program's windows, the film and the steps taken."""
 
     def __init__(self, spec: RegressionSpec, folder: Path, desktop: Any,
                  writer_factory: Optional[WriterFactory]) -> None:
@@ -106,6 +144,7 @@ class _Run:
         self.folder = folder
         self.desktop = desktop
         self.writer_factory = writer_factory
+        self.view = ProgramView(desktop, spec.window)
         self.window: Dict[str, Any] = {}
         self.tools: Optional[BackgroundTools] = None
         self.recorder: Optional[WindowRecorder] = None
@@ -117,7 +156,7 @@ class _Run:
         launch = self.spec.launch
         self.desktop.launch(list(launch.argv), launch.working_directory, launch.chromium, launch.electron)
         self.window = self._wait_for_window()
-        self.tools = BackgroundTools(self.desktop, self.window["window"])
+        self.tools = BackgroundTools(self.view)
         self._wait_for_first_picture()
 
     def _wait_for_first_picture(self) -> None:
@@ -130,34 +169,30 @@ class _Run:
         while time.monotonic() < deadline and self.capture()[1]:
             time.sleep(_POLL_SECONDS)
 
-    def _matching_window(self) -> Optional[Dict[str, Any]]:
-        for window in self.desktop.windows():
-            title = str(window.get("title") or "")
-            if title and (self.spec.window is None or self.spec.window in title):
-                return window
-        return None
-
     def _wait_for_window(self) -> Dict[str, Any]:
+        """The program's window the spec names (exactly, else by part of its title), once it shows."""
         deadline = time.monotonic() + self.spec.ready_seconds
         while True:
-            window = self._matching_window()
+            window = self.view.find_main()
             if window is not None or time.monotonic() >= deadline:
                 break
             time.sleep(_POLL_SECONDS)
         if window is None:
             wanted = f"titled with {self.spec.window!r}" if self.spec.window else "with a title"
             raise BackgroundRegressionError(f"no window {wanted} opened in {self.spec.ready_seconds:g} s; "
-                                            f"the desktop has {self.desktop.windows()}")
+                                            f"the program shows {self.view.windows()}")
         return window
 
     def capture(self) -> Tuple[Any, bool]:
-        picture = self.desktop.capture(self.window["window"])
+        """The program's picture and whether it drew nothing (a closed program's picture is not blank)."""
+        picture = self.view.picture()
         return picture.image, bool(picture.blank)
 
     def screenshot(self) -> Optional[bytes]:
+        """The picture the agent is shown: its x / y are then routed through this picture's frame."""
         import io
         buffer = io.BytesIO()
-        self.capture()[0].save(buffer, format="PNG")
+        self.view.picture(shown=True).image.save(buffer, format="PNG")
         return buffer.getvalue()
 
     def _still_picture(self) -> Any:
@@ -198,7 +233,7 @@ class _Run:
             self.frames.append(self.keep_picture(run_checks.step_frame(len(self.frames) + 1)))
             recorder.mark(f"{len(self.frames)}. {tool}")
 
-    def drive_agent(self, backend: Optional[AgentBackend]) -> Tuple[bool, Optional[str], List[Dict[str, Any]]]:
+    def drive_agent(self, backend: Optional[AgentBackend]) -> _Drive:
         agent = self.spec.agent
         if agent is None:
             raise BackgroundRegressionError("this spec replays a trajectory; it has no agent")
@@ -207,7 +242,8 @@ class _Run:
                          screenshot_fn=self.screenshot,
                          budget=AgentBudget(max_steps=agent.max_steps, wall_seconds=agent.wall_seconds))
         result = loop.run(agent.goal)
-        return result.succeeded, result.final_message, self._agent_trajectory(result)
+        passed, note = _agent_verdict(result, agent.backend == "scripted")
+        return _Drive(passed, result.final_message, self._agent_trajectory(result), note)
 
     def _agent_trajectory(self, result: AgentResult) -> List[Dict[str, Any]]:
         trajectory: List[Dict[str, Any]] = []
@@ -216,6 +252,8 @@ class _Run:
             entry: Dict[str, Any] = {"step": len(trajectory)}
             if step.tool is None:
                 entry["action"] = {"stop": True, "message": step.stop_reason}
+                if step.success is not None:
+                    entry["action"]["success"] = step.success
             else:
                 entry["action"] = {"tool": step.tool, "input": _json_safe(step.arguments)}
                 if step.arguments is not None:
@@ -227,7 +265,7 @@ class _Run:
             trajectory.append(entry)
         return trajectory
 
-    def drive_replay(self) -> Tuple[bool, Optional[str], List[Dict[str, Any]]]:
+    def drive_replay(self) -> _Drive:
         from je_auto_control.utils.agent_replay import from_jsonl
         path = Path(str(self.spec.replay))
         if not path.is_file():
@@ -241,7 +279,7 @@ class _Run:
                 if "error" in recorded:
                     entry["error_recorded"] = True
             trajectory.append(entry)
-        return not _new_errors(trajectory), f"replayed {len(trajectory)} steps of {path.name}", trajectory
+        return _Drive(not _new_errors(trajectory), f"replayed {len(trajectory)} steps of {path.name}", trajectory)
 
     def _replay_one(self, action: Dict[str, Any], entry: Dict[str, Any]) -> None:
         try:
@@ -260,18 +298,17 @@ class _Run:
                                        self.writer_factory)
         self.recorder.start()
         try:
-            succeeded, message, trajectory = (self.drive_agent(backend) if self.spec.agent is not None
-                                              else self.drive_replay())
+            drive = self.drive_agent(backend) if self.spec.agent is not None else self.drive_replay()
             self.keep_picture(run_checks.FINAL_FRAME)
         finally:
             stats = self.recorder.stop()
-        (self.folder / run_checks.TRAJECTORY_FILE).write_text(_to_jsonl(trajectory), encoding="utf-8")
-        results = self._checks(succeeded, message, trajectory, stats, update_baseline)
-        report = {"drive": "agent" if self.spec.agent is not None else "replay", "message": message,
+        (self.folder / run_checks.TRAJECTORY_FILE).write_text(_to_jsonl(drive.trajectory), encoding="utf-8")
+        results = self._checks(drive, stats, update_baseline)
+        report = {"drive": "agent" if self.spec.agent is not None else "replay", "message": drive.message,
                   "steps": len(self.frames), "film": stats.to_dict(), "checks": results,
                   "window": {"window": self.window.get("window"), "title": self.window.get("title")},
-                  "elapsed_s": round(time.monotonic() - started, 3)}
-        report["step_video"] = self._step_video(trajectory, all(entry["passed"] for entry in results))
+                  "windows": list(self.view.followed), "elapsed_s": round(time.monotonic() - started, 3)}
+        report["step_video"] = self._step_video(drive.trajectory, all(entry["passed"] for entry in results))
         return report
 
     def _step_video(self, trajectory: List[Dict[str, Any]], passed: bool) -> Optional[str]:
@@ -294,25 +331,41 @@ class _Run:
             return None
         return str(path)
 
-    def _checks(self, succeeded: bool, message: Optional[str], trajectory: List[Dict[str, Any]],
-                stats: Any, update_baseline: bool) -> List[Dict[str, Any]]:
+    def _checks(self, drive: _Drive, stats: Any, update_baseline: bool) -> List[Dict[str, Any]]:
         spec = self.spec.checks
-        results = [run_checks.drive_check(succeeded, message, _new_errors(trajectory))]
+        results = [run_checks.drive_check(drive.passed, drive.message, _new_errors(drive.trajectory), drive.note)]
         results += run_checks.film_checks(stats, self.spec.record)
         if spec.controls_contain:
             results.append(self._controls_check())
         if spec.trajectory:
-            results.append(run_checks.trajectory_check(trajectory, spec.trajectory))
+            results.append(run_checks.trajectory_check(drive.trajectory, spec.trajectory))
+        if spec.program_exits is not None:
+            results.append(self._exit_check(spec.program_exits))
         if update_baseline:
             return results + run_checks.record_baseline(spec, self.folder, len(self.frames))
         return results + run_checks.baseline_checks(spec, self.folder, len(self.frames))
 
     def _controls_check(self) -> Dict[str, Any]:
         try:
-            controls = self.desktop.controls(self.window["window"])
+            controls = self.view.controls(DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES)
         except (AutoControlException, OSError, RuntimeError, ImportError) as error:
             return run_checks.check("controls_contain", False, f"could not read the controls: {error}")
         return run_checks.controls_check(controls, self.spec.checks.controls_contain)
+
+    def _program_state(self) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """The program's windows shown now, and its launched processes (none listed on a desktop without them)."""
+        listed = getattr(self.desktop, "processes", None)
+        return self.view.windows(), list(listed()) if callable(listed) else []
+
+    def _exit_check(self, wanted: bool) -> Dict[str, Any]:
+        """The program has exited by the end (``wanted``), or still runs; an exit is waited for a moment."""
+        deadline = time.monotonic() + (_EXIT_GRACE_SECONDS if wanted else 0.0)
+        while True:
+            windows, processes = self._program_state()
+            exited = run_checks.program_exited(windows, processes)
+            if exited == wanted or time.monotonic() >= deadline:
+                return run_checks.exit_check(wanted, windows, processes)
+            time.sleep(_POLL_SECONDS)
 
 
 def _alike(first: Any, second: Any) -> bool:

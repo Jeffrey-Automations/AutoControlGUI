@@ -242,6 +242,10 @@ class XvfbDesktop(BackgroundDesktop):
         self._check_open()
         return self._thread.call(self._windows_now)
 
+    def program_windows(self) -> List[Dict[str, Any]]:
+        """The windows of the programs launched here: every window of the session's own display."""
+        return self.windows()
+
     def _window(self, hwnd: int) -> Any:
         return self._display.create_resource_object("window", hwnd)
 
