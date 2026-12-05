@@ -11,6 +11,7 @@ since the real cursor is on no window of the desktop). Each watches the user's
 foreground window the whole time: it must never be one of the program's.
 """
 import ctypes
+import os
 import importlib.util
 import subprocess  # nosec B404  # reason: the live tests start this interpreter on a literal script
 import sys
@@ -130,11 +131,12 @@ _EFFECT_SECONDS = 15.0
 
 def _kept_the_foreground(watch: _ForegroundWatch, pid: int, mode: str) -> None:
     """The user's foreground: never the program's on a hidden desktop. Off-screen the program runs on the user's own
-    desktop and hands the foreground back to the window the user had in front; where no window the user can see was
-    in front (a CI runner), there is nothing to hand back to and nothing of the user's to keep: nothing is checked."""
+    desktop and hands the foreground back to the window the user had in front. That is checked on a desktop someone
+    uses, not on a CI runner: there no window of a user is in front, and Windows refuses the runner's background
+    process the foreground it would hand back, so the program's window keeps it whatever the parker does."""
     if mode == "hidden":
         assert pid not in watch.owners
-    elif watch.user_window_in_front:
+    elif watch.user_window_in_front and not os.environ.get("GITHUB_ACTIONS"):
         assert watch.last != pid
 
 
