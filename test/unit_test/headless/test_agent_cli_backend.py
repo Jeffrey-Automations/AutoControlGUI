@@ -151,3 +151,46 @@ def test_a_missing_cli_a_missing_picture_and_an_unknown_provider_are_refused():
         blind.decide_next_action("g", None, [])
     with pytest.raises(AgentBackendError, match="no CLI backend"):
         CliAgentBackend("copilot", tools=_TOOLS)
+
+
+def test_a_stop_carries_whether_the_goal_was_met_and_the_answer_rule_asks_for_it():
+    assert parse_decision('{"stop": true, "success": false, "message": "no save button"}') == {
+        "stop": True, "success": False, "message": "no save button"}
+    assert parse_decision('{"stop": true, "success": true, "message": "saved"}')["success"] is True
+    assert "success" not in parse_decision('{"stop": true, "message": "saved"}')
+    assert '"success": true' in build_prompt("Goal: g", _TOOLS, [], (10, 10))
+
+
+def _controls_step():
+    controls = [{"role": "button", "name": "Save", "value": None, "rect": [1000, 600, 200, 100],
+                 "center": [1100, 650]},
+                {"role": "edit", "name": "Body", "value": "hello" + chr(10) + "world", "rect": [0, 0, 400, 40],
+                 "center": [200, 20]}]
+    return AgentStep(0, "AC_background_desktop_controls", {}, result={"controls": controls})
+
+
+def test_a_scaled_picture_shows_the_controls_and_the_clicks_in_its_own_pixels():
+    history = [_controls_step(), AgentStep(1, "AC_background_desktop_click", {"x": 1100, "y": 650}, result={})]
+    prompt = build_prompt("Goal: g", _TOOLS, history, (1280, 720), scale=2.0)
+    assert 'button name="Save" at (550, 325)' in prompt
+    assert 'edit name="Body" value="hello world" at (100, 10)' in prompt
+    assert '2. AC_background_desktop_click {"x": 550, "y": 325}' in prompt
+    assert history[0].result["controls"][0]["center"] == [1100, 650]       # the trajectory keeps full size
+
+
+def test_a_long_controls_list_gets_a_larger_budget_than_other_results_and_says_what_it_cut():
+    many = [{"role": "button", "name": f"Button number {index}", "center": [index, index]} for index in range(400)]
+    history = [AgentStep(0, "AC_background_desktop_controls", {}, result={"controls": many})]
+    prompt = build_prompt("Goal: g", _TOOLS, history, (100, 100))
+    assert 'name="Button number 60"' in prompt
+    assert "more controls not shown" in prompt
+    assert "400 controls" in prompt
+
+
+def test_the_backend_sends_the_scaled_controls_with_the_scaled_picture():
+    runner = _Runner(_claude_result('{"stop": true, "success": true, "message": "ok"}'))
+    decision = _backend("claude", runner).decide_next_action("x", _png((2560, 1440)), [_controls_step()])
+    assert decision["success"] is True
+    text = json.loads(runner.calls[0][1]["input"])["message"]["content"][1]["text"]
+    assert 'button name="Save" at (550, 325)' in text
+

@@ -14,10 +14,16 @@ an image the model reads:
 
 The CLI signs in its own way (a subscription or a key it keeps), so nothing of
 the user's account passes through here. The model answers with one JSON
-object, ``{"tool": ..., "input": {...}}`` or ``{"stop": true, "message":
-...}``, the same decision every :class:`AgentBackend` returns. A picture
-larger than ``max_image_side`` is scaled down before it is sent, and the
-``x`` / ``y`` of the answer are scaled back to the picture's own pixels.
+object, ``{"tool": ..., "input": {...}}`` or ``{"stop": true, "success":
+true|false, "message": ...}``, the same decision every :class:`AgentBackend`
+returns; a stop whose ``success`` is not a JSON boolean says nothing of it. A
+picture larger than ``max_image_side`` is scaled down before it is sent, and
+the ``x`` / ``y`` of the answer are scaled back to the picture's own pixels.
+What the model is shown of the steps so far is in the pixels of the picture
+it sees: the ``x`` / ``y`` it gave, and the rectangles and centres of a
+controls list (``{"controls": [...]}``), which is shown compactly, one control
+per line, with a larger budget than other results; the trajectory keeps them
+at full size.
 """
 import base64
 import io
@@ -30,7 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend
-from je_auto_control.utils.agent.backends.base import AgentBackendError
+from je_auto_control.utils.agent.backends.base import AgentBackendError, stated_success
 
 #: The model CLIs a backend can run.
 CLI_PROVIDERS = ("claude", "codex", "gemini")
@@ -42,12 +48,17 @@ _PICTURE = "screenshot.png"
 _REPLY = "reply.txt"
 _HISTORY_STEPS = 30
 _CLIPPED = 300
+#: The characters the latest controls list may take in the prompt (an older one is clipped like any result).
+_CONTROLS_BUDGET = 4000
+_CONTROL_TEXT = 40
 _ERROR_TAIL = 600
 _COORDINATES = ("x", "y")
 _ANSWER_RULE = (
     "Answer with exactly one JSON object and nothing else: "
     '{"tool": "<tool name>", "input": {<arguments>}} to act, or '
-    '{"stop": true, "message": "<what you see that shows the goal is met, or why it cannot be>"} to finish.')
+    '{"stop": true, "success": true, "message": "<what you see that shows the goal is met>"} to finish with '
+    'the goal met, or {"stop": true, "success": false, "message": "<why it cannot be met>"} to give up. '
+    '"success" is required when you stop.')
 Runner = Callable[..., Any]
 
 
@@ -72,20 +83,86 @@ def _tool_line(tool: Mapping[str, Any]) -> str:
     return f"- {tool.get('name')}({', '.join(fields)}): {_clip(str(tool.get('description') or ''))}"
 
 
-def _step_line(number: int, step: Any) -> str:
-    arguments = json.dumps(step.arguments or {}, ensure_ascii=False, default=str)
-    outcome = f"error: {step.error}" if step.error else json.dumps(step.result, ensure_ascii=False, default=str)
-    return f"{number}. {step.tool} {_clip(arguments)} -> {_clip(outcome)}"
+def _shown(value: Any, scale: float) -> Any:
+    """A full-size pixel coordinate in the pixels of the picture the model sees (``scale`` maps those back)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return round(value / scale)
+    return value
+
+
+def _shown_arguments(arguments: Mapping[str, Any], scale: float) -> Dict[str, Any]:
+    return {key: _shown(value, scale) if key in _COORDINATES else value for key, value in arguments.items()}
+
+
+def _point(pair: Any, scale: float) -> str:
+    if isinstance(pair, (list, tuple)) and len(pair) == len(_COORDINATES):
+        return f"({_shown(pair[0], scale)}, {_shown(pair[1], scale)})"
+    return "(?)"
+
+
+def _control_line(control: Mapping[str, Any], scale: float) -> str:
+    """One control as the model reads it: role, name, value and its centre in the picture it sees."""
+    line = str(control.get("role") or "control")
+    for key in ("name", "value"):
+        text = str(control.get(key) or "").replace("\n", " ").strip()
+        if text:
+            line += f" {key}={json.dumps(text[:_CONTROL_TEXT], ensure_ascii=False)}"
+    return f"{line} at {_point(control.get('center'), scale)}"
+
+
+def _controls_of(result: Any) -> Optional[List[Mapping[str, Any]]]:
+    controls = result.get("controls") if isinstance(result, Mapping) else None
+    if isinstance(controls, list) and all(isinstance(control, Mapping) for control in controls):
+        return controls
+    return None
+
+
+def _controls_text(controls: Sequence[Mapping[str, Any]], scale: float, budget: int) -> str:
+    """A controls list, one compact line each, cut at ``budget`` characters with a count of the rest."""
+    lines: List[str] = []
+    used = 0
+    for index, control in enumerate(controls):
+        line = _control_line(control, scale)
+        if used + len(line) + 1 > budget:
+            lines.append(f"... {len(controls) - index} more controls not shown")
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return f"{len(controls)} controls, centres in the attached picture's pixels:\n  " + "\n  ".join(lines)
+
+
+def _step_line(number: int, step: Any, scale: float = 1.0, controls_budget: int = _CLIPPED) -> str:
+    arguments = json.dumps(_shown_arguments(step.arguments or {}, scale), ensure_ascii=False, default=str)
+    controls = None if step.error else _controls_of(step.result)
+    if step.error:
+        outcome = _clip(f"error: {step.error}")
+    elif controls is not None:
+        outcome = _controls_text(controls, scale, controls_budget)
+    else:
+        outcome = _clip(json.dumps(step.result, ensure_ascii=False, default=str))
+    return f"{number}. {step.tool} {_clip(arguments)} -> {outcome}"
+
+
+def _step_lines(steps: Sequence[Any], scale: float) -> List[str]:
+    """Every step's line; the latest controls list gets the larger budget, older ones are clipped."""
+    latest = max((index for index, step in enumerate(steps)
+                  if not step.error and _controls_of(step.result) is not None), default=None)
+    return [_step_line(index + 1, step, scale, _CONTROLS_BUDGET if index == latest else _CLIPPED)
+            for index, step in enumerate(steps)]
 
 
 def build_prompt(instructions: str, tools: Sequence[Mapping[str, Any]], history: Sequence[Any],
-                 size: Tuple[int, int]) -> str:
-    """The text of one turn: instructions, the tools, the steps so far and how to answer."""
+                 size: Tuple[int, int], scale: float = 1.0) -> str:
+    """The text of one turn: instructions, the tools, the steps so far and how to answer.
+
+    ``scale`` maps the attached picture's pixels to the full-size ones; the steps' coordinates are shown divided
+    by it, in the pixels of the picture the model sees.
+    """
     steps = [step for step in history if getattr(step, "tool", None)][-_HISTORY_STEPS:]
     lines = [instructions.strip(), "", "Tools you may call (one per answer; ? marks an optional argument):"]
     lines += [_tool_line(tool) for tool in tools]
     lines += ["", "Steps taken so far, oldest first:"]
-    lines += [_step_line(index, step) for index, step in enumerate(steps, 1)] or ["None yet."]
+    lines += _step_lines(steps, scale) or ["None yet."]
     lines += ["", f"The attached image is the window as it is now, {size[0]} x {size[1]} pixels; x and y are "
                   "pixels of this image from its top-left corner.", _ANSWER_RULE]
     return "\n".join(lines)
@@ -111,7 +188,11 @@ def parse_decision(text: str, scale: float = 1.0) -> Dict[str, Any]:
     if found is None:
         raise AgentBackendError(f"the model answered no decision: {_clip(text.strip())!r}")
     if found.get("stop"):
-        return {"stop": True, "message": str(found.get("message") or "")}
+        decision: Dict[str, Any] = {"stop": True, "message": str(found.get("message") or "")}
+        success = stated_success(found.get("success"))
+        if success is not None:
+            decision["success"] = success
+        return decision
     given = found.get("input")
     arguments: Dict[str, Any] = dict(given) if isinstance(given, dict) else {}
     for key in _COORDINATES:
@@ -223,7 +304,7 @@ class CliAgentBackend(AgentBackend):
     def decide_next_action(self, goal: str, screenshot: Optional[bytes], history: Sequence[Any]) -> Dict[str, Any]:
         """Run the CLI once and read its decision."""
         picture, size, scale = _fitted_picture(screenshot, self._max_side)
-        prompt = build_prompt(self._build_system(goal), self._tools, history, size)
+        prompt = build_prompt(self._build_system(goal), self._tools, history, size, scale)
         make, read = _PROVIDERS[self._provider]
         with tempfile.TemporaryDirectory(prefix="ac-agent-cli-") as folder:
             workdir = Path(folder)

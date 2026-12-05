@@ -29,6 +29,8 @@ class AgentStep:
     result: Any = None
     error: Optional[str] = None
     stop_reason: Optional[str] = None
+    #: A stop's own verdict: whether the backend said the goal was met (None when it did not say).
+    success: Optional[bool] = None
 
 
 @dataclass
@@ -48,7 +50,9 @@ class AgentBackend:
 
     Implementations receive the goal, the latest screenshot bytes, and
     the conversation history. They return ``{"tool": "AC_*", "input":
-    {...}}`` to act, or ``{"stop": True, "message": "..."}`` to halt.
+    {...}}`` to act, or ``{"stop": True, "message": "..."}`` to halt; a
+    stop may carry ``"success": true|false``, whether the goal was met,
+    which the stop's :class:`AgentStep` keeps.
     """
 
     def decide_next_action(self,
@@ -158,9 +162,11 @@ class AgentLoop:
         if decision.get("stop"):
             result.succeeded = True
             result.final_message = decision.get("message")
+            stated = decision.get("success")
             result.steps.append(AgentStep(
                 index=index, tool=None, arguments=None,
                 stop_reason=result.final_message,
+                success=stated if isinstance(stated, bool) else None,
             ))
             return True
         tool = decision.get("tool")

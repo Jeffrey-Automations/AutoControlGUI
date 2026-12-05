@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from je_auto_control.utils.agent.agent_loop import AgentBackend, AgentStep
 from je_auto_control.utils.agent.backends.base import (
     REQUEST_TIMEOUT_S, AgentBackendError, build_default_system_prompt,
-    encode_screenshot_b64, prune_old_screenshots,
+    encode_screenshot_b64, final_answer, prune_old_screenshots,
     offered_tool_names, require_offered,
 )
 
@@ -140,10 +140,9 @@ class OpenAIAgentBackend(AgentBackend):
             return {"tool": name, "input": args}
         # No tool call → final answer, unless the turn was truncated at the
         # token cap: returning a length-cut reply as the final answer would
-        # silently end the run mid-plan.
+        # silently end the run mid-plan. A success it states as JSON is carried.
         _raise_if_truncated(choice)
-        text = getattr(message, "content", None) or ""
-        return {"stop": True, "message": text.strip() if isinstance(text, str) else ""}
+        return final_answer(getattr(message, "content", None) or "")
 
 
 #: The Chat Completions API's documented tool limit.

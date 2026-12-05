@@ -106,6 +106,14 @@ def test_anthropic_returns_stop_on_text_only_response():
     assert decision.get("message") == "done!"
 
 
+def test_anthropic_carries_the_success_a_final_reply_states_as_json():
+    reply = 'Saved. {"stop": true, "success": false, "message": "the save button is greyed out"}'
+    client = _FakeAnthropicClient(_anthropic_response_with_text(reply))
+    backend = AnthropicAgentBackend(tools=_FAKE_TOOLS, client=client)
+    decision = backend.decide_next_action(goal="x", screenshot=None, history=[])
+    assert decision == {"stop": True, "success": False, "message": "the save button is greyed out"}
+
+
 def test_anthropic_threads_tool_result_back_on_next_turn():
     client = _FakeAnthropicClient(_anthropic_response_with_tool())
     backend = AnthropicAgentBackend(tools=_FAKE_TOOLS, client=client)
@@ -239,6 +247,19 @@ def test_openai_returns_stop_when_no_tool_call():
     )
     assert decision.get("stop") is True
     assert decision.get("message") == "all done"
+
+
+def test_openai_carries_the_success_a_final_reply_states_as_json():
+    reply = '```json' + chr(10) + '{"stop": true, "success": true, "message": "saved: hello"}' + chr(10) + '```'
+    backend = OpenAIAgentBackend(tools=_OPENAI_FAKE_TOOLS, client=_FakeOpenAIClient(_openai_response(text=reply)))
+    decision = backend.decide_next_action(goal="g", screenshot=None, history=[])
+    assert decision == {"stop": True, "success": True, "message": "saved: hello"}
+
+
+def test_a_final_reply_without_a_boolean_success_says_nothing_of_it():
+    from je_auto_control.utils.agent.backends.base import final_answer
+    assert final_answer("all done") == {"stop": True, "message": "all done"}
+    assert "success" not in final_answer('{"success": "yes", "message": "m"}')
 
 
 def test_openai_handles_malformed_tool_arguments():
