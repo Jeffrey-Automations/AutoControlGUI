@@ -16,8 +16,12 @@ the MCP server or the GUI::
 
 Exactly one of ``agent`` (a model, or ``"backend": "scripted"`` with its
 ``decisions``, drives the program) and ``replay`` (a trajectory an earlier
-run wrote is played again) says who drives it. Relative paths are read
-against the spec file's folder.
+run wrote is played again) says who drives it. A model is asked through its
+own CLI in print mode unless ``"via": "api"``: ``anthropic`` runs Claude Code
+(``claude -p``), ``openai`` runs ``codex exec``, ``google`` runs ``gemini -p``,
+each signed in its own way and shown every picture of the window. Without a
+``backend`` an agent with ``decisions`` is scripted and any other is
+``anthropic``. Relative paths are read against the spec file's folder.
 """
 import json
 import os
@@ -28,8 +32,13 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
 
-#: The agent backends a spec may name.
-BACKENDS = ("scripted", "anthropic", "openai")
+#: The agent backends a spec may name: scripted decisions, or a model's family.
+BACKENDS = ("scripted", "anthropic", "openai", "google")
+#: How a model is asked: its own CLI in print mode (the default), or its API.
+VIA = ("cli", "api")
+#: The CLI each model family is asked through.
+FAMILY_CLI = {"anthropic": "claude", "openai": "codex", "google": "gemini"}
+_API_FAMILIES = ("anthropic", "openai")
 #: What a baseline compares: the last picture only, or the picture after every step too.
 COMPARE_WHAT = ("final", "steps")
 _MODES = ("hidden", "offscreen")
@@ -37,7 +46,8 @@ _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 _DEFAULT_FPS = 4.0
 _DEFAULT_READY_SECONDS = 20.0
 _DEFAULT_MAX_STEPS = 25
-_DEFAULT_WALL_SECONDS = 300.0
+_DEFAULT_WALL_SECONDS = 600.0
+_DEFAULT_CLI_TIMEOUT_S = 300.0
 _DEFAULT_SETTLE_SECONDS = 0.5
 _DEFAULT_MIN_FRAMES = 3
 _DEFAULT_MAX_BLANK_RATIO = 0.5
@@ -66,6 +76,9 @@ class AgentSpec:
     decisions: Tuple[Dict[str, Any], ...] = ()
     max_steps: int = _DEFAULT_MAX_STEPS
     wall_seconds: float = _DEFAULT_WALL_SECONDS
+    via: str = "cli"
+    executable: Optional[str] = None
+    timeout_s: float = _DEFAULT_CLI_TIMEOUT_S
 
 
 @dataclass(frozen=True)
@@ -154,16 +167,22 @@ def _agent(data: Mapping[str, Any]) -> AgentSpec:
     goal = data.get("goal")
     if not isinstance(goal, str) or not goal.strip():
         raise BackgroundRegressionError("agent.goal is the task the agent is given, a non-empty string")
-    backend = _choice(data.get("backend", "scripted"), BACKENDS, "agent.backend")
     decisions = data.get("decisions") or []
     if not isinstance(decisions, list) or not all(isinstance(entry, Mapping) for entry in decisions):
         raise BackgroundRegressionError("agent.decisions is a list of {tool, input} or {stop, message} objects")
+    backend = _choice(data.get("backend", "scripted" if decisions else "anthropic"), BACKENDS, "agent.backend")
     if backend == "scripted" and not decisions:
         raise BackgroundRegressionError("a scripted agent needs its decisions")
-    model = data.get("model")
+    via = _choice(data.get("via", "cli"), VIA, "agent.via")
+    if via == "api" and backend not in _API_FAMILIES:
+        raise BackgroundRegressionError(f"agent.via api is for {', '.join(_API_FAMILIES)}; {backend} goes through "
+                                        "its CLI")
+    model, executable = data.get("model"), data.get("executable")
     return AgentSpec(goal, backend, str(model) if model else None, tuple(dict(entry) for entry in decisions),
                      int(_positive(data.get("max_steps", _DEFAULT_MAX_STEPS), "agent.max_steps")),
-                     _positive(data.get("wall_seconds", _DEFAULT_WALL_SECONDS), "agent.wall_seconds"))
+                     _positive(data.get("wall_seconds", _DEFAULT_WALL_SECONDS), "agent.wall_seconds"),
+                     via, str(executable) if executable else None,
+                     _positive(data.get("timeout_s", _DEFAULT_CLI_TIMEOUT_S), "agent.timeout_s"))
 
 
 def _record(data: Mapping[str, Any]) -> RecordSpec:

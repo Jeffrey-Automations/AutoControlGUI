@@ -120,13 +120,16 @@ def regression(spec: Any, output_directory: Any = None, update_baseline: bool = 
 
 _REGRESSION_DESCRIPTION = (
     "Run a whole regression on a background desktop, unseen: launch the program, let an agent drive it "
-    "through the background window tools alone (a model's backend, or scripted decisions) or replay a "
+    "through the background window tools alone (a model asked through its own CLI in print mode -- claude -p, "
+    "codex exec, gemini -p -- with each picture of the window attached, its API with via=api, or scripted "
+    "decisions) or replay a "
     "trajectory an earlier run wrote, film its window into recording.mp4 the whole time, then check the run: "
     "the agent finished, the film plays back and is not blank, the controls hold the expected text, the steps "
     "meet a rubric, and the pictures match a baseline folder. Writes steps.mp4 (each step captioned), "
     "trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, closes the desktop, and "
     "returns the report and the last picture. spec is the JSON object (name, mode, launch {argv}, window, "
-    "agent {goal, backend: scripted|anthropic|openai, decisions, model, max_steps} or replay, record {fps, "
+    "agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, model, max_steps, "
+    "executable, timeout_s} or replay, record {fps, "
     "min_frames, max_blank_ratio, min_motion}, checks {controls_contain, trajectory, baseline, compare: "
     "final|steps, tolerance_pct, masks}) or the path of a JSON file holding one. update_baseline=true records "
     "this run as the baseline instead of comparing with it.")

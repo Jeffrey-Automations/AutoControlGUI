@@ -1566,6 +1566,7 @@ EXPORTS: dict[str, ExportBinding] = {
     'run_agent': AttributeBinding(_UTILS_AGENT_AGENT_LOOP, 'run_agent'),
     'AgentBackendError': AttributeBinding(_UTILS_AGENT_BACKENDS, 'AgentBackendError'),
     'AnthropicAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'AnthropicAgentBackend'),
+    'CliAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'CliAgentBackend'),
     'ComputerUseAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'ComputerUseAgentBackend'),
     'OpenAIAgentBackend': AttributeBinding(_UTILS_AGENT_BACKENDS, 'OpenAIAgentBackend'),
     'run_computer_use': AttributeBinding(_UTILS_AGENT_COMPUTER_USE, 'run_computer_use'),

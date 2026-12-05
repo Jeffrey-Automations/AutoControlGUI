@@ -1352,6 +1352,7 @@ if _TYPE_CHECKING:
     from je_auto_control.utils.agent.backends import (
         AgentBackendError,
         AnthropicAgentBackend,
+        CliAgentBackend,
         ComputerUseAgentBackend,
         OpenAIAgentBackend,
     )
@@ -2626,7 +2627,7 @@ __all__ = [
     # Agent loop + production backends
     "AgentBackend", "AgentBudget", "AgentLoop", "AgentResult", "AgentStep",
     "FakeAgentBackend", "run_agent",
-    "AgentBackendError", "AnthropicAgentBackend", "ComputerUseAgentBackend",
+    "AgentBackendError", "AnthropicAgentBackend", "CliAgentBackend", "ComputerUseAgentBackend",
     "OpenAIAgentBackend",
     "run_computer_use", "computer_use_result_to_dict",
     # DAG orchestrator

@@ -8,12 +8,12 @@ unless the model names another window of that desktop. Opening desktops,
 launching programs and every other executor command are refused, which the
 agent loop records as that step's error.
 """
-from typing import Any, Callable, Dict, Mapping, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, FakeAgentBackend
 from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
-from je_auto_control.utils.background_regression.spec import AgentSpec
+from je_auto_control.utils.background_regression.spec import FAMILY_CLI, AgentSpec
 
 #: The executor commands a regression's agent may call: its tool list for a model, too.
 AGENT_TOOLS = (
@@ -85,24 +85,52 @@ def system_prompt(window_title: str) -> Callable[[str], str]:
             "You test a program running on a background desktop that nobody watches. Each screenshot is "
             f"the program's window ({window_title!r}) as that desktop drew it; x and y are pixels of that "
             "picture, from its top-left corner. Use only the AC_background_desktop_* tools you are given; "
-            "the session is filled in for you and the window defaults to the program's, so leave both out "
-            "unless a dialog opens in another window (AC_background_desktop_windows lists them). Prefer "
+            "the window defaults to the program's, so leave it out unless a dialog opens in another window "
+            "(AC_background_desktop_windows lists them). Typing goes to the control that has the focus: click "
+            "a field first when it may not. Prefer "
             "AC_background_desktop_controls with set_text / invoke where the program exposes its controls. "
             "When the goal is met, stop and say what you saw that shows it; if it cannot be met, stop and "
             f"say why.\n\nGoal: {goal}")
     return build
 
 
-def _model_backend(agent: AgentSpec, window_title: str) -> AgentBackend:
+def _without_session(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """A tool's argument schema without ``session``: the run fills it in, so the model never names one."""
+    trimmed = dict(schema)
+    trimmed["properties"] = {name: spec for name, spec in (schema.get("properties") or {}).items()
+                             if name != "session"}
+    if "required" in schema:
+        trimmed["required"] = [name for name in schema["required"] if name != "session"]
+    return trimmed
+
+
+def agent_tool_schemas(dialect: str = "anthropic") -> List[Dict[str, Any]]:
+    """The agent's tools as a model is shown them (``anthropic`` or ``openai`` shape), ``session`` left out."""
     from je_auto_control.utils.tool_use_schema import export_anthropic_tools, export_openai_tools
+    if dialect == "openai":
+        tools = export_openai_tools(only=list(AGENT_TOOLS))
+        for tool in tools:
+            tool["function"]["parameters"] = _without_session(tool["function"]["parameters"])
+        return tools
+    tools = export_anthropic_tools(only=list(AGENT_TOOLS))
+    for tool in tools:
+        tool["input_schema"] = _without_session(tool["input_schema"])
+    return tools
+
+
+def _model_backend(agent: AgentSpec, window_title: str) -> AgentBackend:
     options: Dict[str, Any] = {"system_prompt_builder": system_prompt(window_title)}
     if agent.model:
         options["model"] = agent.model
+    if agent.via == "cli":
+        from je_auto_control.utils.agent.backends.cli import CliAgentBackend
+        return CliAgentBackend(FAMILY_CLI[agent.backend], tools=agent_tool_schemas(), executable=agent.executable,
+                               timeout_s=agent.timeout_s, **options)
     if agent.backend == "anthropic":
         from je_auto_control.utils.agent.backends import AnthropicAgentBackend
-        return AnthropicAgentBackend(tools=export_anthropic_tools(only=list(AGENT_TOOLS)), **options)
+        return AnthropicAgentBackend(tools=agent_tool_schemas(), **options)
     from je_auto_control.utils.agent.backends import OpenAIAgentBackend
-    return OpenAIAgentBackend(tools=export_openai_tools(only=list(AGENT_TOOLS)), **options)
+    return OpenAIAgentBackend(tools=agent_tool_schemas("openai"), **options)
 
 
 def make_backend(agent: AgentSpec, window_title: str, backend: Optional[AgentBackend] = None) -> AgentBackend:

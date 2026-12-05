@@ -226,8 +226,7 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
 
 1. 以規格指定的模式開啟桌面，在上面啟動待測程式；
 2. 整輪都從那個桌面錄下程式視窗，依實際時間寫成 ``recording.mp4``，每一步完成時在影片上標記；
-3. 由 agent 操作程式：可以是模型（\ ``"backend": "anthropic"`` 或 ``"openai"``，拿到目標與每張視窗畫面），
-   也可以是寫好的 ``decisions``；或是重播先前某次執行寫下的 trajectory。agent 只拿得到背景桌面的視窗工具
+3. 由 agent 操作程式：可以是模型（拿到目標與每張視窗畫面），也可以是寫好的 ``decisions``；或是重播先前某次執行寫下的 trajectory。agent 只拿得到背景桌面的視窗工具
    （看畫面、讀控制項、點擊、打字、按鍵、設定文字、觸發），而且綁定在這次的桌面與程式視窗上；
    開桌面、啟動程式和其他所有指令一律拒絕，記成那一步的錯誤；
 4. 檢查這一輪：agent 有完成；影片能完整播放、不是空白（設了 ``min_motion`` 時還要有變化）；
@@ -252,6 +251,16 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
                  "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
                  "masks": [[0, 0, 40, 20]]}
     }
+
+模型預設透過它自己的命令列工具以非互動模式詢問，而不是 API（要用 API 才寫 ``"via": "api"``）：
+``"backend": "anthropic"``\ （沒有 ``decisions`` 的 agent 預設就是它）執行 Claude Code（\ ``claude -p``，
+畫面以影像區塊送出，不給它任何工具）；``"openai"`` 在唯讀沙箱裡執行 ``codex exec --image``；
+``"google"`` 以唯讀的 plan 模式執行 ``gemini -p``，畫面以 ``@`` 檔案引用。每個 CLI 用它自己的登入，
+所以要先安裝並登入一次（不在 ``PATH`` 上時以 ``executable`` 指定；``model`` 與 ``timeout_s`` 會一併傳下去）。
+每一步執行一次 CLI，給它目標、工具、目前為止的步驟與視窗畫面，模型回一個 JSON 決定；
+超過 1280 像素的畫面會先縮小，回答裡的 ``x``／``y`` 再換算回來。CLI 失敗時（沒登入、用量上限、逾時），
+這一輪就此結束，``drive`` 檢查會帶上它的訊息，已經做過的步驟仍會錄影並寫進報告。
+``"via": "api"`` 則改用 Anthropic 或 OpenAI 的 API 與金鑰。
 
 第一次以 ``update_baseline=true`` 執行時，會把畫面和 trajectory 寫進 baseline 資料夾，而不是拿來比對。
 之後把規格裡的 ``agent`` 換成 ``"replay": "baseline/trajectory.jsonl"``，就能不用模型把同樣的步驟再跑一次，
