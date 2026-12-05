@@ -89,6 +89,52 @@ def test_the_move_between_down_and_up_stays_one_pixel_aside_inside_the_window(mo
     assert [lparam & 0xFFFF for message, lparam in sent if message == 0x0200] == [1, 29]
 
 
+# --- a chord's held keys ----------------------------------------------------
+
+class _KeyboardState:
+    """Stands in for the joined threads' keyboard state: the user holds Shift, Caps Lock is on."""
+
+    def __init__(self) -> None:
+        self.state = bytearray(256)
+        self.state[0x10] = self.state[0xA0] = 0x80        # Shift held on the real keyboard
+        self.state[0x14] = 0x01                            # Caps Lock toggled on
+        self.set_states = []
+
+    def GetKeyboardState(self, buffer):  # noqa: N802  # Win32's name
+        ctypes.memmove(buffer, bytes(self.state), 256)
+        return 1
+
+    def SetKeyboardState(self, buffer):  # noqa: N802  # Win32's name
+        self.state = bytearray(bytes(buffer))
+        self.set_states.append(bytes(self.state))
+        return 1
+
+    @staticmethod
+    def AttachThreadInput(*_args):  # noqa: N802  # Win32's name
+        return 1
+
+    @staticmethod
+    def GetWindowThreadProcessId(*_args):  # noqa: N802  # Win32's name
+        return 7
+
+
+def test_a_chord_never_leaves_the_real_keyboards_modifiers_held_in_the_program(monkeypatch):
+    """A Shift held on the real keyboard as a chord is sent is not read into the program's state, nor left held
+    there after: the program would never hear its release and every later key would come with Shift."""
+    keyboard = _KeyboardState()
+    api = type("Api", (), {"user32": keyboard,
+                           "kernel32": type("K", (), {"GetCurrentThreadId": staticmethod(lambda: 3)})()})()
+    monkeypatch.setattr(_windows._win32, "api", lambda: api)  # pylint: disable=protected-access
+    monkeypatch.setattr(_windows, "drain", lambda _hwnd: None)
+    during = []
+    _windows._with_keys_held(5, (0x11, 0xA2), lambda: during.append(bytes(keyboard.state)))  # pylint: disable=protected-access
+    chord, after = during[0], keyboard.set_states[-1]
+    assert chord[0x11] & 0x80 and chord[0xA2] & 0x80                    # Ctrl held for the chord
+    assert not chord[0x10] & 0x80 and not chord[0xA0] & 0x80            # the user's Shift is not
+    assert not any(after[key] & 0x80 for key in (0x10, 0x11, 0xA0, 0xA2))
+    assert chord[0x14] == after[0x14] == 0x01                            # Caps Lock kept
+
+
 # --- live: a program on a real background desktop -------------------------
 
 class _ForegroundWatch:
@@ -127,6 +173,22 @@ class _ForegroundWatch:
 _STARTUP_SECONDS = 60.0
 #: How long a posted input may take to show its effect on a loaded CI runner.
 _EFFECT_SECONDS = 15.0
+
+
+#: How many times the first input of a test may be posted, and how long each waits for what it does.
+_FIRST_TRIES = 3
+_FIRST_SECONDS = 5.0
+
+
+def _first_input(send, took):
+    """Post a program's first input until it takes: on a loaded runner a window just shown (and, off-screen, just
+    parked) may not take the first one. ``took`` reads the effect; the input is only posted again when it had none."""
+    for _ in range(_FIRST_TRIES):
+        send()
+        found = _poll(took, _FIRST_SECONDS)
+        if found:
+            return found
+    return None
 
 
 def _kept_the_foreground(watch: _ForegroundWatch, pid: int, mode: str) -> None:
@@ -187,8 +249,8 @@ def test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work(tmp_p
         time.sleep(0.5)                                        # off-screen, it is parked a moment after it shows
         window = _window(session, "ac-tk-click-test")
         hwnd, (width, height) = window["window"], window["rect"][2:]
-        session.click(hwnd, width // 2, height // 2)          # Tk's ButtonPress needs the button held
-        assert _poll(lambda: "pressed" in _lines(log))
+        assert _first_input(lambda: session.click(hwnd, width // 2, height // 2),    # Tk's ButtonPress needs
+                            lambda: "pressed" in _lines(log)), _lines(log)            # the button held
         caption = session.click(hwnd, width // 3, 12)
         assert caption["area"] == "caption"
         assert caption["command"] is None
@@ -241,6 +303,8 @@ def test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed
         window = _window(session, "ac-qt-shortcut-test", _STARTUP_SECONDS)
         assert window, session.windows()
         time.sleep(1.0)
+        assert _first_input(lambda: session.press_key(window["window"], "ctrl+s"),
+                            lambda: "Ctrl+S" in _lines(log)), _lines(log)
         for key, fired in keys.items():
             session.press_key(window["window"], key)
             assert _poll(lambda fired=fired: fired in _lines(log), _EFFECT_SECONDS), (key, _lines(log))
@@ -285,9 +349,9 @@ def _popup_now(session):
 
 def _pick(session, hwnd, at, row_of):
     """Open a menu by a click at ``at`` of the window, then click the popup's item at ``row_of`` of its height;
-    whether the popup closed after."""
-    session.click(hwnd, *at)
-    popup = _poll(lambda: _popup_now(session))
+    whether the popup closed after. A click that opens nothing is posted again: on a loaded runner a window just
+    shown and parked may not take the first one (another click with no popup open cannot close one)."""
+    popup = _first_input(lambda: session.click(hwnd, *at), lambda: _popup_now(session))
     assert popup, session.windows()
     width, height = popup["rect"][2:]
     time.sleep(0.3)

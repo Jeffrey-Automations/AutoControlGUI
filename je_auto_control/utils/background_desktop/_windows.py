@@ -72,6 +72,8 @@ _pending: Dict[int, int] = {}
 #: A modifier's name and the keys marked held for it (the generic code and the left-hand one).
 MODIFIERS: Dict[str, Tuple[int, ...]] = {"ctrl": (0x11, 0xA2), "shift": (0x10, 0xA0), "alt": (0x12, 0xA4),
                                          "win": (0x5B,)}
+#: Every modifier key's code, both hands: none is ever left marked held in a program's keyboard state.
+_ALL_MODIFIER_KEYS = (0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C)
 #: The child window each top-level window was last clicked in: where typing goes when Windows reports no
 #: keyboard focus inside it, as for a window never activated (off-screen mode). Only the desktop's thread
 #: reads or writes it.
@@ -331,6 +333,14 @@ def drain(hwnd: int) -> None:
             return
 
 
+def _without_modifiers(state: bytes) -> bytes:
+    """A keyboard state with every modifier key marked up, its toggle bit kept."""
+    cleared = bytearray(state)
+    for key in _ALL_MODIFIER_KEYS:
+        cleared[key] &= ~_KEY_DOWN_BIT & 0xFF
+    return bytes(cleared)
+
+
 def _with_keys_held(target: int, held: Sequence[int], post: Callable[[], None]) -> None:
     """Run ``post`` while the target's thread sees ``held`` as pressed.
 
@@ -339,6 +349,12 @@ def _with_keys_held(target: int, held: Sequence[int], post: Callable[[], None]) 
     are marked down in that shared state, and put back once the target has handled what was posted.
     Only the two joined threads see it: the keyboard the user types on, and every other program's
     view of it, are unchanged.
+
+    The shared state also carries the real keyboard: a Shift the user holds as the chord is sent would be
+    read into it, and put back afterwards would stay held in the program for good, since the program never
+    hears that key's release. So every modifier is marked up but those ``held`` while the chord is posted,
+    and marked up again when the state is put back; the rest of the state (toggles such as Caps Lock) is
+    put back as it was.
     """
     api = _win32.api()
     user32 = api.user32
@@ -349,7 +365,8 @@ def _with_keys_held(target: int, held: Sequence[int], post: Callable[[], None]) 
     try:
         state = (ctypes.c_ubyte * 256)()
         user32.GetKeyboardState(state)
-        saved = bytes(state)
+        saved = _without_modifiers(bytes(state))
+        state = (ctypes.c_ubyte * 256).from_buffer_copy(saved)
         for key in held:
             state[key] |= _KEY_DOWN_BIT
         drain(target)                     # keys posted earlier must not be read with the modifier held
