@@ -201,8 +201,8 @@ without a compatibility window.
 | Image and anchor locators | beta | CI | CI | implementation | implementation |
 | Accessibility locator | beta | CI | CI/AT-SPI | CI/AT-SPI | CI (tree read) |
 | Window management | beta | CI | CI/openbox | unavailable | CI (listing) |
-| Background desktop (hidden or off-screen, posted input, UIA actions, OpenGL/Direct3D 9-12/Vulkan frames from inside the program, 64- and 32-bit, HDR; Linux: own Xvfb, XTEST, AT-SPI) | experimental | CI (Tk window, both modes; OpenGL, Direct3D 9-12 and Vulkan programs, 64- and 32-bit, 10-bit/HDR10/FP16, through the frame hook and layer) | CI/Xvfb (python-Xlib window) | Xvfb (X11 clients) | unavailable |
-| Background regression runs (an agent drives the program on a background desktop, the window filmed, the run checked against a baseline; models asked through their CLIs by default) | experimental | CI (Tk window: scripted agent, baseline recorded and replayed); by hand: Claude Code and Codex CLIs | implementation (Xvfb) | implementation (Xvfb) | unavailable |
+| Background desktop (hidden or off-screen, posted input, UIA actions, OpenGL/Direct3D 9-12/Vulkan frames from inside the program, 64- and 32-bit, HDR; Linux: own Xvfb, XTEST, AT-SPI) | experimental | CI (Tk window, both modes, its buttons and title bar clicked; Qt window shortcuts by posted keys; OpenGL, Direct3D 9-12 and Vulkan programs, 64- and 32-bit, 10-bit/HDR10/FP16, through the frame hook and layer) | CI/Xvfb (python-Xlib window) | Xvfb (X11 clients) | unavailable |
+| Background regression runs (an agent drives the program on a background desktop, the window filmed, the run checked against a baseline; models asked through their CLIs by default) | experimental | CI (Tk window: scripted agent, baseline recorded and replayed); by hand: Claude Code, Codex and Antigravity (`agy`) CLIs | implementation (Xvfb) | implementation (Xvfb) | unavailable |
 | Recorder | beta | CI | implementation | unavailable | CI |
 | Reports, trace, failure bundle | stable | CI | CI | CI | platform-neutral |
 | REST, MCP, scheduler | beta | CI | CI | CI | platform-neutral |

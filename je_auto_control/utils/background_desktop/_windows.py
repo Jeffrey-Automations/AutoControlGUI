@@ -4,12 +4,21 @@ Every function here runs on the desktop's own thread (see ``_worker``).
 Input goes as posted window messages, never ``SendInput``: ``SendInput`` only
 reaches the desktop the user is looking at, which is the point of not using it.
 A posted message changes neither the user's cursor nor their keyboard focus.
+
+A posted message changes no input state either, so what a program reads of it
+is set for the moment the message is handled, in the program thread's own key
+state only (``_with_keys_held``): the modifiers of a chord, and the mouse
+button of a click while its button-down is handled (Tk makes its ButtonPress
+from ``GetKeyState``). A click outside a window's client area (its title bar,
+the caption buttons, a menu bar or a scroll bar) goes as the non-client
+message the window's own hit test names, and a caption button as the system
+command it stands for.
 """
 import ctypes
 import math
 import sys
 from ctypes import wintypes
-from typing import Any, Callable, Dict, List, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop import _win32
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
@@ -23,6 +32,25 @@ MOUSE_BUTTONS: Dict[str, Tuple[int, int, int, int]] = {
     "right": (0x0204, 0x0205, 0x0206, 0x0002),
     "middle": (0x0207, 0x0208, 0x0209, 0x0010),
 }
+#: The same buttons' non-client (down, up, double-click) messages, and the virtual key a program reads for each.
+_NC_BUTTONS: Dict[str, Tuple[int, int, int]] = {"left": (0x00A1, 0x00A2, 0x00A3), "right": (0x00A4, 0x00A5, 0x00A6),
+                                                "middle": (0x00A7, 0x00A8, 0x00A9)}
+_BUTTON_KEYS: Dict[str, int] = {"left": 0x01, "right": 0x02, "middle": 0x04}
+_WM_NCHITTEST = 0x0084
+_WM_SYSCOMMAND = 0x0112
+_HIT_WAIT_MS = 2000
+#: Hit-test codes (``WM_NCHITTEST``): the client area and what is no part of the window count as client.
+_HTCLIENT = 1
+_CLIENT_CODES = frozenset({_HTCLIENT, 0, -1, -2})
+_HTCAPTION, _HTSYSMENU = 2, 3
+#: The caption buttons, by hit code: their name and the system command a click on each is.
+_SC_RESTORE, _SC_MAXIMIZE = 0xF120, 0xF030
+_CAPTION_BUTTONS: Dict[int, Tuple[str, int]] = {8: ("minimize", 0xF020), 9: ("maximize", _SC_MAXIMIZE),
+                                                20: ("close", 0xF060)}
+#: Non-client parts a single click presses nothing on (it would start a move or a resize): nothing is posted.
+_DRAG_ONLY = frozenset({_HTCAPTION} | set(range(10, 19)))
+_AREA_NAMES = {_HTCAPTION: "caption", _HTSYSMENU: "system menu", 5: "menu bar", 6: "horizontal scroll bar",
+               7: "vertical scroll bar"}
 #: Keys whose scan code is an extended one (bit 24 of a key message's ``lParam``).
 _EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D,
                             0x6F, 0x90, 0xA3, 0xA5})
@@ -114,8 +142,88 @@ def _make_lparam(x: int, y: int) -> int:
     return ((y & 0xFFFF) << 16) | (x & 0xFFFF)
 
 
+def _hit_test(hwnd: int, screen: wintypes.POINT) -> int:
+    """What part of ``hwnd`` a screen point is on, as its own ``WM_NCHITTEST`` answers (client if it does not)."""
+    answer = wintypes.DWORD()
+    if not _win32.api().user32.SendMessageTimeoutW(hwnd, _WM_NCHITTEST, 0, _make_lparam(screen.x, screen.y),
+                                                   _win32.SMTO_ABORTIFHUNG, _HIT_WAIT_MS, ctypes.byref(answer)):
+        return _HTCLIENT
+    return ctypes.c_int16(answer.value & 0xFFFF).value
+
+
+def _logical_screen_point(top: int, x: int, y: int, scale: float) -> wintypes.POINT:
+    """(``x``, ``y``) of the window's picture as a screen point in the window's own units."""
+    with _win32.window_dpi(top):
+        rect = _rect_of(top)
+    return wintypes.POINT(rect.left + round(x * scale), rect.top + round(y * scale))
+
+
+def _pressed_while(target: int, button: str, post: Callable[[], None]) -> None:
+    """Post a button-down with the button marked held in the target thread's key state, as a real press is."""
+    try:
+        _with_keys_held(target, (_BUTTON_KEYS[button],), post)
+    except BackgroundDesktopError:      # a thread whose input cannot be joined still gets the message
+        post()
+
+
+def _client_click(top: int, target: int, point: wintypes.POINT, button: str, double: bool) -> None:
+    lparam = _make_lparam(point.x, point.y)
+    down, up, double_click, held = MOUSE_BUTTONS[button]
+    if len(_clicked_in) >= _CLICKED_LIMIT:
+        _clicked_in.clear()
+    _clicked_in[top] = target
+    _post(target, _win32.WM_MOUSEMOVE, 0, lparam)
+    _pressed_while(target, button, lambda: _post(target, down, held, lparam))
+    _post(target, up, 0, lparam)
+    if double:
+        _pressed_while(target, button, lambda: _post(target, double_click, held, lparam))
+        _post(target, up, 0, lparam)
+
+
+def _caption_command(top: int, code: int, button: str, double: bool) -> Optional[Tuple[str, int]]:
+    """The system command a click on the caption is, when it is one: a caption button, or a double click."""
+    if button != "left":
+        return None
+    if code in _CAPTION_BUTTONS:
+        name, command = _CAPTION_BUTTONS[code]
+    elif double and code == _HTCAPTION:
+        name, command = "maximize", _SC_MAXIMIZE
+    elif double and code == _HTSYSMENU:
+        name, command = _CAPTION_BUTTONS[20]
+    else:
+        return None
+    if command == _SC_MAXIMIZE and _win32.api().user32.IsZoomed(top):
+        return "restore", _SC_RESTORE
+    return name, command
+
+
+def _non_client_click(top: int, target: int, code: int, screen: wintypes.POINT, button: str,
+                      double: bool) -> Dict[str, Any]:
+    """A click outside the client area: the caption buttons' system command, or the non-client messages."""
+    area = _AREA_NAMES.get(code, f"non-client {code}")
+    command = _caption_command(top, code, button, double)
+    if command is not None:
+        _post(top, _WM_SYSCOMMAND, command[1], _make_lparam(screen.x, screen.y))
+        return {"area": area if code not in _CAPTION_BUTTONS else f"{command[0]} button", "command": command[0]}
+    if code in _DRAG_ONLY:
+        return {"area": area, "command": None}
+    down, up, double_click = _NC_BUTTONS[button]
+    lparam = _make_lparam(screen.x, screen.y)
+    _post(target, down, code, lparam)
+    _post(target, up, code, lparam)
+    if double:
+        _post(target, double_click, code, lparam)
+        _post(target, up, code, lparam)
+    return {"area": area, "command": None}
+
+
 def click(top: int, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
-    """Click at (``x``, ``y``) of a window's own picture (its top-left corner is 0, 0), by posted messages."""
+    """Click at (``x``, ``y``) of a window's own picture (its top-left corner is 0, 0), by posted messages.
+
+    The button is marked held in the program thread's key state while its button-down is handled. A point
+    outside the client area goes as that area's non-client click (the result names the ``area``), a caption
+    button as its system command (``command``: ``close``, ``minimize``, ``maximize`` or ``restore``).
+    """
     if button not in MOUSE_BUTTONS:
         raise BackgroundDesktopError(f"unknown mouse button {button!r}; use one of {sorted(MOUSE_BUTTONS)}")
     rect = _rect_of(top)
@@ -124,22 +232,16 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
         raise BackgroundDesktopError(f"({x}, {y}) is outside the window's {width}x{height} picture")
     screen_x, screen_y = rect.left + x, rect.top + y
     target = _deepest_child(top, screen_x, screen_y)
-    point = _client_point(target, screen_x, screen_y)
     scale = _win32.logical_scale(top)
+    screen = _logical_screen_point(top, x, y, scale)
+    code = _hit_test(target, screen)
+    if code not in _CLIENT_CODES:
+        result = _non_client_click(top, target, code, screen, button, double)
+        return {"window": top, "target": target, "button": button, "double": double, **result}
+    point = _client_point(target, screen_x, screen_y)
     if not math.isclose(scale, 1.0):    # a program Windows scales reads its messages in its own units
         point = wintypes.POINT(round(point.x * scale), round(point.y * scale))
-    lparam = _make_lparam(point.x, point.y)
-    down, up, double_click, held = MOUSE_BUTTONS[button]
-    post = _post
-    if len(_clicked_in) >= _CLICKED_LIMIT:
-        _clicked_in.clear()
-    _clicked_in[top] = target
-    post(target, _win32.WM_MOUSEMOVE, 0, lparam)
-    post(target, down, held, lparam)
-    post(target, up, 0, lparam)
-    if double:
-        post(target, double_click, held, lparam)
-        post(target, up, 0, lparam)
+    _client_click(top, target, point, button, double)
     return {"window": top, "target": target, "client": [point.x, point.y], "button": button, "double": double}
 
 

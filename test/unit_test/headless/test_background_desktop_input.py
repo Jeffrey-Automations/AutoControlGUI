@@ -1,0 +1,211 @@
+"""Posted input on a background desktop as a toolkit reads it: Tk's clicks, the title bar, Qt's shortcuts.
+
+The unit tests check which messages a click outside the client area becomes,
+with the posting stood in for. The live tests start small Tk and Qt programs
+on a real hidden (or off-screen) desktop: a Tk button pressed by a posted
+click (Tk reads the mouse button's state through ``GetKeyState``), a window's
+title bar and its close button, and Qt's window shortcuts reached by posted
+keys. Each watches the user's foreground window the whole time: it must never
+be one of the program's.
+"""
+import ctypes
+import importlib.util
+import subprocess  # nosec B404  # reason: the live tests start this interpreter on a literal script
+import sys
+import threading
+import time
+
+import pytest
+
+_WINDOWS = sys.platform == "win32"
+pytestmark = pytest.mark.skipif(not _WINDOWS, reason="posted Win32 input")
+
+if _WINDOWS:
+    from je_auto_control.utils.background_desktop import _windows, desktop
+
+
+# --- a click outside the client area -------------------------------------
+
+@pytest.fixture
+def posted(monkeypatch):
+    sent = []
+    monkeypatch.setattr(_windows, "_post", lambda hwnd, message, wparam, lparam: sent.append((hwnd, message, wparam)))
+    return sent
+
+
+@pytest.mark.parametrize("code, command, name", [(20, 0xF060, "close"), (8, 0xF020, "minimize"),
+                                                  (9, 0xF030, "maximize")])
+def test_a_caption_button_is_its_system_command(posted, code, command, name):
+    point = _windows.wintypes.POINT(100, 10)
+    result = _windows._non_client_click(0, 0, code, point, "left", False)  # pylint: disable=protected-access
+    assert result == {"area": f"{name} button", "command": name}
+    assert posted == [(0, 0x0112, command)]
+
+
+def test_the_caption_presses_nothing_once_and_maximizes_on_a_double_click(posted):
+    point = _windows.wintypes.POINT(100, 10)
+    single = _windows._non_client_click(0, 0, 2, point, "left", False)  # pylint: disable=protected-access
+    assert single == {"area": "caption", "command": None}
+    assert not posted
+    double = _windows._non_client_click(0, 0, 2, point, "left", True)  # pylint: disable=protected-access
+    assert double["command"] == "maximize"
+    assert posted == [(0, 0x0112, 0xF030)]
+
+
+def test_a_menu_bar_or_scroll_bar_gets_the_non_client_button_messages(posted):
+    point = _windows.wintypes.POINT(100, 40)
+    result = _windows._non_client_click(5, 6, 5, point, "left", False)  # pylint: disable=protected-access
+    assert result == {"area": "menu bar", "command": None}
+    assert posted == [(6, 0x00A1, 5), (6, 0x00A2, 5)]
+    posted.clear()
+    _windows._non_client_click(5, 6, 7, point, "right", False)  # pylint: disable=protected-access
+    assert posted == [(6, 0x00A4, 7), (6, 0x00A5, 7)]
+
+
+def test_a_border_takes_no_click_and_a_right_click_on_a_caption_button_is_no_command(posted):
+    point = _windows.wintypes.POINT(0, 50)
+    border = _windows._non_client_click(0, 0, 10, point, "left", False)  # pylint: disable=protected-access
+    assert border["command"] is None
+    assert not posted
+    _windows._non_client_click(0, 0, 20, point, "right", False)  # pylint: disable=protected-access
+    assert [message for _hwnd, message, _code in posted] == [0x00A4, 0x00A5]
+
+
+# --- live: a program on a real background desktop -------------------------
+
+class _ForegroundWatch:
+    """Samples the user's foreground window from a thread of its own, noting each owner process seen."""
+
+    def __init__(self) -> None:
+        self.owners = set()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._user32 = ctypes.WinDLL("user32")
+        self._user32.GetForegroundWindow.restype = ctypes.c_void_p
+        self._user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+
+    def _run(self) -> None:
+        while not self._stop.wait(0.01):
+            owner = ctypes.c_ulong()
+            self._user32.GetWindowThreadProcessId(self._user32.GetForegroundWindow(), ctypes.byref(owner))
+            self.owners.add(owner.value)
+
+    def __enter__(self) -> "_ForegroundWatch":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self._stop.set()
+        self._thread.join(5)
+
+
+def _poll(read, seconds: float = 15.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = read()
+        if value:
+            return value
+        time.sleep(0.1)
+    return read()
+
+
+def _window(session, title):
+    return _poll(lambda: next((entry for entry in session.windows() if entry["title"] == title), None))
+
+
+def _lines(path):
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+_TK_CLICKS = '''
+import sys, tkinter as tk
+log = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
+root = tk.Tk(); root.title("ac-tk-click-test"); root.geometry("320x160+40+40")
+tk.Button(root, text="Press me", command=lambda: log.write("pressed\\n")).pack(fill="both", expand=True)
+root.protocol("WM_DELETE_WINDOW", lambda: (log.write("closing\\n"), root.destroy()))
+root.after(120000, root.destroy); root.mainloop()
+'''
+
+
+def _tk_usable() -> bool:
+    if importlib.util.find_spec("tkinter") is None:
+        return False
+    return subprocess.run([sys.executable, "-c", "import tkinter; tkinter.Tcl()"],  # nosec B603  # reason: literal
+                          capture_output=True, timeout=30).returncode == 0
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work(tmp_path, mode):
+    if not _tk_usable():
+        pytest.skip("this interpreter's Tk does not start")
+    script, log = tmp_path / "target.py", tmp_path / "log.txt"
+    script.write_text(_TK_CLICKS, encoding="utf-8")
+    with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
+        pid = session.launch([sys.executable, str(script), str(log)])["pid"]
+        window = _window(session, "ac-tk-click-test")
+        assert window, session.windows()
+        hwnd, (width, height) = window["window"], window["rect"][2:]
+        time.sleep(0.5)
+        session.click(hwnd, width // 2, height // 2)          # Tk's ButtonPress needs the button held
+        assert _poll(lambda: "pressed" in _lines(log))
+        caption = session.click(hwnd, width // 3, 12)
+        assert caption["area"] == "caption"
+        assert caption["command"] is None
+        assert _window(session, "ac-tk-click-test")["rect"] == window["rect"]       # not moved
+        assert session.click(hwnd, width // 3, 12, double=True)["command"] == "maximize"
+        assert _poll(lambda: _window(session, "ac-tk-click-test")["rect"][2] > width)
+        maximized = _window(session, "ac-tk-click-test")["rect"][2]
+        assert session.click(hwnd, maximized // 3, 12, double=True)["command"] == "restore"
+        assert _poll(lambda: _window(session, "ac-tk-click-test")["rect"][2] == width)
+        closed = session.click(hwnd, width - 27, 12)          # the X of the title bar
+        assert closed["command"] == "close"
+        assert _poll(lambda: "closing" in _lines(log))
+        assert _poll(lambda: not any(entry["title"] == "ac-tk-click-test" for entry in session.windows()))
+    assert pid not in watch.owners
+
+
+_QT_SHORTCUTS = '''
+import sys
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QWidget
+log = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
+app = QApplication(sys.argv)
+window = QMainWindow(); window.setWindowTitle("ac-qt-shortcut-test"); window.setCentralWidget(QLabel("map"))
+for sequence in ("Ctrl+S", "F5", "Escape", "Alt+X", "Space", "1"):
+    QShortcut(QKeySequence(sequence), window, activated=lambda s=sequence: log.write(s + "\\n"))
+others = []
+def open_other():
+    other = QWidget(); other.setWindowTitle("ac-qt-other"); other.resize(200, 100); other.show()
+    others.append(other); log.write("other open\\n")
+    QTimer.singleShot(800, other.close)
+QShortcut(QKeySequence("Ctrl+O"), window, activated=open_other)
+window.resize(360, 160); window.move(40, 40); window.show()
+QTimer.singleShot(120000, app.quit); app.exec()
+'''
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed(tmp_path, mode):
+    """Qt acts on a ``Qt::WindowShortcut`` only for its active window; posted keys must still reach them,
+    also once another window of the program has opened and closed and left the thread no active window."""
+    if importlib.util.find_spec("PySide6") is None:
+        pytest.skip("PySide6 is not installed")
+    script, log = tmp_path / "target.py", tmp_path / "log.txt"
+    script.write_text(_QT_SHORTCUTS, encoding="utf-8")
+    keys = {"ctrl+s": "Ctrl+S", "f5": "F5", "escape": "Escape", "alt+x": "Alt+X", "space": "Space", "1": "1"}
+    with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
+        pid = session.launch([sys.executable, str(script), str(log)])["pid"]
+        window = _window(session, "ac-qt-shortcut-test")
+        assert window, session.windows()
+        time.sleep(1.0)
+        for key, fired in keys.items():
+            session.press_key(window["window"], key)
+            assert _poll(lambda fired=fired: fired in _lines(log), 5.0), (key, _lines(log))
+        session.press_key(window["window"], "ctrl+o")
+        assert _poll(lambda: "other open" in _lines(log), 5.0)
+        assert _poll(lambda: not any(entry["title"] == "ac-qt-other" for entry in session.windows()), 5.0)
+        before = len(_lines(log))
+        session.press_key(window["window"], "f5")
+        assert _poll(lambda: _lines(log)[before:] == ["F5"], 5.0), _lines(log)
+    assert pid not in watch.owners
