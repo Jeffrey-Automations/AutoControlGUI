@@ -257,7 +257,8 @@ surface, not a managed-task target: it grants no task authority and records no t
 `docs/source/Eng/doc/background_desktop/background_desktop_doc.rst`.
 
 `ac_background_regression` (`AC_background_regression`) runs a whole regression there from a JSON spec:
-the agent of the run (a model's backend, or scripted decisions) gets only the background window tools,
+the agent of the run (a model asked through its own CLI in print mode by default, `claude -p`,
+`codex exec` or `gemini -p`, with each picture attached; or scripted decisions) gets only the background window tools,
 bound to the run's own desktop and window, while the window is filmed; the run is then checked against
 the film, the controls, a rubric of its steps and a baseline of pictures, and a recorded trajectory
 replays later without a model.

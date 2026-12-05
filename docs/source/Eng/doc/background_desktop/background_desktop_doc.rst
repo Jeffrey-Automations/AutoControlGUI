@@ -358,9 +358,9 @@ desktop of its own, and the user's desktop is never touched:
 1. the desktop is opened in the spec's mode and the program launched there;
 2. its window is filmed from that desktop into ``recording.mp4`` for the whole
    run, paced to real time, each step marked at its moment;
-3. an agent drives the program: a model (``"backend": "anthropic"`` or
-   ``"openai"``, given the goal and each picture of the window), or scripted
-   ``decisions``; or a trajectory an earlier run wrote is replayed. The agent's
+3. an agent drives the program: a model, given the goal and each picture of
+   the window, or scripted ``decisions``; or a trajectory an earlier run wrote
+   is replayed. The agent's
    only tools are the background desktop's window tools (look, read the
    controls, click, type, press keys, set text, invoke), bound to the run's
    desktop and to the program's window; opening desktops, launching programs
@@ -391,6 +391,22 @@ desktop of its own, and the user's desktop is never touched:
                  "baseline": "baseline", "compare": "steps", "tolerance_pct": 1.0,
                  "masks": [[0, 0, 40, 20]]}
     }
+
+A model is asked through its own command-line tool in print mode, not its
+API, unless ``"via": "api"``: ``"backend": "anthropic"`` (the default for an
+agent without ``decisions``) runs Claude Code (``claude -p``, the picture sent
+as an image block, no tools of its own), ``"openai"`` runs ``codex exec
+--image`` in a read-only sandbox, and ``"google"`` runs ``gemini -p`` with the
+picture as an ``@`` file in its read-only plan mode. Each CLI uses its own
+sign-in, so it has to be installed and signed in once (``executable`` names it
+when it is not on ``PATH``; ``model`` and ``timeout_s`` are passed on). Each
+step runs the CLI once with the goal, the tools, the steps so far and the
+window's picture, and the model answers with one JSON decision; a picture
+larger than 1280 pixels is scaled down and the answer's ``x`` / ``y`` scaled
+back. A CLI that fails (not signed in, a limit, a timeout) ends the run with
+its message in the ``drive`` check, and the steps taken so far are still
+filmed and reported. ``"via": "api"`` uses the Anthropic or OpenAI API with
+their keys instead.
 
 A first run with ``update_baseline=true`` records its pictures and its
 trajectory in the baseline folder instead of comparing with them. A later spec

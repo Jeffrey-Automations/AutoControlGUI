@@ -36,6 +36,13 @@ from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 #: The folder runs are written under when no output directory is given.
 DEFAULT_OUTPUT_FOLDER = "background_regression"
 _POLL_SECONDS = 0.2
+#: How long a new window may take to draw its first picture before the run goes on without it.
+_FIRST_PICTURE_SECONDS = 5.0
+#: How long a step's picture may keep changing (the program still drawing) before it is kept as it is.
+_STILL_SECONDS = 3.0
+#: The share of pixels that may change between two looks and the picture still count as still (a caret).
+_STILL_SHARE = 0.005
+_STILL_PIXEL_THRESHOLD = 16
 _SECONDS_PER_STEP = 2.0
 _STEP_VIDEO_FPS = 10
 _CAPTION_ARGUMENTS = 60
@@ -71,6 +78,25 @@ def _caption(index: int, action: Dict[str, Any]) -> str:
     return f"{index}. {str(action.get('tool', '')).replace('AC_background_desktop_', '')} {arguments}"
 
 
+class _Guarded(AgentBackend):
+    """Ends the agent's run with what went wrong when its backend fails (a CLI not signed in, a timeout).
+
+    The loop then keeps the steps taken so far and the run is still filmed,
+    checked and reported, its ``drive`` check failed with the backend's error,
+    where a raised error would have lost them all.
+    """
+
+    def __init__(self, backend: AgentBackend) -> None:
+        self._backend = backend
+
+    def decide_next_action(self, goal: str, screenshot: Optional[bytes], history: Any) -> Dict[str, Any]:
+        try:
+            return self._backend.decide_next_action(goal, screenshot, history)
+        except (AutoControlException, OSError, ValueError) as error:
+            raise_if_run_interrupted(error)
+            return {"backend_error": f"{type(error).__name__}: {error}"}
+
+
 class _Run:
     """One run's state: the desktop, the window, the film and the steps taken."""
 
@@ -92,6 +118,17 @@ class _Run:
         self.desktop.launch(list(launch.argv), launch.working_directory, launch.chromium, launch.electron)
         self.window = self._wait_for_window()
         self.tools = BackgroundTools(self.desktop, self.window["window"])
+        self._wait_for_first_picture()
+
+    def _wait_for_first_picture(self) -> None:
+        """Give a window that just opened the moment it takes to draw, so the film does not start blank.
+
+        A window that never draws on this desktop (it paints through the GPU on a hidden one) is filmed
+        as it is after the wait; the film's blank check then says so.
+        """
+        deadline = time.monotonic() + _FIRST_PICTURE_SECONDS
+        while time.monotonic() < deadline and self.capture()[1]:
+            time.sleep(_POLL_SECONDS)
 
     def _matching_window(self) -> Optional[Dict[str, Any]]:
         for window in self.desktop.windows():
@@ -123,11 +160,23 @@ class _Run:
         self.capture()[0].save(buffer, format="PNG")
         return buffer.getvalue()
 
+    def _still_picture(self) -> Any:
+        """The window's picture once it stops changing, or as it is when it keeps changing past the limit."""
+        deadline = time.monotonic() + _STILL_SECONDS
+        picture = self.capture()[0]
+        while time.monotonic() < deadline:
+            time.sleep(_POLL_SECONDS)
+            following = self.capture()[0]
+            if _alike(picture, following):
+                return following
+            picture = following
+        return picture
+
     def keep_picture(self, name: str) -> str:
         """Save the window's picture once it has settled; a window gone (the program closed) saves none."""
         time.sleep(self.spec.record.settle_seconds)
         try:
-            self.capture()[0].save(self.folder / name, format="PNG")
+            self._still_picture().save(self.folder / name, format="PNG")
         except (AutoControlException, OSError, RuntimeError, ValueError) as error:
             raise_if_run_interrupted(error)
             autocontrol_logger.warning(f"background regression {self.spec.name}: no picture {name}: {error!r}")
@@ -153,7 +202,8 @@ class _Run:
         agent = self.spec.agent
         if agent is None:
             raise BackgroundRegressionError("this spec replays a trajectory; it has no agent")
-        loop = AgentLoop(make_backend(agent, str(self.window.get("title")), backend), tool_runner=self.act,
+        guarded = _Guarded(make_backend(agent, str(self.window.get("title")), backend))
+        loop = AgentLoop(guarded, tool_runner=self.act,
                          screenshot_fn=self.screenshot,
                          budget=AgentBudget(max_steps=agent.max_steps, wall_seconds=agent.wall_seconds))
         result = loop.run(agent.goal)
@@ -263,6 +313,16 @@ class _Run:
         except (AutoControlException, OSError, RuntimeError, ImportError) as error:
             return run_checks.check("controls_contain", False, f"could not read the controls: {error}")
         return run_checks.controls_check(controls, self.spec.checks.controls_contain)
+
+
+def _alike(first: Any, second: Any) -> bool:
+    """Whether two pictures of the window differ in no more than a caret's worth of pixels."""
+    if first.size != second.size:
+        return False
+    from PIL import ImageChops
+    changed = ImageChops.difference(first.convert("RGB"), second.convert("RGB")).convert("L")
+    differing = changed.point(lambda value: 255 if value > _STILL_PIXEL_THRESHOLD else 0).histogram()[255]
+    return differing <= first.size[0] * first.size[1] * _STILL_SHARE
 
 
 def _new_errors(trajectory: List[Dict[str, Any]]) -> List[str]:

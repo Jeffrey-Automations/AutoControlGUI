@@ -6,6 +6,7 @@ starts a small Tk window on a real hidden desktop, lets a scripted agent type
 and press Enter there, records a baseline, replays it, and checks the film.
 """
 import json
+import os
 import subprocess  # nosec B404  # reason: the live test starts this interpreter on a literal script
 import sys
 
@@ -117,6 +118,8 @@ def test_a_spec_file_is_read_with_its_paths_against_its_folder(tmp_path):
     ({"checks": {"masks": [[1, 2, 3]]}}, "a mask is"),
     ({"checks": {"compare": "every"}}, "checks.compare"),
     ({"mode": "visible"}, "mode"),
+    ({"agent": {"goal": "x", "backend": "google", "via": "api"}}, "goes through its CLI"),
+    ({"agent": {"goal": "x", "via": "telepathy"}}, "agent.via"),
     ({"record": {"fps": 0}}, "record.fps"),
 ])
 def test_a_wrong_spec_is_refused_and_says_why(change, message):
@@ -125,6 +128,36 @@ def test_a_wrong_spec_is_refused_and_says_why(change, message):
         del spec["agent"]
     with pytest.raises(BackgroundRegressionError, match=message):
         load_spec(spec)
+
+
+def test_a_model_is_asked_through_its_cli_unless_the_api_is_named():
+    from je_auto_control.utils.agent.backends.cli import CliAgentBackend
+    from je_auto_control.utils.background_regression.driver import make_backend
+    agent = load_spec(_spec(agent={"goal": "type hi", "model": "opus"})).agent
+    assert (agent.backend, agent.via) == ("anthropic", "cli")
+    backend = make_backend(agent, "Editor")
+    assert isinstance(backend, CliAgentBackend) and backend._provider == "claude"
+    assert all("session" not in tool["input_schema"]["properties"] for tool in backend._tools)
+    assert [load_spec(_spec(agent={"goal": "x", "backend": family})).agent.backend
+            for family in ("openai", "google")] == ["openai", "google"]
+    assert load_spec(_spec(agent={"goal": "x", "via": "api"})).agent.via == "api"
+
+
+def test_a_failing_backend_fails_the_drive_and_keeps_the_steps_taken(tmp_path):
+    from je_auto_control.utils.agent.backends.base import AgentBackendError
+
+    class _Breaks(FakeAgentBackend):
+        def decide_next_action(self, goal, screenshot, history):
+            if history:
+                raise AgentBackendError("the claude CLI exited 1: not signed in")
+            return super().decide_next_action(goal, screenshot, history)
+
+    report, desktop = _run(tmp_path, _spec(), backend=_Breaks([{"tool": "AC_background_desktop_type",
+                                                                   "input": {"text": "a"}}]))
+    assert not report["passed"]
+    assert "not signed in" in _check(report, "drive")["detail"]
+    assert report["steps"] == 1 and desktop.typed == "a"
+    assert (tmp_path / "run" / "recording.mp4").is_file()
 
 
 # --- the agent's tools -----------------------------------------------------
@@ -299,3 +332,24 @@ def test_a_live_agent_run_on_a_hidden_desktop_is_filmed_recorded_and_replayed(tm
     assert again["passed"], again["checks"]
     assert again["film"]["frames"] >= 3 and again["film"]["blank"] == 0
     assert (tmp_path / "again" / "steps.mp4").stat().st_size > 0
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("AUTOCONTROL_LIVE_AGENT_CLI"),
+                    reason="a real model's CLI drives this: set AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai|google")
+def test_a_real_model_reads_the_window_through_its_cli_and_meets_the_goal(tmp_path, monkeypatch):
+    pytest.importorskip("tkinter")
+    profile = os.environ.get("HOMEDRIVE", "") + os.environ.get("HOMEPATH", "")
+    monkeypatch.setenv("USERPROFILE", profile)                 # the conftest's stand-in home has no CLI login
+    monkeypatch.setenv("HOME", profile)
+    script = tmp_path / "target.py"
+    script.write_text(_TK_TARGET, encoding="utf-8")
+    spec = {"name": "tk typing by a model", "launch": {"argv": [sys.executable, str(script)]},
+            "window": "ac-regression-target",
+            "agent": {"backend": os.environ["AUTOCONTROL_LIVE_AGENT_CLI"], "max_steps": 8,
+                      "goal": "Type hello into the text field, then press Enter, so that the window shows "
+                              "'saved: hello'."},
+            "record": {"fps": 4, "settle_seconds": 0.5},
+            "checks": {"trajectory": {"required_actions": ["AC_background_desktop_type"]}}}
+    report = run_background_regression(spec, str(tmp_path / "run"))
+    assert report["passed"], report["checks"]
+    assert "saved: hello" in (report["message"] or ""), report["message"]       # read off the picture
