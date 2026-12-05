@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '4c2124d5eb52d6f99d9e353f488b6c8271f6f2e5fe432b0ae10c547cbce65f6a'
+PUBLIC_ORDER_SHA256 = '19a899ac7ebdddf25287dbdcd3a1230089cf420d1b930a25c4a7e1ead9e530d7'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
