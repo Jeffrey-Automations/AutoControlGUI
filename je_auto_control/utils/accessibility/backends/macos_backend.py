@@ -15,6 +15,16 @@ from je_auto_control.utils.accessibility.element import (
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 
+_AX_TIMEOUT_SECONDS = 0.5
+
+
+def _set_ax_timeout(ax_module: Any, element: Any) -> None:
+    """Bound AX IPC calls so an unresponsive application cannot stall tree walks."""
+    setter = getattr(ax_module, "AXUIElementSetMessagingTimeout", None)
+    if setter is not None:
+        setter(element, _AX_TIMEOUT_SECONDS)
+
+
 def _is_available() -> bool:
     try:
         import ApplicationServices  # noqa: F401  # reason: probe import
@@ -63,6 +73,7 @@ class MacOSAccessibilityBackend(AccessibilityBackend):
             pid = int(app.processIdentifier())
             try:
                 root = ax_module.AXUIElementCreateApplication(pid)
+                _set_ax_timeout(ax_module, root)
                 self._walk(ax_module, root, name, pid, results, max_results)
             except Exception as error:  # noqa: BLE001  # reason: AX errors vary
                 autocontrol_logger.warning(
@@ -91,6 +102,7 @@ class MacOSAccessibilityBackend(AccessibilityBackend):
         name = str(app.localizedName() or "")
         pid = int(app.processIdentifier())
         root = ax_module.AXUIElementCreateApplication(pid)
+        _set_ax_timeout(ax_module, root)
         err, element = ax_module.AXUIElementCopyAttributeValue(
             root, "AXFocusedUIElement", None,
         )

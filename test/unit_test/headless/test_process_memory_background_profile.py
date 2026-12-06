@@ -7,7 +7,8 @@ import pytest
 
 from je_auto_control.utils.process_memory import background_profile
 from je_auto_control.utils.process_memory.background_profile import (
-    DESKTOP_INPUT, WINDOWS_PROFILE, BackgroundProfile, BackgroundRoute, Channel, RouteState, route,
+    DESKTOP_INPUT, LINUX_PROFILE, MACOS_PROFILE, WINDOWS_PROFILE,
+    BackgroundProfile, BackgroundRoute, Channel, RouteState, profile_for_platform, route,
 )
 from je_auto_control.utils.process_memory.models import MemoryObservationError
 
@@ -37,11 +38,42 @@ def test_a_route_that_can_serve_is_handed_back(state):
     assert route(profile, "x.read").channel is Channel.OS_QUERY
 
 
-def test_a_pending_or_unknown_operation_is_unsupported_not_a_fallback():
-    for operation in ("application.command", "os.service", "ui.state", "click.button", "desktop_input"):
+@pytest.mark.parametrize("state", [RouteState.PENDING, RouteState.UNSUPPORTED])
+def test_pending_or_unsupported_state_never_routes_or_falls_back(state):
+    profile = BackgroundProfile("windows", (
+        BackgroundRoute("x.read", "X", Channel.OS_QUERY, True, "read only", state),))
+    with pytest.raises(MemoryObservationError, match="unsupported"):
+        route(profile, "x.read")
+
+
+def test_unknown_and_desktop_operations_are_unsupported_not_a_fallback():
+    for operation in ("click.button", "desktop_input", "focus.window", "mouse.move"):
         with pytest.raises(MemoryObservationError, match="unsupported"):
             route(WINDOWS_PROFILE, operation)
     assert route(WINDOWS_PROFILE, "browser.state").channel is Channel.MANAGED_DOM
+    assert route(WINDOWS_PROFILE, "ui.state").channel is Channel.UIA_READ
+    assert route(WINDOWS_PROFILE, "os.service").channel is Channel.OS_SERVICE
+    assert route(WINDOWS_PROFILE, "application.command").channel is Channel.APPLICATION_API
+    assert route(WINDOWS_PROFILE, "task.completion").channel is Channel.STATE_READBACK
+
+
+@pytest.mark.parametrize("platform_name,expected", [
+    ("win32", WINDOWS_PROFILE), ("windows", WINDOWS_PROFILE),
+    ("darwin", MACOS_PROFILE), ("macos", MACOS_PROFILE),
+    ("linux", LINUX_PROFILE), ("linux2", LINUX_PROFILE),
+    ("sunos5", None),
+])
+def test_profile_for_platform_returns_honest_cross_platform_profiles(platform_name, expected):
+    assert profile_for_platform(platform_name) is expected
+
+
+@pytest.mark.parametrize("profile", [MACOS_PROFILE, LINUX_PROFILE])
+def test_non_windows_profiles_refuse_unverified_os_native_routes(profile):
+    assert route(profile, "browser.state").channel is Channel.MANAGED_DOM
+    assert route(profile, "application.command").channel is Channel.APPLICATION_API
+    for unsupported_op in ("process.identity", "ui.state", "fixture.state", "os.service"):
+        with pytest.raises(MemoryObservationError, match="unsupported"):
+            route(profile, unsupported_op)
 
 
 @pytest.mark.parametrize("channel", ["desktop_input", "mouse", "keyboard", "focus", "foreground", "uia_read"])

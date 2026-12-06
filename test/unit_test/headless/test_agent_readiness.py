@@ -92,3 +92,18 @@ def test_every_surface_reaches_the_same_report():
     assert commands.COMMANDS['AC_agent_runtime_readiness'] is api.agent_runtime_readiness
     assert 'ac_agent_runtime_readiness' in TOOL_CAPABILITIES
     assert set(api.agent_runtime_readiness()) == {'platform', 'display_server', 'passive', 'states', 'areas'}
+
+
+@pytest.mark.parametrize('platform,expected_state,expected_backend,has_unavailable', [
+    ('win32', 'not_probed', 'windows', False),
+    ('darwin', 'not_probed', 'darwin', True),
+    ('linux', 'not_probed', 'linux', True),
+    ('sunos5', 'unsupported', 'unsupported', False),
+])
+def test_background_operations_readiness_stays_passive_and_honest(
+        platform, expected_state, expected_backend, has_unavailable):
+    area = _area(_report(platform), 'background_operations')
+    assert area['state'] == expected_state
+    assert area['backend'] == expected_backend
+    assert area['native_evidence'] == 'not_recorded'
+    assert bool(area['unavailable_operations']) is has_unavailable

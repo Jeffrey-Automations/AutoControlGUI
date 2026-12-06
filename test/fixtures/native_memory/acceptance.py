@@ -24,12 +24,14 @@ from je_auto_control.utils.agent_runtime.fixture_observations import FIXTURE_FIE
 from je_auto_control.utils.agent_runtime.semantic_snapshot import SemanticSnapshot
 from je_auto_control.utils.exception.control_signals import is_run_interruption
 from je_auto_control.utils.executor.run_control import ExecutionStopped
+from je_auto_control.utils.process_memory.background_ops import DesktopNoninterferenceMonitor
 from je_auto_control.utils.process_memory.fixture_probe import FixtureBinding
 from je_auto_control.utils.process_memory.models import (
     FailureReason, MemoryObservationError, MemoryRegion, ModuleSpan, ProcessHandle, ProcessIdentity,
     ProcessProvider,
 )
 from je_auto_control.utils.process_memory.pe_image import plan_pinned_image
+from je_auto_control.utils.process_memory.resource_probe import measure_resource_stability
 from je_auto_control.utils.process_memory.windows_launch import OwnedLaunch, PinnedExecutable
 from je_auto_control.utils.process_memory.windows import WindowsProcessProvider
 from je_auto_control.utils.process_memory.windows_image import WindowsImageObserver
@@ -117,7 +119,7 @@ class PageTrace:
 
     def bind(self, binding: FixtureBinding) -> None:
         """Take only the launcher's already validated bootstrap binding."""
-        if self._binding is not None or binding.pointer_bits != 64:
+        if self._binding is not None or binding.pointer_bits not in (32, 64):
             raise ValueError("page evidence requires one bootstrap binding")
         self._binding = binding
 
@@ -209,6 +211,7 @@ class PreparedFixture:
     image: FixtureImage = field(repr=False)
     checked_bytes: int
     source_sha256: str
+    architecture: str = "x64"
 
 
 def _read(path: Path, limit: int) -> bytes:
@@ -226,11 +229,12 @@ def prepare(build: Path, expected_sha256: str) -> PreparedFixture:
         manifest = json.loads(_read(build / "manifest.json", 16384))
     except (ValueError, RecursionError):
         raise ValueError("invalid build inventory") from None
-    required = {"schema": 1, "architecture": "x64", "crt": "static",
+    required = {"schema": 1, "crt": "static",
                 "imported_dlls": ["bcrypt.dll", "kernel32.dll"]}
-    if not isinstance(manifest, dict) or any(
+    architecture = manifest.get("architecture") if isinstance(manifest, dict) else None
+    if (not isinstance(manifest, dict) or architecture not in ("x64", "x86") or any(
             type(manifest.get(key)) is not type(value) or manifest[key] != value
-            for key, value in required.items()):
+            for key, value in required.items())):
         raise ValueError("unsupported build inventory")
     source = _read(build / "fixture.c", 1 << 20)
     source_hash = hashlib.sha256(source).hexdigest()
@@ -243,14 +247,17 @@ def prepare(build: Path, expected_sha256: str) -> PreparedFixture:
     pin = PinnedExecutable("acceptance-host", secrets.token_hex(16),
                            "fixture", "1", expected_sha256)
     plan = plan_pinned_image(raw, pin)
+    if plan.architecture != architecture:
+        raise ValueError("build inventory architecture mismatch")
     image = FixtureImage(pin, str(image_path), raw, secrets.token_bytes(16),
                          "fixture", read_timeout=60)
-    return PreparedFixture(image, plan.checked_bytes, source_hash)
+    return PreparedFixture(image, plan.checked_bytes, source_hash, architecture)
 
 
 def report(prepared: PreparedFixture) -> dict[str, Any]:
     """Keep runtime, dependency and desktop evidence separate."""
-    return {"schema": 1, "image_sha256": prepared.image.pin.sha256,
+    return {"schema": 1, "architecture": prepared.architecture,
+            "image_sha256": prepared.image.pin.sha256,
             "source_sha256": prepared.source_sha256, "checked_bytes": prepared.checked_bytes,
             "read_budget_seconds": prepared.image.read_timeout,
             "execution": "not_run", "checks": {}, "cleanup_attempts": 0,
@@ -363,14 +370,68 @@ def _failure(errors: list[BaseException]) -> str | None:
     return error.reason.value if isinstance(error, MemoryObservationError) else "smoke_failed"
 
 
+def _fault_matrix(runtime: AgentRuntime, checks: dict[str, bool], architecture: str) -> bool:
+    task = runtime.submit(AgentTaskSpec(
+        goal="verify native fault matrix and handle stability", target="fixture",
+        allowed_tools=(FIXTURE_COMMAND,), budget=AgentTaskBudget(action_seconds=60),
+        success_criteria=({"kind": "semantic", "tool": FIXTURE_COMMAND,
+                           "fields": {"job_status": "ready"}},))).task_id
+    stability = measure_resource_stability(
+        10, lambda _: _verify_observation(runtime, task), warmup=1, max_handle_growth=8,
+    )
+    checks["resource_stability"] = stability.passed
+    checks["permission_denied_refusal"] = _check_permission_denied(architecture)
+    checks["stale_identity_refusal"] = _check_stale_identity(architecture)
+    return (checks["resource_stability"] and checks["permission_denied_refusal"]
+            and checks["stale_identity_refusal"])
+
+
+def _verify_observation(runtime: AgentRuntime, task_id: str) -> None:
+    ObservationReport.from_dict(
+        runtime.observe(task_id).data, required=FIXTURE_SOURCES, fields=FIXTURE_FIELDS).require_grounding()
+
+
+def _check_permission_denied(architecture: str) -> bool:
+    bits = 32 if architecture == "x86" else 64
+    provider = WindowsProcessProvider(lambda facts: ProcessIdentity(
+        "acceptance-host", "session", facts.pid, facts.birth, "system", "1",
+        facts.architecture, facts.pointer_bits))
+    denied_identity = ProcessIdentity("acceptance-host", "session", 4, 1, "system", "1", architecture, bits)
+    try:
+        handle = provider.open_readonly(denied_identity)
+    except MemoryObservationError as error:
+        return error.reason in (FailureReason.ACCESS_DENIED, FailureReason.TARGET_CHANGED)
+    handle.close()
+    return False
+
+
+def _check_stale_identity(architecture: str) -> bool:
+    bits = 32 if architecture == "x86" else 64
+    provider = WindowsProcessProvider(lambda facts: ProcessIdentity(
+        "acceptance-host", "session", facts.pid, facts.birth, "fixture", "1",
+        facts.architecture, facts.pointer_bits))
+    bogus_identity = ProcessIdentity("acceptance-host", "session", 0xFFFFFFFE, 1, "fixture", "1", architecture, bits)
+    try:
+        handle = provider.open_readonly(bogus_identity)
+    except MemoryObservationError as error:
+        return error.reason in (FailureReason.TARGET_CHANGED, FailureReason.ACCESS_DENIED)
+    handle.close()
+    return False
+
+
 def run_smoke(prepared: PreparedFixture, *, target_factory:
               Callable[[FixtureImage], OwnedFixtureTarget] = native_target,
-              page_trace: PageTrace | None = None) -> dict[str, Any]:
-    """Run a normal roundtrip or one read-only page case, without command retries."""
+              page_trace: PageTrace | None = None,
+              monitor: DesktopNoninterferenceMonitor | None = None,
+              fault_matrix: bool = False) -> dict[str, Any]:
+    """Run a normal roundtrip, fault matrix, or one read-only page case without retries."""
     result = report(prepared)
     result["page_layout"] = None if page_trace is None else page_trace.layout
     owners: list[Any] = []
     errors: list[BaseException] = []
+    watcher = None if monitor is None else monitor.watch(interval_s=0.005)
+    if watcher is not None:
+        watcher.__enter__()
     try:
         # pylint: disable-next=consider-using-with  # reason: aggregate directory and native-owner cleanup failures
         directory = tempfile.TemporaryDirectory(prefix="fixture-acceptance-")
@@ -380,7 +441,11 @@ def run_smoke(prepared: PreparedFixture, *, target_factory:
         target.start(checkpoint=lambda: None)
         runtime = AgentRuntime(Path(directory.name) / "runtime.sqlite", targets={"fixture": target})
         owners.insert(0, (runtime, "close"))
-        if page_trace is None:
+        if fault_matrix:
+            passed = _fault_matrix(runtime, result["checks"], prepared.architecture)
+            result["fault_matrix"] = "passed" if passed else "failed"
+            _require(passed)
+        elif page_trace is None:
             _roundtrip(runtime, result["checks"])
         else:
             _page_read(runtime, result["checks"], page_trace)
@@ -389,6 +454,9 @@ def run_smoke(prepared: PreparedFixture, *, target_factory:
         errors.append(error)
     finally:
         errors.extend(_cleanup(owners, result))
+        if watcher is not None:
+            watcher.__exit__(None, None, None)
+            result["foreground_noninterference"] = watcher.evidence.status
     result["failure"] = _failure(errors)
     result["execution"] = "passed" if not errors and result["cleanup_confirmed"] else "failed"
     return result
@@ -403,15 +471,20 @@ def main(argv: list[str] | None = None) -> int:
                         help="run only after native acceptance is resumed")
     parser.add_argument("--page-layout", choices=tuple(PAGE_LAYOUTS),
                         help="read-only page case; default execution runs the normal roundtrip")
+    parser.add_argument("--fault-matrix", action="store_true",
+                        help="run native fault-refusal and handle-stability checks with --execute")
     args = parser.parse_args(argv)
     try:
         prepared = prepare(args.build, args.sha256)
         trace = PageTrace(args.page_layout) if args.page_layout else None
+        monitor = DesktopNoninterferenceMonitor() if args.execute else None
         if args.execute and trace is not None:
             result = run_smoke(prepared, target_factory=partial(native_target, trace=trace),
-                               page_trace=trace)
+                               page_trace=trace, monitor=monitor)
+        elif args.execute:
+            result = run_smoke(prepared, monitor=monitor, fault_matrix=args.fault_matrix)
         else:
-            result = run_smoke(prepared) if args.execute else report(prepared)
+            result = report(prepared)
         result["page_layout"] = args.page_layout
     except (ValueError, OSError, MemoryObservationError):
         result = {"schema": 1, "execution": "not_run", "failure": "preparation_failed"}

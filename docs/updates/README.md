@@ -58,6 +58,8 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261206-02 | 2026-12-06 | Fix startup GUI type scale, continuous noninterference, and 10 platform backend bugs | #done #fix #gui #windows #linux #macos | [2026-12](2026-12.md) |
+| U-20261206-01 | 2026-12-06 | Complete M1-M6 background observation/control engineering & x64/x86 fixture checks | #done #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-08 | 2026-12-05 | The docs describe the regression runs and posted input as they now are | #done #docs #agent #windows | [2026-12](2026-12.md) |
 | U-20261205-07 | 2026-12-05 | A posted click runs the item of a Qt popup menu | #done #windows | [2026-12](2026-12.md) |
 | U-20261205-06 | 2026-12-05 | Tk clicks, title-bar clicks and Qt shortcuts on a background desktop | #done #windows | [2026-12](2026-12.md) |

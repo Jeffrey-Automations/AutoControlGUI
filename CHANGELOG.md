@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+- Background observation and control expansion (M1–M6): `utils/process_memory/pe_image.py` and
+  `image_guard.py` now verify pinned PE32 (`x86` / WOW64) images alongside strict PE32+ (`x64`),
+  restoring loader-rewritten `ImageBase` and pinned non-overlapping `HIGHLOW` code relocations;
+  `test/fixtures/native_memory/{fixture.c,build_fixture.py,acceptance.py}` support `--arch x64|x86`,
+  `--fault-matrix`, and continuous foreground noninterference watching. Added
+  `utils/process_memory/background_ops.py` (`BackgroundOperationSession`, rooted atomic CAS
+  `BackgroundDocumentAdapter`, `DesktopNoninterferenceMonitor`, and `ContinuousNoninterferenceWatcher`),
+  `utils/process_memory/resource_probe.py` (`measure_resource_stability`), honest cross-platform
+  `MACOS_PROFILE` / `LINUX_PROFILE` / `profile_for_platform()` in `background_profile.py`, passive
+  `background_operations` reporting in `agent_runtime_readiness()`, and `backend="background"` in
+  `draft_agent_workflow` (`utils/agent_runtime/background_workflows.py`) covering `download_archive`,
+  `batch_form`, `transfer`, and `workspace` while forbidding `AC_focus_window`, `AC_snap_window`,
+  `AC_workflow_open`, `position`, `apps`, and `local-desktop`.
+- Startup GUI type scale and platform backend fixes: `AutoControlGUIUI` now applies `_apply_font_pt`
+  after constructing the central widget and Home tab so `pageTitle` and `#FeatureHomeBrand` open at
+  the scaled title size (`base + 6pt`) immediately; Windows `_win_get` delegates to
+  `win32_clipboard_api.get_clipboard_format` bounded by `GlobalSize`; X11 `get_pixel` decodes 15-bit
+  RGB555 and 16-bit RGB565 visuals without `IndexError`; Interception `VK_PAUSE` sends `E1 1D 45`
+  rather than Right Ctrl; Wayland `libei._region_point` normalizes against negative `layout_origin()`
+  first; macOS `set_position` posts `kCGEvent*MouseDragged` while a button is held; macOS window
+  listing and accessibility walks bound AX IPC calls with `AXUIElementSetMessagingTimeout`; X11 hotkey
+  registration detects async `BadAccess` via `CatchError` + `disp.sync()` and rolls back variants;
+  `HotkeyDaemon` dispatches scripts onto a bounded `AutoControlHotkeyWorker` pool off the OS listener
+  thread; `OpenAIVLMBackend.locate` fits large PNGs to OpenAI Vision's `2048`/`768` limits and unscales
+  returned coordinates; and `PaddleOCRBackend` supports both PaddleOCR 2.x and 3.x kwargs, `.ocr()` /
+  `.predict()`, and dict/`OCRResult` outputs.
 - A background desktop's click runs the item of a Qt popup menu (`QMenu.exec()`, a tool button's
   drop-down): between the button-down and the button-up it posts a move one pixel aside with the button
   held, queued together with the up. The real cursor is on no window of the desktop, so the leave Qt asks

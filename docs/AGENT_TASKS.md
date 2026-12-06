@@ -20,7 +20,7 @@ je_auto_control agent-task stop-all
 ```
 
 - **`start`:** Launches a hidden local loopback service and writes its ephemeral address and bearer token to per-user `agent_runtime.json` (`status` never returns the token).
-- **`readiness`:** Passive check requiring no running service; reports what desktop, presence, Android, iOS, browser, and local model areas still need (`native_evidence: not_recorded`, never `measured`).
+- **`readiness`:** Passive check requiring no running service; reports what desktop, presence, background operations, Android, iOS, browser, and local model areas still need (`native_evidence: not_recorded`, never `measured`).
 - **`stop` / `stop-all`:** Cancels owned input first; active dispatch or cleanup delays retirement until resources settle. Operators cancel their own visible tasks; admins can stop all owners. Emergency HTTP control routes (`pause`, `cancel`, `stop_all`, `shutdown`, and closed DAG pauses) use a dedicated per-IP rate-limit bucket (120 req/min, burst 30) so polling cannot block emergency stops.
 
 ### Helper containment (`helper_containment` in `status`)
@@ -110,7 +110,7 @@ Compile structured configs into immutable task specs for review before submissio
 | `transfer` | Captures fields from a source app/page, applies an allow-listed transform (`identity`/`strip`/`upper`/`lower`/`collapse_whitespace`), fills destination, reads back, and verifies save. | `examples/agent_workflow_transfer.json` |
 | `workspace` | Opens allow-listed existing documents (no executables/args), focuses uniquely matched windows, optionally snaps them, and verifies control state. | `examples/agent_workflow_workspace.json` |
 
-Managed waits (`workflow_wait` / `AC_workflow_wait`) poll read-only control states (default 5 s, max 60 s) without ever replaying writes or submits.
+All four workflows also accept `"backend": "background"`, which compiles strictly background-only actions (`AC_workflow_download`/`AC_workflow_manifest`, `AC_fixture_set_state`, `AC_service_start`/`AC_service_stop`) and refuses `apps`, `window_title`, `windows`, `position`, `AC_focus_window`, and `AC_snap_window`. Managed waits (`workflow_wait` / `AC_workflow_wait`) poll read-only control states (default 5 s, max 60 s) without ever replaying writes or submits.
 
 ---
 

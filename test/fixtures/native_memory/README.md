@@ -1,14 +1,14 @@
 # Native Memory & UI Observation Fixtures
 
-Standalone Windows x64 C test fixtures used to validate AutoControl's internal process-memory and scoped UI Automation (UIA) observation contracts.
+Standalone Windows x64 and x86 (32-bit WOW64) C test fixtures used to validate AutoControl's internal process-memory and scoped UI Automation (UIA) observation contracts.
 
-> **Acceptance status:** On 2026-11-26, the memory smoke round-trip, four diagnostic page layouts, and UIA child-HWND read ran once on a single Windows 11 x64 machine. Full native acceptance, dependency trust, and foreground noninterference verification remain **incomplete** and paused under `Progress.md`. Do not register these artifacts as production targets.
+> **Acceptance status:** On 2026-11-26 and 2026-12-06, `memory_fixture.exe` passed on Windows 11 for both **x64** (`checked_bytes=99328`) and **x86 WOW64** (`checked_bytes=91136`) across normal round-trip, all four diagnostic page layouts (`split`, `guard`, `noaccess`, `decommitted`), `--fault-matrix` (permission denied, stale identity refusal, 10-cycle handle/memory stability), and continuous `foreground_noninterference="passed"`. Independent deployment trust, third-party app selection, and 24-hour soak runs remain tracked in `Progress.md`. Do not register these artifacts as production targets.
 
 ---
 
 ## 1. Memory fixture (`--kind memory`, default)
 
-An x64 C executable implementing schema-1 memory buffers and a closed JSON-lines RPC protocol over inherited stdin/stdout pipes.
+An x64 or x86 C executable implementing schema-1 memory buffers and a closed JSON-lines RPC protocol over inherited stdin/stdout pipes.
 
 ### Startup & RPC contract
 - **Required arguments:** `--rpc --challenge <32 lowercase hex digits>`
@@ -33,14 +33,15 @@ In diagnostic modes, only `bootstrap` and read-only `snapshot` are allowed; ever
 
 ## 2. Building without execution
 
-Compile using an installed x64 MSVC toolchain and Windows SDK into a **new, user-protected output directory** (e.g., under `%LOCALAPPDATA%`—not `%TEMP%` or a drive root writable by `Authenticated Users`, which the image lease refuses):
+Compile using an installed x64 or x86 MSVC toolchain and Windows SDK into a **new, user-protected output directory** (e.g., under `%LOCALAPPDATA%`—not `%TEMP%` or a drive root writable by `Authenticated Users`, which the image lease refuses):
 
 ```powershell
-# Memory fixture (default)
+# Memory fixture (x64 default, or add --arch x86 for 32-bit WOW64)
 .venv/Scripts/python.exe test/fixtures/native_memory/build_fixture.py `
   --msvc '<MSVC version directory>' `
   --sdk '<Windows Kits/10 directory>' `
   --sdk-version '<SDK version>' `
+  --arch x64 `
   --output '<new protected build directory>'
 
 # UI observation fixture
@@ -53,8 +54,8 @@ Compile using an installed x64 MSVC toolchain and Windows SDK into a **new, user
 ```
 
 What the builder checks (without ever executing the binary):
-- Copies source, clears ambient compiler/linker env vars, compiles with `/MT /W4 /WX /O2 /GS /guard:cf`, and verifies source immutability.
-- Runs `dumpbin` to confirm an x64 binary whose direct imports are **only** `bcrypt.dll` + `kernel32.dll` (memory fixture) or `kernel32.dll` + `user32.dll` (UIA fixture).
+- Copies source, clears ambient compiler/linker env vars, compiles with `/MT /W4 /WX /O2 /GS /guard:cf` (omitting `/HIGHENTROPYVA` on `x86`), and verifies source immutability.
+- Runs `dumpbin` to confirm the expected `8664 machine (x64)` or `14C machine (x86)` header and that direct imports are **only** `bcrypt.dll` + `kernel32.dll` (memory fixture) or `kernel32.dll` + `user32.dll` (UIA fixture).
 - Writes a build inventory manifest binding source, image, compiler, and inspector hashes (this is an inventory, not a trusted-build or reproducibility certificate).
 
 ---
@@ -69,8 +70,9 @@ Run from the repository root to verify the build inventory, source snapshot, ext
   --sha256 '<independently reviewed executable SHA-256>'
 ```
 
-- Adding `--execute` (only after native acceptance is explicitly resumed in `Progress.md`) runs one owned fixture under 60 s diagnostic read/action ceilings, verifies initial state, sends one grounded `compare_set`, checks fresh readback, and retires all resources (retrying failed cleanup once; never retrying the command).
-- Even `execution=passed` proves only the single smoke path—not dependency trust, foreground noninterference, fault coverage, or full native acceptance.
+- Adding `--execute` (only after native acceptance is explicitly resumed in `Progress.md`) runs one owned fixture under 60 s diagnostic read/action ceilings with `ContinuousNoninterferenceWatcher` polling foreground HWND/PID, cursor position, and `GetLastInputInfo` throughout the run; verifies initial state, sends one grounded `compare_set`, checks fresh readback, and retires all resources (retrying failed cleanup once; never retrying the command).
+- Adding `--execute --fault-matrix` verifies permission-denied open refusal, stale/invalid identity refusal, and 10-cycle handle/working-set stability via `resource_probe.measure_resource_stability`.
+- Even `execution=passed` proves only the exercised fixture paths—not independent dependency trust, third-party app compatibility, or 24-hour soak acceptance.
 
 ---
 

@@ -12,6 +12,7 @@ import shutil
 from typing import Any, Callable
 
 from je_auto_control.utils.agent_runtime.presence_platform import presence_backend
+from je_auto_control.utils.process_memory.background_profile import profile_for_platform
 from je_auto_control.wrapper.capabilities import BackendContext, CapabilityStatus, probe_capabilities
 
 STATES = ("unsupported", "missing_dependency", "unauthorized", "not_probed", "not_recorded", "measured")
@@ -60,6 +61,29 @@ def _package(area: str, module: str, purpose: str, find: Callable[[str], Any]) -
     return _entry(area, "not_probed", f"{module} is installed; nothing was launched")
 
 
+def _background_operations(context: BackendContext) -> dict[str, Any]:
+    profile = profile_for_platform(context.platform)
+    if profile is None:
+        return _entry(
+            "background_operations", "unsupported",
+            f"no reviewed background operation profile exists for {context.platform}; "
+            "unsupported operations never fall back to desktop input",
+            backend="unsupported", routable_operations=[], unavailable_operations=[],
+        )
+    routable = list(profile.routable_operations())
+    unavailable = list(profile.unavailable_operations())
+    if unavailable:
+        detail = (f"{profile.platform} profile routes {', '.join(routable)}; "
+                  f"{', '.join(unavailable)} stay unsupported with no desktop-input fallback")
+    else:
+        detail = (f"{profile.platform} profile defines reviewed background channels for "
+                  f"{', '.join(routable)}; no live probe or native acceptance ran here")
+    return _entry(
+        "background_operations", "not_probed", detail,
+        backend=profile.platform, routable_operations=routable, unavailable_operations=unavailable,
+    )
+
+
 def agent_runtime_readiness(context: BackendContext | None = None, *,
                             which: Callable[[str], Any] = shutil.which,
                             find_spec: Callable[[str], Any] = importlib.util.find_spec) -> dict[str, Any]:
@@ -70,6 +94,7 @@ def agent_runtime_readiness(context: BackendContext | None = None, *,
         _capability("desktop_input", snapshot.input),
         _capability("desktop_capture", snapshot.capture),
         _presence(context, snapshot.display_server),
+        _background_operations(context),
         _executable("android_transport", "adb", "Android targets need the platform tools", which),
         _entry("android_managed_control", "not_probed",
                "a host-registered android profile drives input through the device helper, which must be "

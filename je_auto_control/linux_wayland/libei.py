@@ -543,12 +543,19 @@ class LibeiBackend:
         selecting a different input provider.
         """
         regions = self._device_regions(device)
-        if not regions or _in_any_region(regions, x, y):
+        if not regions:
             return (float(x), float(y))
         origin_x, origin_y = layout_origin()
-        moved_x, moved_y = x - origin_x, y - origin_y
-        if (origin_x or origin_y) and _in_any_region(regions, moved_x, moved_y):
-            return (float(moved_x), float(moved_y))
+        if origin_x < 0 or origin_y < 0:
+            moved_x, moved_y = x - origin_x, y - origin_y
+            if _in_any_region(regions, moved_x, moved_y):
+                return (float(moved_x), float(moved_y))
+        if _in_any_region(regions, x, y):
+            return (float(x), float(y))
+        if origin_x or origin_y:
+            moved_x, moved_y = x - origin_x, y - origin_y
+            if _in_any_region(regions, moved_x, moved_y):
+                return (float(moved_x), float(moved_y))
         raise LibeiUnavailable(
             f"({x}, {y}) lies outside every region this pointer accepts "
             f"{regions}; libei drops such a motion without reporting it, so "

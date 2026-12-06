@@ -24,16 +24,19 @@ def draft_agent_workflow(workflow: str, config: Mapping[str, Any]) -> dict[str, 
     if not isinstance(value, dict):
         raise AgentTaskError("workflow configuration must be an object")
     backend = value.get("backend", "desktop")
-    if not isinstance(backend, str) or backend not in {"desktop", "browser"}:
-        raise AgentTaskError("workflow backend must be desktop or browser")
+    if not isinstance(backend, str) or backend not in {"desktop", "browser", "background"}:
+        raise AgentTaskError("workflow backend must be desktop, browser or background")
     spec = canonical_spec(AgentTaskSpec.from_dict(_base(workflow, value))).to_dict()
     builders = {"download_archive": _downloads, "batch_form": _forms, "transfer": _transfer,
                 "workspace": _workspace}
     try:
         policy = TaskPolicy(AgentTaskSpec.from_dict(spec))
-        if value.get("backend") == "browser":
+        if backend == "browser":
             from je_auto_control.utils.agent_runtime.browser_workflows import browser_workflow
             spec.update(browser_workflow(workflow, value, policy))
+        elif backend == "background":
+            from je_auto_control.utils.agent_runtime.background_workflows import background_workflow
+            spec.update(background_workflow(workflow, value, policy))
         else:
             spec.update(builders[workflow](value, policy))
     except (KeyError, OSError, TypeError, ValueError, ImportError) as error:
@@ -53,10 +56,17 @@ def draft_agent_workflow(workflow: str, config: Mapping[str, Any]) -> dict[str, 
 def _base(workflow: str, config: dict[str, Any]) -> dict[str, Any]:
     options = {"workflow": workflow}
     default = "local-files" if workflow == "download_archive" else "local-desktop"
-    if config.get("backend") == "browser":
+    backend = config.get("backend")
+    if backend == "browser":
         from je_auto_control.utils.agent_runtime.browser_workflows import browser_options
         options.update(browser_options(config))
         default = "reviewed-browser"
+    elif backend == "background":
+        from je_auto_control.utils.agent_runtime.background_workflows import (
+            background_default_target, background_options,
+        )
+        options.update(background_options(config))
+        default = background_default_target(workflow)
     return {"goal": config.get("goal", workflow.replace("_", " ")), "mode": "skill",
             "target": config.get("target", default),
             "roots": config.get("roots", []), "apps": config.get("apps", []),
@@ -227,6 +237,9 @@ def _dirty_document_check(entry: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _validate_actions(spec: AgentTaskSpec) -> None:
+    if spec.options.get("backend") == "background":
+        from je_auto_control.utils.agent_runtime.background_workflows import validate_background_actions
+        validate_background_actions(spec.actions)
     for action in spec.actions:
         arguments = action["arguments"]
         if action["tool"] in {"AC_workflow_control", "AC_workflow_wait"}:

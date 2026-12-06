@@ -106,7 +106,8 @@ class Window:
         self.attributes = {}
         self.grabs = []
         self.ungrabs = []
-        self.grab_errors = {}       # (keycode, mask) -> exception
+        self.grab_errors = {}       # (keycode, mask) -> exception (sync)
+        self.grab_async_errors = {} # (keycode, mask) -> async X error delivered to onerror
         self.ungrab_errors = {}
         self.property_error = None
         self.tree_error = None
@@ -152,10 +153,15 @@ class Window:
     def change_attributes(self, **kwargs):
         self.attributes = dict(kwargs)
 
-    def grab_key(self, keycode, mask, owner_events, pointer_mode, key_mode):
+    def grab_key(self, keycode, mask, owner_events, pointer_mode, key_mode,
+                 onerror=None):
         error = self.grab_errors.get((keycode, mask))
         if error is not None:
             raise error
+        async_error = self.grab_async_errors.get((keycode, mask))
+        if async_error is not None and onerror is not None:
+            onerror(async_error, None)
+            return
         self.grabs.append((keycode, mask, owner_events, pointer_mode,
                            key_mode))
 
@@ -295,18 +301,33 @@ def install(monkeypatch, display=None, display_error=None) -> Display:
     display_module = types.ModuleType("Xlib.display")
     display_module.Display = _open_display
 
+    class CatchError:
+        def __init__(self, *_errors):
+            self._error = None
+
+        def __call__(self, error, _request):
+            self._error = error
+
+        def get_error(self):
+            return self._error
+
+    error_module = types.ModuleType("Xlib.error")
+    error_module.CatchError = CatchError
+
     package = types.ModuleType("Xlib")
     package.X = x_module
     package.Xatom = xatom_module
     package.XK = xk_module
     package.protocol = protocol_module
     package.display = display_module
+    package.error = error_module
 
     for name, module in (("Xlib", package), ("Xlib.X", x_module),
                          ("Xlib.Xatom", xatom_module),
                          ("Xlib.XK", xk_module),
                          ("Xlib.protocol", protocol_module),
-                         ("Xlib.display", display_module)):
+                         ("Xlib.display", display_module),
+                         ("Xlib.error", error_module)):
         monkeypatch.setitem(sys.modules, name, module)
     return display
 

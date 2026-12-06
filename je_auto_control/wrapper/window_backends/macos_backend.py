@@ -45,6 +45,16 @@ SW_MINIMIZE = 6
 SW_RESTORE = 9
 
 
+_AX_TIMEOUT_SECONDS = 0.25
+
+
+def _set_ax_timeout(ax: Any, element: Any) -> None:
+    """Bound AX IPC wait so a hung application cannot stall ``list_windows``."""
+    setter = getattr(ax, "AXUIElementSetMessagingTimeout", None)
+    if setter is not None:
+        setter(element, _AX_TIMEOUT_SECONDS)
+
+
 class MacOSWindowBackend(WindowManageBackend):
     """Quartz for what a window *is*, accessibility for what it *does*."""
 
@@ -200,6 +210,7 @@ class MacOSWindowBackend(WindowManageBackend):
         import ApplicationServices as ax
 
         application = ax.AXUIElementCreateApplication(pid)
+        _set_ax_timeout(ax, application)
         error, windows = ax.AXUIElementCopyAttributeValue(
             application, "AXWindows", None)
         return [] if error or not windows else list(windows)

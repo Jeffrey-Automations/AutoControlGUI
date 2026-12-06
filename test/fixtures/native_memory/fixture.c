@@ -254,10 +254,10 @@ static void compare_set(const Request *r) {
 
 static void bootstrap(void) {
     printf("{\"kind\":\"bootstrap\",\"protocol_version\":1,\"schema_version\":1,"
-           "\"identity\":\"self_reported\",\"pid\":%lu,\"pointer_bits\":64,"
+           "\"identity\":\"self_reported\",\"pid\":%lu,\"pointer_bits\":%u,"
            "\"header_address\":%llu,\"header_size\":40,\"payload_address\":%llu,"
            "\"payload_size\":16,\"sequence_address\":%llu,\"sequence_size\":8,\"launch_nonce\":\"%s\"}",
-           GetCurrentProcessId(), (unsigned long long)(uintptr_t)&header,
+           GetCurrentProcessId(), (unsigned)(sizeof(void *) * 8), (unsigned long long)(uintptr_t)&header,
            (unsigned long long)header.payload, (unsigned long long)(uintptr_t)&generation, launch_nonce);
 }
 
@@ -351,7 +351,7 @@ static int serve(void) {
 
 int main(int argc, char **argv) {
     int result = 2;
-    if (sizeof(void *) == 8 && initialize(argc, argv)) {
+    if ((sizeof(void *) == 4 || sizeof(void *) == 8) && initialize(argc, argv)) {
         if (_setmode(_fileno(stdin), _O_BINARY) != -1 && _setmode(_fileno(stdout), _O_BINARY) != -1) {
             setvbuf(stdout, NULL, _IONBF, 0);
             result = serve();

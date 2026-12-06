@@ -16,20 +16,28 @@ from Xlib import X
 from je_auto_control.linux_with_x11.core.utils.x11_linux_display import get_display
 
 
-def _decode_pixel(data: bytes) -> Tuple[int, int, int]:
+def _decode_pixel(data: bytes, depth: int = 24) -> Tuple[int, int, int]:
     """Decode a little-endian TrueColor pixel buffer into ``(R, G, B)``.
 
-    ``root.get_image`` returns the pixel in the server's native byte
-    order; on the dominant little-endian TrueColor visual the bytes are
-    laid out blue, green, red(, unused), so the first three must be
-    reversed to yield true RGB — matching the windows / osx backends,
-    which all return ``(R, G, B)``.
+    Supports 24/32-bit BGR(X) buffers as well as 16-bit RGB565 and 15-bit RGB555
+    visuals so 16-bit X11 servers do not raise ``IndexError``.
 
-    :param data: raw ZPixmap bytes (at least three: B, G, R)
+    :param data: raw ZPixmap bytes
+    :param depth: visual bit depth (defaults to 24)
     :return: (R, G, B)
     """
-    blue, green, red = data[0], data[1], data[2]
-    return red, green, blue
+    if len(data) >= 3:
+        return data[2], data[1], data[0]
+    if len(data) == 2:
+        value = int.from_bytes(data, "little")
+        if depth == 15:
+            return (((value >> 10) & 0x1F) * 255 // 31,
+                    ((value >> 5) & 0x1F) * 255 // 31,
+                    (value & 0x1F) * 255 // 31)
+        return (((value >> 11) & 0x1F) * 255 // 31,
+                ((value >> 5) & 0x3F) * 255 // 63,
+                (value & 0x1F) * 255 // 31)
+    raise AutoControlException(f"unsupported X11 pixel buffer length: {len(data)}")
 
 
 def size() -> Tuple[int, int]:
@@ -58,10 +66,10 @@ def get_pixel(x: int, y: int) -> Tuple[int, int, int]:
     """
     # 建立 root window 物件 Create root window object
     display = get_display()
-    root = display.screen().root
-
-    # 取得影像資料 Get image data
+    screen = display.screen()
+    root = screen.root
     raw = root.get_image(x, y, 1, 1, X.ZPixmap, 0xffffffff)
+    depth = int(getattr(raw, "depth", getattr(screen, "root_depth", 24)) or 24)
 
-    # raw.data 是 little-endian BGR(X) 位元組，需轉成 RGB
-    return _decode_pixel(raw.data)
+    # raw.data 是 little-endian BGR(X) 或 16/15-bit 位元組，需轉成 RGB
+    return _decode_pixel(raw.data, depth=depth)

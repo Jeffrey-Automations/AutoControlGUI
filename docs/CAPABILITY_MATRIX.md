@@ -39,7 +39,7 @@ This matrix records the **stability tier** and **verification level** of every m
 ### Linux X11 (`x11-verification` CI)
 - Verified against a real **Xvfb** server and **openbox** window manager using independent ground-truth tools (`xev`, ImageMagick `import`, `xdotool`, `xdpyinfo`, `xwininfo`, `xprop`) over both 1-monitor and 2-monitor layouts.
 - Asserts that XTest-injected events arrive with `synthetic NO` (whereas `post_key_to_window` / `post_click_to_window` intentionally send `XSendEvent` `synthetic YES` traffic).
-- Window rectangles report the full frame (border + title bar, matching Win32 `GetWindowRect`), and moves use `_NET_MOVERESIZE_WINDOW` for reparenting window managers.
+- Window rectangles report the full frame (border + title bar, matching Win32 `GetWindowRect`), moves use `_NET_MOVERESIZE_WINDOW` for reparenting window managers, `get_pixel` decodes 15/16-bit RGB555/RGB565 visuals alongside 24/32-bit BGR(X), and X11 hotkey grabs detect async `BadAccess` via `CatchError` + `disp.sync()`.
 - Plain `import je_auto_control` defers opening X displays, resolving server keycodes, starting the RECORD listener, and selecting `uinput` until actually used.
 
 ### Linux Wayland (`wayland-verification` & `ei-lifecycle` CI)
@@ -51,7 +51,7 @@ This matrix records the **stability tier** and **verification level** of every m
 
 ### macOS (`macos-capabilities` CI)
 - **Recorder:** Uses a listen-only `CGEventTap` on a dedicated thread's `CFRunLoop` (verified in CI by posting and reading back real move/click/key events, with top-left coordinate conversion and `flagsChanged` modifier tracking). Requires Accessibility permission.
-- **Window management:** Uses Quartz + Accessibility APIs (`post_key_to_window` / `post_click_to_window` are refused because macOS has no non-focused window-message equivalent).
+- **Window management & mouse:** Uses Quartz + Accessibility APIs bounded by `AXUIElementSetMessagingTimeout` (`post_key_to_window` / `post_click_to_window` are refused because macOS has no non-focused window-message equivalent); `set_position` posts `kCGEvent*MouseDragged` while a button is held.
 - **Intel Macs (x86_64):** Upstream `cryptography >= 49` ships `arm64` wheels only; installing on Intel macOS requires a Rust toolchain to compile `cryptography` from source.
 
 ### FreeBSD / OpenBSD / NetBSD (`freebsd` CI)
@@ -80,5 +80,5 @@ All rows below are verified by deterministic headless, loopback HTTP, offscreen 
 | **Cross-host outcome & evidence transfers** | Owned multi-process source/destination export, chunk staging, digest checks, coordinator-routed consent, portable evidence adoption. | Complete fault matrix & production deployment. |
 | **Managed browser (`je_web_runner` SDK)** | Real SDK with fake Chromium inside owned helper: contract v1, bounded readback, forms/transfers/uploads/downloads, retained read-only completion, `semantic_fields` + `data-secret` redaction. | Real Chromium production acceptance. |
 | **Presence & physical-activity transports** | Windows console/WTS watchdog, Linux `pidfd` Unix sockets + XInput2/evdev, macOS audit-token sockets + event tap (unit/loopback/CI). | Non-Windows shared desktop admission & live hardware soak tests. |
-| **Process-memory, UIA & service fixtures** | Version-3 multi-source `ObservationReport`, `semantic` / `service_state` completion, NT-upcase service locks, injected native calls & hidden helpers; one manual Win11 smoke run of C fixtures. | Full native fault matrix, deployment trust & desktop noninterference proof. |
+| **Process-memory, UIA, document & service background ops** | Version-3 multi-source `ObservationReport`, `semantic`/`service_state` completion, NT-upcase service locks, `BackgroundOperationSession`/`BackgroundDocumentAdapter`/`DesktopNoninterferenceMonitor`, `backend="background"` workflows, cross-platform profiles, bounded resource probe, plus live Windows x64 + x86 (WOW64) C fixture roundtrip, 4 page layouts, fault matrix & foreground noninterference checks. | Independent deployment trust, third-party app selection, non-Windows native acceptance & 24-hour soak runs. |
 | **CI native crash diagnostics** | `native-<os>-<python>` artifacts (7-day retention) with Python `faulthandler` and Linux batch GDB backtraces. | Diagnostic infrastructure only. |

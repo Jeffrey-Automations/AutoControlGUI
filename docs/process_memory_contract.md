@@ -2,7 +2,7 @@
 
 This contract defines AutoControl's internal Windows background-observation seams: closed routing channels, attested read-only process memory, scoped read-only UI Automation (UIA), and Windows service-status/control adapters.
 
-> **Current status:** Verification uses injected native functions, synthetic buffers, hidden Python helpers, and one manual Windows 11 smoke check of the C fixtures. Full native acceptance, trusted runtime dependency delivery, and desktop noninterference proof remain incomplete under [Progress.md](../Progress.md). No arbitrary-address memory tool is exposed anywhere in the public API.
+> **Current status:** Verification covers injected native providers, synthetic PE32/PE32+ images, hidden Python helpers, and real Windows x64 + x86 (WOW64) execution of `memory_fixture.exe` (roundtrip, split/guard/noaccess/decommitted page layouts, fault matrix, handle/memory stability, and foreground noninterference). Independent deployment trust, real third-party application selection, non-Windows native acceptance, and 24-hour soak runs remain tracked in [Progress.md](../Progress.md). No arbitrary-address memory tool is exposed anywhere in the public API.
 
 ---
 
@@ -18,15 +18,15 @@ This contract defines AutoControl's internal Windows background-observation seam
 
 | Operation | Source and scope | Background requirement | Evidence and present state |
 |---|---|---|---|
-| Process/session identity | Retained OS handle, creation time, session and architecture; reviewed application attestor | Read/query/synchronize rights only; no privilege escalation | Typed calls and injected tests implemented; executable attestation and native acceptance pending |
-| UI state | UIA read-only element properties for an explicitly selected application | No Invoke, SetValue or focus change | Scoped reader and internal read-only managed adapter have injected/helper coverage; native deployment trust and acceptance pending |
+| Process/session identity | Retained OS handle, creation time, session and architecture; reviewed application attestor | Read/query/synchronize rights only; no privilege escalation | Typed calls, injected tests, and Windows x64/x86 owned-fixture native checks implemented; third-party attestors pending |
+| UI state | UIA read-only element properties for an explicitly selected application | No Invoke, SetValue or focus change | Scoped reader and read-only managed adapter tested via injected/helper suites and live COM fixture reads; deployment trust pending |
 | Browser state | Existing WebRunner managed DOM session and reviewed origins | Dedicated managed browser; no desktop input fallback | Existing browser path; this reader adds no browser access |
-| Fixture semantic state | Reviewed schema resolved for the retained fixture process identity | Bounded `VirtualQueryEx` / `ReadProcessMemory` provider; no writes | Typed provider and injected-call tests implemented; trusted resolver and native acceptance pending |
-| Application command | Each application's official API, CLI or IPC with scoped resources | Must independently prove no foreground/focus/mouse/input interference | Application selection and command adapter pending |
-| OS service operation | Specific approved service's management interface | Explicit service scope and independent status readback | Adapter and policy integration pending |
-| Completed background task | Fresh state or artifact verification under current runtime authority | Observation does not grant execution rights or replace a completion receipt | End-to-end M4/M5 integration pending |
+| Fixture semantic state | Reviewed schema resolved for the retained fixture process identity | Bounded `VirtualQueryEx` / `ReadProcessMemory` provider; no writes | Verified on Windows x64 and x86 (WOW64) across roundtrip, 4 page layouts, fault matrix, and handle stability; third-party app probes pending |
+| Application command | Each application's official API, CLI or IPC with scoped resources | Must independently prove no foreground/focus/mouse/input interference | Unified `BackgroundOperationSession`, `BackgroundDocumentAdapter`, `DesktopNoninterferenceMonitor`, and `ContinuousNoninterferenceWatcher` tested headlessly; third-party app adapters pending |
+| OS service operation | Specific approved service's management interface | Explicit service scope and independent status readback | Scoped SCM reader/controller, NT-upcase service locks, and `service_state` completion tested via injected/helper suites; native service acceptance pending |
+| Completed background task | Fresh state or artifact verification under current runtime authority | Observation does not grant execution rights or replace a completion receipt | `BackgroundOperationSession.verify`, `semantic`/`service_state` criteria, and `backend="background"` workflows tested headlessly; long-duration soak pending |
 
-This table is mirrored row-for-row as executable data in `je_auto_control/utils/process_memory/background_profile.py` (`WINDOWS_PROFILE`, verified by `test_process_memory_background_profile.py`). Desktop mouse, keyboard, focus, and foreground switching are **not** valid `Channel` values; pending or unknown operations fail closed as `unsupported` and never fall back to desktop input.
+This table is mirrored row-for-row as executable data in `je_auto_control/utils/process_memory/background_profile.py` (`WINDOWS_PROFILE`, alongside honest `MACOS_PROFILE` and `LINUX_PROFILE` via `profile_for_platform()`, verified by `test_process_memory_background_profile.py` and surfaced passively in `agent_runtime_readiness`). Desktop mouse, keyboard, focus, and foreground switching are **not** valid `Channel` values; pending, unsupported, or unknown operations fail closed as `unsupported` and never fall back to desktop input.
 
 ---
 
@@ -46,7 +46,7 @@ This table is mirrored row-for-row as executable data in `je_auto_control/utils/
 3. **Owned child launch:** `PopenLauncher` starts the binary via explicit `argv` (no `shell=True`, minimal system-only `PATH`, no host tokens/keys), measuring PID and birth time directly from `CreateProcess`'s handle.
 4. **Post-launch corroboration:** A second `WindowsImageObserver` verifies the child's image has the identical volume, 128-bit file ID, size, digest, PID, and birth time before minting a `ProcessIdentity`.
 
-> **Boundary:** `WindowsImageObserver` alone produces current image-file evidence—not loaded-code integrity or DLL/Python-source trust. `plan_pinned_image` / `guard_probe_image` additionally hash x64 PE32+ headers and executable sections (rejecting writable code sections or relocated protected bytes) on each observation, but do not prove live in-memory code or DLL integrity.
+> **Boundary:** `WindowsImageObserver` alone produces current image-file evidence—not loaded-code integrity or DLL/Python-source trust. `plan_pinned_image` / `guard_probe_image` additionally hash PE32+ (`x64`) and PE32 (`x86`) headers and executable sections on each observation (restoring loader-rewritten `ImageBase` and, for PE32 only, pinned non-overlapping `HIGHLOW` code relocations; rejecting writable code sections or any x64 code relocations), but do not prove third-party DLL integrity.
 
 ### Resolver view & semantic consistency
 - The reviewed resolver runs fresh on every observation as `resolve(identity, view)` using a single-use `view` (`view.read`, `view.main_module` via `K32EnumProcessModulesEx` / `K32GetModuleInformation`) charged to the same byte/region/deadline budget.
