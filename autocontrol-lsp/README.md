@@ -1,65 +1,56 @@
 # autocontrol-lsp
 
-Language server + VSCode extension for AutoControl action-JSON files
-(`AC_*` commands).
+A Language Server Protocol (LSP) server and VS Code extension for **AutoControl action-JSON files** (`AC_*` commands).
 
-This is a scaffold — the LSP server delivers **completion** for every
-known `AC_*` command name and **hover** for the command's docstring.
-Diagnostics (parameter validation), go-to-definition, and signature
-help are wired but stubbed; flesh them out in follow-up PRs.
+## Current status
 
-## Layout
+This package is a working scaffold:
 
-```
-autocontrol-lsp/
-├── README.md                — this file
-├── server/                  — Python LSP server (stdlib JSON-RPC over stdio)
-│   ├── server.py            — entry point: ``python -m server``
-│   ├── handlers.py          — initialize / completion / hover handlers
-│   └── commands.py          — AC_* discovery via importlib
-└── vscode/                  — VSCode extension manifest
-    ├── package.json         — extension metadata + activation events
-    └── src/extension.ts     — extension entry, launches the LSP server
-```
+- **Implemented:** command-name **completion** for every known `AC_*` command, **hover** documentation from live command docstrings, and file-scoped diagnostics.
+- **Planned:** parameter validation diagnostics, go-to-definition, and signature help.
 
-## Running the LSP server standalone
+## Quick start
+
+### Run the LSP server standalone
+
+Any LSP-capable editor (VS Code, Neovim, Helix, Emacs) can start the server over stdio:
 
 ```bash
-python -m autocontrol_lsp.server  # JSON-RPC over stdio
+python -m autocontrol_lsp.server
 ```
 
-Editors that speak LSP (VSCode, Neovim, Helix, Emacs) can be pointed
-at that command via their own client config.
-
-## Building the VSCode extension
+### Build & install the VS Code extension
 
 ```bash
 cd autocontrol-lsp/vscode
 npm install
-npm run build          # esbuild → dist/extension.js
-vsce package           # produces a .vsix
+npm run build          # bundles dist/extension.js via esbuild
+vsce package           # builds a .vsix package
 code --install-extension autocontrol-lsp-0.1.0.vsix
 ```
 
-The language server only diagnoses **action files**: documents whose
-absolute path matches one of the `autocontrolLsp.actionFiles` globs
-(default `**/*.ac.json` and `**/actions/**/*.json`). Other JSON and
-JSONC files such as `package.json`, `tsconfig.json` or a commented
-`settings.json` are left alone. Add your own patterns (for example
-`**/keyword/*.json`) and reload the window. The extension sends the
-setting as the `actionFiles` initialization option, and the server
-applies the same globs as a guard, so other LSP clients can pass
-`{"actionFiles": [...]}` too; without it the server uses the defaults.
+## Configuring which files are diagnosed
 
-## Why a sibling project
+To avoid flagging unrelated JSON files (`package.json`, `tsconfig.json`, `settings.json`), the server only analyzes files matching `autocontrolLsp.actionFiles`:
 
-The LSP server only needs `je_auto_control` to introspect the list of
-commands; it doesn't pull in PyQt or the platform mouse / keyboard
-backends. Keeping it in `autocontrol-lsp/` rather than
-`je_auto_control/utils/lsp/` keeps the import surface clean (the LSP
-process doesn't load the GUI, the GUI doesn't load the LSP).
+- **Default globs:** `**/*.ac.json` and `**/actions/**/*.json`
+- **Custom globs (VS Code):** add patterns such as `**/keyword/*.json` to `autocontrolLsp.actionFiles` and reload the window.
+- **Other LSP clients:** pass `{"actionFiles": [...]}` in `initializationOptions` (omitting it falls back to the defaults).
 
-When the scaffold matures, this directory can be lifted into a
-standalone Git repo (`autocontrol-lsp`) and published as both a
-PyPI package (`pip install autocontrol-lsp`) and a VSCode extension
-on the Marketplace.
+## Project layout
+
+```text
+autocontrol-lsp/
+├── README.md                # This file
+├── server/                  # Stdlib JSON-RPC LSP server (stdio)
+│   ├── server.py            # Entry point (`python -m server`)
+│   ├── handlers.py          # initialize, completion, and hover handlers
+│   └── commands.py          # Live AC_* command discovery via importlib
+└── vscode/                  # VS Code extension wrapper
+    ├── package.json         # Manifest, settings, and activation events
+    └── src/extension.ts     # Launches the Python LSP server
+```
+
+## Why it lives outside `je_auto_control/`
+
+The LSP server only inspects `je_auto_control` for command metadata—it does not need Qt or platform mouse/keyboard backends. Keeping it as a sibling directory isolates imports (the LSP never loads the GUI, and the GUI never loads the LSP) and makes it easy to publish independently as a PyPI package and VS Code Marketplace extension.

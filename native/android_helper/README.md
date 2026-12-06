@@ -1,51 +1,48 @@
-# Android device-side helper
+# Android Device-Side Helper
 
-`AndroidCommandLease` (in `je_auto_control/utils/agent_runtime/android_control.py`) asks for
-guarantees that only something running **on the device** can give: after a takeover, an expiry or
-a cancellation, an old writer must stop injecting; and every command must be settled by its own
-request id, the device's boot and the epoch it ran under, with input released and no remote write
-left queued. A host-side lock, an `adb shell` return code or a local process exit proves none of
-that. This helper is the device side of that contract.
+An on-device Android instrumentation helper that enforces **input fencing** and **per-command settlement** for AutoControl's managed Android lease contract (`AndroidCommandLease`).
 
-Status: **stage 4 of 4.** The fence ledger and protocol handler (`core/`, JVM unit tests) and the
-instrumentation app (`app/`, built into a debug APK) are built in CI
-(`.github/workflows/android-helper.yml`). The host side is `HelperControlProvider`
-(`je_auto_control/utils/agent_runtime/android_helper_provider.py`), with `AndroidHelperClient` speaking this
-protocol over ADB's `localabstract:` socket (no `adb forward` is created) and `GeteventSource` as the
-physical-input source. The CI `emulator` job runs `emulator_check.py` against an x86_64 emulator: boot
-identity, a tap settled `completed` with input released, a stale epoch refused, a long swipe fenced, and
-injected input (helper or `adb shell input`) absent from `getevent` while an emulator-forwarded key is
-present. No managed profile wires the provider in yet, and real-device acceptance stays deferred.
+## Why a device-side helper is needed
+
+Host-side locks, `adb shell` exit codes, or killing a local process cannot guarantee what happens on an Android device after a takeover, lease expiry, or cancellation. Running a small helper directly on the device provides two guarantees:
+
+1. **Epoch fencing:** Once the epoch advances, stale writers immediately stop injecting and any pressed pointers/keys are released.
+2. **Exact settlement:** Every command settles by its own `request_id`, device `boot_id`, and `epoch`, reporting whether input was released and the queue is empty.
+
+## Current status (Stage 4 of 4)
+
+- **Built & tested in CI** (`.github/workflows/android-helper.yml`):
+  - `core/` — JVM-tested fence ledger and protocol handler.
+  - `app/` — Debug instrumentation APK tested by the CI `emulator` job (`emulator_check.py` on x86_64) for boot identity, settled taps, stale-epoch refusal, mid-swipe fencing, and `getevent` separation of physical vs. injected input.
+- **Host integration:** Implemented in `HelperControlProvider` (`je_auto_control/utils/agent_runtime/android_helper_provider.py`), speaking this protocol over ADB's `localabstract:` socket (no `adb forward` needed) with `GeteventSource` for physical-input detection.
+- **Pending:** Real-device hardware acceptance (tracked in `Progress.md`).
+
+---
 
 ## Protocol (version 1)
 
-The helper runs as an instrumentation (`am instrument -w`) with `UiAutomation` access and listens on
-the abstract local socket `je_auto_control_helper`; the host reaches it with
-`adb forward tcp:<port> localabstract:je_auto_control_helper`. Requests and replies are one JSON
-object per line, at most 64 KiB. Identifiers are 32 lowercase hexadecimal characters.
+The helper runs via `am instrument -w` with `UiAutomation` privileges and listens on the abstract local socket `je_auto_control_helper` (accessible manually with `adb forward tcp:<port> localabstract:je_auto_control_helper`).
 
-| Request | Reply | Meaning |
-| --- | --- | --- |
-| `{"op":"hello"}` | `{"protocol":1,"boot_id":…,"helper_epoch":…,"epoch":…}` | `boot_id` is the kernel's `/proc/sys/kernel/random/boot_id`; `helper_epoch` is chosen when the instrumentation starts. |
-| `{"op":"fence","epoch":E}` | `{"epoch":E,"fenced":[ids…],"inflight":id\|null,"queue_empty":bool}` | From now on only commands under `E` run. Queued commands under an older epoch become `fenced`; an injecting one is told to stop between events and to release what it pressed. |
-| `{"op":"begin","id":I,"epoch":E,"command":{…}}` | `{"id":I,"accepted":bool,"reason":…}` | Refused when `E` is not the current epoch, `I` was seen before, or the queue is full. |
-| `{"op":"settle","id":I}` | `{"id":I,"boot_id":…,"epoch":E,"status":S,"input_released":bool,"queue_empty":bool}` | `S` is `queued`, `injecting`, `completed`, `rejected`, `fenced` or `failed`. Only `completed` with `input_released` certifies an effect. |
+- **Framing:** One JSON object per line, maximum **64 KiB**.
+- **IDs:** 32 lowercase hexadecimal characters.
+- **Monotonic epochs:** A command only ever runs under the epoch it began with; fencing is final and cannot move backward.
 
-A command never runs under an epoch other than the one it was begun with, and a fence is final:
-there is no request that moves the epoch back.
+| Request | Reply | Purpose |
+|---|---|---|
+| `{"op":"hello"}` | `{"protocol":1,"boot_id":…,"helper_epoch":…,"epoch":…}` | Returns kernel `/proc/sys/kernel/random/boot_id`, helper startup epoch, and current fence epoch. |
+| `{"op":"fence","epoch":E}` | `{"epoch":E,"fenced":[ids…],"inflight":id\|null,"queue_empty":bool}` | Advances fence to `E`; queued older commands become `fenced`, and any injecting command stops between events and releases pressed input. |
+| `{"op":"begin","id":I,"epoch":E,"command":{…}}` | `{"id":I,"accepted":bool,"reason":…}` | Enqueues a bounded `tap`, `swipe`, or `key` command. Refused if `E` is stale, `I` was already seen, or the queue is full. |
+| `{"op":"settle","id":I}` | `{"id":I,"boot_id":…,"epoch":E,"status":S,"input_released":bool,"queue_empty":bool}` | Reports status (`queued`, `injecting`, `completed`, `rejected`, `fenced`, `failed`). Only `completed` with `input_released: true` certifies an effect. |
 
-## Layout
+---
 
-- `core/` — `FenceLedger`, the pure Kotlin state machine every request goes through, and
-  `ProtocolHandler`, which turns one decoded request into one reply and accepts only the closed,
-  bounded `tap`, `swipe` and `key` command shapes; no Android dependency, so both are tested on the JVM.
-  `queue_empty` is true only when nothing is queued **and** nothing is still injecting.
-  Commands are fenced by a generation that never repeats, so fencing back to a retired epoch value
-  cannot revive a command still injecting under it. `PointerGesture` runs a tap or swipe and fails it
-  on the first refused DOWN, MOVE or UP, cancelling the pointer where it got to; `ClientLoop` serves
-  one client at a time and treats a client's I/O error as that client's alone.
-- `app/` — the instrumentation: `HelperServer` serves the abstract socket to a shell or root peer only
-  (an abstract socket has no file permissions, so any app could otherwise connect) and bounds each line;
-  `Injector` is the only writer and, between events, releases what it pressed once a fence overtakes it.
-- `settings.gradle.kts`, `build.gradle.kts` — Gradle build; CI provides Gradle, the JDK and the
-  Android SDK (compileSdk 35, minSdk 26, AGP 8.7.3).
+## Directory layout
+
+- **`core/`** — Pure Kotlin, Android-free state machine tested on the JVM:
+  - `FenceLedger`: monotonically tracks generations so fencing back to a retired value cannot revive an in-flight command; `queue_empty` is true only when nothing is queued *and* nothing is injecting.
+  - `ProtocolHandler`: validates closed, bounded `tap`, `swipe`, and `key` shapes.
+  - `PointerGesture` & `ClientLoop`: aborts gestures cleanly on the first refused DOWN/MOVE/UP event and isolates per-client I/O errors.
+- **`app/`** — Android instrumentation package:
+  - `HelperServer`: restricts abstract socket access to `shell` or `root` peers and enforces line-size limits.
+  - `Injector`: sole event writer; checks fence state between events and releases held input on takeover.
+- **`settings.gradle.kts`, `build.gradle.kts`** — Gradle build configuration (`compileSdk 35`, `minSdk 26`, AGP `8.7.3`).

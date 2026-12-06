@@ -1,6 +1,10 @@
-# Fixed-frame locator comparison
+# Self-Healing Fixed-Frame Locator Benchmark
 
-Run from the repository root with the project's Python environment:
+An offline, deterministic regression benchmark for comparing image-template and VLM locator versions against fixed screenshots—without sending input, capturing the live screen, or calling external networks.
+
+## Quick start
+
+Run from the repository root using the project's Python environment:
 
 ```python
 from je_auto_control import evaluate_healing_manifest, write_healing_report
@@ -10,21 +14,83 @@ write_healing_report(report, "locator-comparison.json")
 write_healing_report(report, "locator-comparison.html")
 ```
 
-The five synthetic PNG samples cover an old template, a changed template, a negative origin with 2× scale and a region, an expected miss, and an unlabelled frame. `acceptance.json` fixes the expected populations: old 2/4 correct, new 3/4, one unknown each, no false positives. This tiny regression dataset does not establish accuracy on real applications. Rebuild its PNGs with `python benchmarks/self_healing/build_fixtures.py`; `Random` seeds and pixel dimensions are fixed.
+You can run the same evaluation from any other AutoControl surface:
 
-The same report is available through `AC_self_heal_evaluate` with `{"path":"benchmarks/self_healing/dataset.json"}`, MCP `ac_self_heal_evaluate`, Script Builder, and **Self-Healing → Version comparison**. The CLI can execute an action JSON file containing that command. GUI operations live in Actions; comparison runs in a cancellable worker and changing the manifest discards old results. JSON and standalone HTML exports contain case labels, coordinates, frame hashes and run/step provenance, but no PNG payloads.
+- **JSON / Executor:** `["AC_self_heal_evaluate", {"path": "benchmarks/self_healing/dataset.json"}]`
+- **MCP:** `ac_self_heal_evaluate`
+- **CLI:** execute a JSON action file containing `AC_self_heal_evaluate`
+- **GUI:** **Self-Healing → Version comparison** (commands live in the **Actions** menu; runs in a cancellable background worker)
 
-Manifest schema 1 requires `samples` and `versions`. A sample has `id`, relative `frame`, optional `expected_box`, `expected_miss`, `origin`, `scale`, `region`, `run_id`, `step_id`. Boxes are half-open `[left, top, right, bottom]` in logical screen units; `scale` is pixels per logical unit. A box and expected miss cannot coexist. No label means unknown. Region pixels are cropped identically for both strategies; transformed pointer coordinates are floored. A version has a relative `template` PNG and optional `threshold` (default 0.9). Absolute assets, directory traversal and symlink escapes are refused. Explicit/enclosing path policies intersect. Limits: 1 MiB manifest, 16 MiB/16 million pixels per PNG, 64 MiB encoded assets total, 500 samples, 32 versions and 10,000 sample/version pairs. Unknown fields, duplicate JSON keys, invalid numbers and constant templates fail explicitly. No capture, input or network backend is selected by this manifest operation.
+Exported JSON and standalone HTML reports include case labels, coordinates, frame hashes, and run/step provenance—never raw PNG payloads.
 
-For custom Python comparisons, use `EvaluationSample`, `TemplateFrameLocator` and `evaluate_locators(samples, versions)`. `VLMFrameLocator` requires an explicitly supplied `VLMBackend`; it never calls `get_backend`. Its coordinates are local PNG pixels and use the same region/origin/scale transform. An optional template fallback receives the identical immutable sample. Tests use a controlled backend; no paid service acceptance is claimed. Backend exceptions and cancellation propagate without becoming misses or partial reports.
+---
 
-Every ratio includes numerator, denominator and a null value for an empty eligible population:
+## Synthetic dataset & acceptance baseline
+
+The bundled dataset (`dataset.json`) contains **5 synthetic PNG frames** covering:
+
+1. An original template match
+2. A changed template match
+3. A negative-origin screen with `2×` scale and a cropped region
+4. An expected miss
+5. An unlabelled frame
+
+`acceptance.json` pins the expected populations: **old template 2/4 correct**, **new template 3/4 correct**, **1 unknown each**, and **0 false positives**. Rebuild the fixtures deterministically with:
+
+```bash
+python benchmarks/self_healing/build_fixtures.py
+```
+
+> **Scope note:** This tiny synthetic dataset is a regression test for the evaluation pipeline, not a benchmark of real-world application accuracy or latency improvements.
+
+---
+
+## Manifest schema & safety limits
+
+Manifest **schema 1** requires `samples` and `versions`:
+
+- **Sample fields:** `id`, relative `frame` PNG path, optional `expected_box` (half-open `[left, top, right, bottom]` in logical screen units), optional `expected_miss`, `origin`, `scale` (pixels per logical unit), `region`, `run_id`, and `step_id`.
+  - `expected_box` and `expected_miss` are mutually exclusive; omitting both marks the sample as *unknown*.
+  - Cropping and coordinate transforms are applied identically across all strategies, with pointer coordinates floored.
+- **Version fields:** relative `template` PNG path and optional `threshold` (default `0.9`).
+
+### Validation & resource limits
+
+| Limit | Maximum |
+|---|---|
+| Manifest file size | 1 MiB |
+| Single PNG size / pixels | 16 MiB / 16 million pixels |
+| Total encoded assets | 64 MiB |
+| Samples / versions / pairs | 500 samples / 32 versions / 10,000 pairs |
+
+Absolute paths, `..` traversal, symlink escapes, unknown fields, duplicate JSON keys, invalid numbers, and constant-colour templates are rejected explicitly.
+
+---
+
+## Custom Python comparisons
+
+Use `EvaluationSample`, `TemplateFrameLocator`, `VLMFrameLocator`, and `evaluate_locators(samples, versions)` for programmatic evaluations:
+
+- `VLMFrameLocator` requires an explicitly supplied `VLMBackend` (it never calls `get_backend()`).
+- Optional template fallbacks receive the exact same immutable sample.
+- Backend exceptions and cancellation propagate immediately rather than turning into misses or partial reports.
+
+---
+
+## Metrics reference
+
+Every ratio reports its numerator, denominator, and `null` when the eligible population is empty:
 
 | Metric | Numerator | Denominator |
-| --- | --- | --- |
-| Accuracy | Correct point in labelled box, or a correct expected miss | Labelled samples |
-| False positive | Wrong detected point or unexpected detection | Labelled samples returning coordinates |
-| Recovery | Correct detected point **and** explicit `verified=True` | Fallback attempts with a known label and explicit verification result |
-| Image hit / fallback / miss | Corresponding observed strategy outcome | All attempts |
+|---|---|---|
+| **Accuracy** | Point inside `expected_box`, or correct expected miss | Labelled samples |
+| **False positive** | Wrong detected point or unexpected detection | Labelled samples that returned coordinates |
+| **Recovery** | Correct detected point **and** explicit `verified=True` | Fallback attempts with both a known label and explicit verification |
+| **Image hit / fallback / miss** | Observed outcome for that strategy | All attempts |
 
-Unlabelled samples never count as correct. A model point or an expected miss cannot count as recovery. Missing labels/verification remain explicit unknowns. `verification_unknown` counts fallback attempts missing either a ground-truth label or an explicit verification result; `unknown` counts unlabelled samples independently. Verification is evidence supplied by the caller; these offline adapters never perform an operation or invent verification. Optional costs are USD, with the known-cost population shown; unavailable costs stay null. p50/p95 use linearly interpolated wall time across the samples, including PNG decoding and initial lazy imports, with no warm-up or machine-normalization. These small samples do not support a latency improvement claim. Per-strategy timings retain nested fallback names. Reports mask already-resolved run-local secret strings without changing caller inputs.
+### Interpreting results
+
+- **Unknowns stay explicit:** Unlabelled samples never count as correct. `unknown` counts unlabelled samples; `verification_unknown` counts fallback attempts missing either a ground-truth label or an explicit verification result.
+- **Verification is caller-supplied:** Offline adapters never click or fabricate verification.
+- **Cost & timing:** Optional costs are reported in USD alongside known-cost population counts (`null` when unavailable). `p50`/`p95` linearly interpolate wall time across samples (including PNG decoding and lazy imports) without warm-up or machine normalization.
+- **Secret masking:** Reports automatically mask already-resolved run-local secrets without mutating caller inputs.

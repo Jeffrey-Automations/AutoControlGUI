@@ -11,73 +11,74 @@ Requirements
 Basic Installation
 ==================
 
-Install AutoControl from PyPI:
+Install the core headless package from PyPI:
 
 .. code-block:: bash
 
    pip install je_auto_control
 
-On X11, plain ``import je_auto_control`` opens no display or input device and starts
-no keyboard listener. Desktop operations acquire resources when called. Explicit
-``keyboard_keys_table`` access or ``get_keyboard_keys_table()`` resolves actual server
-keycodes and requires an X connection. Wildcard imports that request the table also
-resolve it. A key-state check or recording request starts observation; events before
-that request are not captured. Stopping recording before it starts acquires nothing.
-Import success alone does not establish Linux agent desktop authority.
+Importing ``je_auto_control`` never loads Qt. On Linux X11, plain import opens no X display,
+selects no ``uinput`` device, and starts no keyboard listener until you run an operation or
+explicitly access ``keyboard_keys_table`` / ``get_keyboard_keys_table()``.
 
-With GUI Support
-================
+With Desktop GUI Support
+========================
 
-To use the built-in PySide6 graphical interface:
+Install the optional PySide6 workspace:
 
 .. code-block:: bash
 
-   pip install je_auto_control[gui]
+   pip install "je_auto_control[gui]"
+
+Launch it from Python:
+
+.. code-block:: bash
+
+   python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
+
+.. note::
+
+   While the desktop window is open, cyclic garbage collection is paused and run on a GUI-thread
+   timer (and restored on exit) to prevent a PySide6 6.12 deferred-deletion abort on worker
+   threads. Headless scripts are unaffected.
+
+Optional Extras
+===============
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Extra
+     - Enables
+   * - ``gui``
+     - PySide6 desktop workspace (searchable Home tab, lazy-loaded tabs, Script Builder, Remote Desktop)
+   * - ``webrtc``
+     - WebRTC remote desktop and USB passthrough (``aiortc``, ``av``)
+   * - ``signaling``
+     - Standalone signaling and config-sync server (``fastapi``, ``uvicorn``)
+   * - ``discovery``
+     - mDNS / Zeroconf LAN host discovery
+   * - ``pdf`` / ``office``
+     - PDF, Excel, Word, and PowerPoint document reading
+   * - ``fuzzy`` / ``locale``
+     - ``rapidfuzz`` matching and ``babel`` locale parsing
+   * - ``s3`` / ``audio``
+     - S3 artifact storage and system volume control
+   * - ``accessibility``
+     - Native Windows UI Automation (``comtypes``; Windows only)
 
 Linux Prerequisites
 ===================
 
-On Linux, install the following system packages **before** installing AutoControl:
+On Debian/Ubuntu, install build prerequisites before installing AutoControl:
 
 .. code-block:: bash
 
    sudo apt-get install cmake libssl-dev
 
-Raspberry Pi
-============
-
-On Raspberry Pi (3B / 4B), install the following:
-
-.. code-block:: bash
-
-   sudo apt-get install python3
-   pip3 install je_auto_control
-   sudo apt-get install libcblas-dev libhdf5-dev libhdf5-serial-dev
-   sudo apt-get install libatlas-base-dev libjasper-dev
-   sudo apt-get install libqtgui4 libqt4-test
-   pip3 install -U pillow numpy
-
-Dependencies
-============
-
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-
-   * - Package
-     - Purpose
-   * - ``je_open_cv``
-     - Image recognition (OpenCV template matching)
-   * - ``pillow``
-     - Screenshot capture
-   * - ``mss``
-     - Fast multi-monitor screenshot
-   * - ``pyobjc``
-     - macOS backend (auto-installed on macOS)
-   * - ``python-Xlib``
-     - Linux X11 backend (auto-installed on Linux)
-   * - ``PySide6``
-     - GUI application (optional, install with ``[gui]``)
+For Wayland screen capture, install your compositor's screenshot tool (``grim``,
+``gnome-screenshot``, or ``spectacle``) or ensure ``xdg-desktop-portal`` is running.
 
 Platform Support
 ================
@@ -92,21 +93,25 @@ Platform Support
      - Notes
    * - Windows 10 / 11
      - Supported
-     - Win32 API (ctypes)
-     - Full feature support
+     - Win32 ctypes (+ optional Interception)
+     - Full support. On Windows ARM64, ``cryptography`` has no prebuilt wheel at the security floor; all other features (including OpenCV image matching) work.
    * - macOS 10.15+
      - Supported
      - pyobjc / Quartz
-     - Action recording not available; ``send_key_event_to_window`` / ``send_mouse_event_to_window`` not supported
+     - Input, capture, window management, and Quartz event-tap recording (requires Accessibility permission).
    * - Linux (X11)
      - Supported
-     - python-Xlib
-     - Full feature support
+     - python-Xlib (+ optional ``uinput``)
+     - Full support including AT-SPI2 accessibility and EWMH window management.
    * - Linux (Wayland)
-     - Not supported
-     - --
-     - May be added in a future release
-   * - Raspberry Pi 3B / 4B
-     - Supported
+     - Supported (input & capture)
+     - ``libei`` / portal (or ``ydotool`` / ``wtype``) + capture tool
+     - Window management is unavailable by protocol design; global recording requires opt-in ``evdev`` or X11.
+   * - FreeBSD / BSDs
+     - Supported (X11)
      - python-Xlib
-     - Runs on X11
+     - Input, recording, and window management work directly; capture/image/crypto need ports builds.
+   * - Android / iOS
+     - Experimental
+     - ADB / ``uiautomator2``, WebDriverAgent / ``simctl``
+     - See :doc:`../Eng/doc/mobile/mobile_doc`.

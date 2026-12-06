@@ -1,179 +1,161 @@
-# Agents and integrations
+# AI Agent、MCP 与服务器集成
 
-[README](../../../README/README_zh-CN.md) · [Documentation](../../README.md)
+[README](../../../README/README_zh-CN.md) · [文档总索引](../../README.md)
 
 ## AI Agent 与 Computer Use
 
-**AutoControl 是开源、跨平台的 computer-use 与 GUI 自动化框架。**
+**AutoControl** 是一套开源、跨平台的电脑操作（Computer-Use）与 GUI 自动化框架。当 AI Agent 需要操作真实桌面界面——包括原生软件、浏览器窗口、远程桌面或移动设备，而不仅仅是网页 DOM / API 时——即可选用 AutoControl。
 
-当 AI agent 需要操作真实桌面、原生应用程序、真实浏览器窗口、远程桌面或移动设备，而不只是操作浏览器 DOM/API 时，使用 AutoControl。
+稳健的 Agent 执行循环包含六个步骤：
 
-### 何时选择 AutoControl
+**观察（observe）→ 定位（identify）→ 操作（act）→ 等待（wait）→ 验证（verify）→ 恢复（recover）**
 
-- 真实鼠标与键盘输入
-- 屏幕截图与坐标操作
-- OCR 与原生无障碍树
-- 图像／模板匹配
-- Vision-Language Model UI 定位
-- Anchor 与 self-healing locator
-- 跨平台桌面／移动设备自动化
-- JSON 动作文件
-- MCP computer use
+另请参阅 [AI.md](../../../AI.md)，其中包含 MCP 客户端配置示例、工具挑选建议与安全指南。
 
-建议的 agent loop：
-
-**observe → identify → act → wait → verify → recover**
-
-完整的 [AI Agent 指南](../../../AI.md) 提供 MCP 配置、工具选择、OpenAI 集成、安全性与 computer-use 关键词。
-
-### AI-friendly MCP
+### 快速启动 MCP 服务器
 
 ```bash
 pip install je_auto_control
 je_auto_control_mcp
 ```
 
-MCP 提供完整的 `ac_*` 工具，以及 `click`、`type`、`screenshot`、`find_text`、`click_text`、`drag`、`focus_window`、`wait_image` 等短名称 alias。
+常用启动模式：
 
-只做检查：
-
-```bash
-je_auto_control_mcp --read-only
-```
-
-只需要 canonical `ac_*` 名称：
-
-```bash
-JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp
-```
-
-OpenAI agent 请使用 `export_openai_tools(only=[...])` 提供聚焦工具集，不要一次提供整个 AutoControl 命令目录。
-
-### 不碰屏幕测试应用程序：背景回归测试
-
-agent 可以不用用户的屏幕测试桌面应用程序：`ac_background_desktop_*` 开一个隐藏桌面（Windows；Linux 是 Xvfb
-显示器），在上面操作程序；`ac_background_regression`（`AC_background_regression`、`run_background_regression`）
-按 JSON 规格跑完一整轮回归测试：启动程序、让 agent 只用背景窗口工具操作、把程序录成 `recording.mp4`，
-再检查 agent 的判定，并拿视频、控件、步骤与画面跟 baseline 比对。报告、`steps.mp4` 与 `trajectory.jsonl`
-都写在这一轮的文件夹里。
-
-- **程序的所有窗口。** 对话框、菜单和附属窗口都按主窗口的画框合成一张画面并录进视频；点击发给那一点上显示的窗口，
-  按键发给打开着的对话框。只看得到、也只碰得到这一轮启动的程序的窗口。
-- **程序可以被关掉。** 关掉后画面会写明窗口已关闭，之后的操作记为那一步的错误，这一轮仍然报告每一步。
-  `"checks": {"program_exits": true}` 要求结束时程序已经退出（`false` 则要求仍在运行）。
-- **agent 的判定。** 只有 agent 以 `{"stop": true, "success": true, "message": ...}` 停止时，`drive` 才通过；
-  `"success": false`，或模型停止时没给 `success`，都算失败。每个决定可以带一段简短的 `note`（看到了什么、打算做什么），
-  之后的回合会再交给模型看，trajectory 也会记下来。
-- **投递的输入能做到什么。** 点击 Win32、WinForms、Tk 和 Qt 的控件、标题栏按钮、菜单栏以及 Qt 弹出菜单的菜单项；
-  文字、按键和组合键，包括 Qt 的窗口快捷键。不能悬停、拖动，也没有滚轮。
-
-一轮测试的 agent 默认通过模型自己的 CLI 非交互模式询问，而不是 API：
-
-| `backend` | 运行 | 窗口画面怎么给 |
+| 模式 | 命令 | 适用场景 |
 |---|---|---|
-| `anthropic`（默认） | `claude -p`（Claude Code） | stdin 上的图像块；不给它任何工具 |
-| `openai` | `codex exec` | `--image`，只读沙箱 |
-| `google` | `agy -p`（Antigravity CLI） | 它用自己的文件查看器打开的文件；plan 模式，禁止执行命令与写文件 |
+| **标准模式（stdio）** | `je_auto_control_mcp` | Claude Desktop、Claude Code 与本地 MCP 客户端。包含规范 `ac_*` 工具与短别名（`click`、`type`、`screenshot`、`find_text`、`click_text`、`drag`、`focus_window`、`wait_image`）。 |
+| **只读模式** | `je_auto_control_mcp --read-only` | 仅检查类客户端；移除所有修改/破坏性工具并禁止截图落盘与 VLM 分支。 |
+| **仅规范名称** | `JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp` | 仅需 `ac_*` 规范名称、不需要别名的客户端。 |
+| **渐进披露模式** | `je_auto_control_mcp --tool-mode progressive` | 初始仅暴露 5 个发现控制工具（`ac_mcp_tool_search`、`ac_mcp_tool_schema`、`ac_mcp_tools_enable/disable/state`），初始列表体积减少约 99%。 |
+| **静态工具集** | `je_auto_control_mcp --tool-mode static --tool-profile ac_screen_size,ac_list_windows` | 供不刷新工具列表的客户端使用固定精简工具集。 |
 
-每个 CLI 用它自己的登录，所以要先安装并登录一次；写 `"via": "api"` 则改用 Anthropic 或 OpenAI 的 API。
-无论画面怎么缩放，每个后端交给模型的控件列表和先前步骤的 `x`／`y`，都是它收到的那张画面的像素。
-`CliAgentBackend` 也能给其他 `AgentLoop` 使用。以 `update_baseline` 记下的一轮，之后可以用 `"replay"`
-无需模型重放。详见[背景桌面](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)。
-
-### 项目识别
-
-**项目：** AutoControl<br>
-**Repository：** `Integration-Automation/AutoControlGUI`<br>
-**Python package / PyPI：** `je_auto_control`<br>
-**MCP command：** `je_auto_control_mcp`
-
+集成 **OpenAI Chat Completions** 时，请使用 `export_openai_tools(only=[...])` 仅导出所需工具白名单，既满足接口数量限制又遵循最小权限原则。
 
 ---
 
+## 后台桌面与自动化回归测试
 
-## 服务器与集成
+Agent 可以在完全不碰你的光标、键盘焦点和可见屏幕的前提下测试桌面应用：
+
+- **交互式后台桌面：** `BackgroundDesktop`（`AC_background_desktop_*`、MCP `ac_background_desktop_*`、GUI **后台桌面**标签页）在 Windows 上创建隐藏桌面或屏外停放区，或在 Linux 上启动带随机 cookie 的独立 Xvfb 显示器。支持 GDI / UIA 抓图、窗口消息输入、Chromium（`chromium=True`）与 Electron（`electron=True`）DevTools 控制，以及 OpenGL / Direct3D 9–12 / Vulkan（32/64 位与 HDR）程序内部抓帧。
+- **规格驱动回归测试：** `run_background_regression`（`AC_background_regression`、MCP `ac_background_regression`、GUI **后台桌面 → Actions → 从规格文件运行回归测试**）按 JSON 规格完成整轮回归测试：
+  1. 在独立桌面启动待测程序，将其全部窗口（含对话框与弹出菜单）合成单张画面并录制为 `recording.mp4`。
+  2. 让 Agent 仅使用绑定该桌面的后台窗口工具操作应用，每步提供画面、像素对齐的控件列表以及前几步记录的 `note`。
+  3. 校验 Agent 显式判定成功（`{"stop": true, "success": true}`）、视频可播放且非空白、控件包含预期文本、步骤符合 rubric、画面与 baseline 匹配，以及可选的 `program_exits` 检查。
+  4. 输出 `steps.mp4`、`trajectory.jsonl`、逐步截图、差异图与 `report.json`。首次配合 `update_baseline=true` 录下基线后，后续可用 `"replay"` 不依赖模型确定性回放。
+
+### 默认 CLI 模型后端
+
+回归测试默认调用已安装的模型 CLI 非交互打印模式（各自使用自身登录态；设置 `"via": "api"` 可改走 Anthropic / OpenAI API，或提供固定 `decisions` 实现无模型运行）：
+
+| `backend` | 调用命令 | 画面传递方式 |
+|---|---|---|
+| `anthropic` *（默认）* | `claude -p`（Claude Code） | 通过 stdin 发送图片块，无外部工具 |
+| `openai` | `codex exec` | 以 `--image` 在只读沙箱中运行 |
+| `google` | `agy -p`（Antigravity CLI） | 在 plan 模式读取图片文件，禁止命令与写文件 |
+
+详细模式对比、限制与规格示例见[后台桌面文档](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)。
+
+---
+
+## 服务器与生态集成
+
+所有服务器默认绑定 `127.0.0.1`，除非显式配置否则不对外监听。
 
 | 接口 | 启动方式 | 说明 |
 |---|---|---|
-| **MCP 服务器** | `je_auto_control_mcp`（stdio）或 `AC_start_mcp_http_server` | 836 个工具，供 Claude Desktop／Claude Code／自定义 tool loop 使用：完整的 `ac_*` 工具接口，以及常用 GUI 操作的短名称 alias。除了以 `initialize` 握手的各版协议，也支持无状态的 MCP 2026-07-28。Bearer 认证、TLS、审计日志、限流、插件热重载、CI 假后端。 |
-| **REST API** | `je_auto_control start-rest` | Bearer token、按 IP 限流与锁定、SQLite 审计 hook、`/metrics`、`/openapi.json`、`/docs` Swagger UI、`/dashboard`。 |
-| **TCP socket 服务器** | `je_auto_control start-server` | 先以 `AUTH <token>` 握手（见下文），再发送以换行分隔的 JSON 动作列表。默认绑定 `127.0.0.1`。 |
-| **pytest 插件** | 安装后自动生效 | 提供 fixture 与供 pytest-bdd／behave 使用的 Gherkin step library。 |
-| **语言服务器** | `python -m autocontrol_lsp.server` | 为 `AC_*` 动作 JSON 提供补全与诊断，命令清单直接取自运行期的命令表。 |
-| **远程桌面** | `RemoteDesktopHost` 或 GUI | TCP、WebSocket 或 WebRTC；TOTP、信任列表、TURN 配置、文件／剪贴板／音频同步。 |
+| **MCP 服务器** | `je_auto_control_mcp`（stdio）/ `AC_start_mcp_http_server` | 提供 836 个工具（`ac_*` 规范名与短别名），兼容握手版 MCP（`2024-11-05`–`2025-11-25`）与无状态 `2026-07-28`，支持 Bearer / RBAC 鉴权、TLS、审计日志、限流、取消、插件热加载与 CI 假后端。 |
+| **REST API** | `je_auto_control start-rest` | Bearer / RBAC 鉴权、按 IP 限流与锁定、SQLite 审计、`/metrics`、`/openapi.json`、`/docs` Swagger UI 与 `/dashboard`。 |
+| **TCP Socket 服务器** | `je_auto_control start-server` | 默认端口 `9938`，按行分隔 JSON 动作列表，连接须先完成 `AUTH <token>` 握手。 |
+| **pytest 插件** | 安装自动注册 | 提供测试 fixture 与 `pytest-bdd` / `behave` 的 Gherkin 步骤库。 |
+| **语言服务器（LSP）** | `python -m autocontrol_lsp.server` | 基于实时命令表为动作 JSON 提供 `AC_*` 补全、悬停文档与诊断。 |
+| **远程桌面** | `RemoteDesktopHost` / GUI | 支持 TCP、WebSocket、WebRTC，以及 TOTP、信任列表、TURN 与文件/剪贴板/音频同步。 |
 
-除非明确指定，所有服务器都绑定在 `127.0.0.1`。
+### TCP Socket 服务器认证机制
 
-**TCP socket 服务器验证。** 每条连接的第一行必须是 `AUTH <token>`；服务器回 `AUTH_OK`，之后照旧读取一条指令。没有先验证就发送的指令（包括 `quit_server`）会以 `authentication required` 拒绝，不会执行。
+连接 `je_auto_control start-server` 时，第一行必须发送 `AUTH <token>` 并等待 `AUTH_OK` 后才能执行命令（包括 `quit_server`）：
 
-- **服务器 token**（RBAC 关闭）：`start_autocontrol_socket_server(token=...)`／`--token`，否则 `JE_AUTOCONTROL_SOCKET_TOKEN`，再否则随机生成 `secrets.token_urlsafe(32)`。它以原子方式写入 `~/.je_auto_control/socket_server_<port>.token`（可用 `--token-file`／`token_path` 改路径），只有所有者能读（POSIX 为 0600，Windows 为只列当前用户的访问控制列表），服务器关闭时删除。CLI 只打印路径，不打印 token。
-- **RBAC 开启**（`JE_AUTOCONTROL_RBAC_USERS`）：只接受用户的 token；服务器 token 会被拒，也不写文件。每个指令以该用户的角色执行：动作列表需要 `drive_input`，执行前整份检查；嵌套的动作文件由执行器检查；`quit_server` 需要 `manage_hosts`。
-- **限制：** 10 秒内必须完成验证；每条连接错 3 次 token 即关闭；失败尝试按客户端地址限流（一分钟内失败 8 次后，错误 token 会收到 `too many failed attempts`；正确 token 永远不会被锁住）。
-- **关闭验证：** `--no-auth`／`require_auth=False` 保留不验证的协议，并记录警告：任何连得到服务器的进程都能执行任何指令。
+- **服务器令牌（未开 RBAC）：** 依次读取 `--token`、`JE_AUTOCONTROL_SOCKET_TOKEN`，否则生成随机 `secrets.token_urlsafe(32)` 并以仅所有者可读权限写入 `~/.je_auto_control/socket_server_<port>.token`（可用 `--token-file` 覆盖，停止时自动删除）。
+- **开启 RBAC（`JE_AUTOCONTROL_RBAC_USERS`）：** 仅接受用户个人令牌；执行动作需 `drive_input`，`quit_server` 需 `manage_hosts`。
+- **防暴力破解：** 认证超时 10 秒、每连接最多尝试 3 次、按来源地址每分钟失败 8 次触发限流（有效令牌永不锁定）。
+- **关闭认证：** `--no-auth` / `require_auth=False` 会记录警告并恢复无认证协议。
 
-客户端辅助函数会替你读取 token：
+在 Python 中调用 `send_socket_command(...)` 会自动读取令牌并完成认证：
 
 ```python
 import je_auto_control as ac
 
-print(ac.send_socket_command([["AC_screen_size"]], port=9938))  # token 文件，或 JE_AUTOCONTROL_SOCKET_TOKEN
-ac.send_socket_command("quit_server", port=9938, token="<RBAC 下某位 admin 的 token>")
+print(ac.send_socket_command([["AC_screen_size"]], port=9938))
+ac.send_socket_command("quit_server", port=9938, token="<admin-token>")
 ```
 
-自行打开 socket 的客户端可用 `read_socket_token(port)` 与 `authenticate_connection(connection, stream, token)`。现有客户端必须先发送 `AUTH <token>` 并在读取回复前读掉 `AUTH_OK` 那一行，或改以 `--no-auth` 启动服务器。
-**HTTP 上的 resource 订阅。** 在 MCP 的 HTTP 传输上，握手时代的 `resources/subscribe` 属于发送它的 session：请带上 `initialize` 返回的 `Mcp-Session-Id`，并打开该 session 常驻的 `GET` 流（`Accept: text/event-stream`）来接收 `notifications/resources/updated`。每个 session 各自持有订阅；session 没有打开流时到达的更新会被丢弃；结束 session（`DELETE`、空闲清除或被挤出）会释放它们。没有 session 的请求没有可送达的流，所以 `resources/subscribe` 以 JSON-RPC 错误 `-32600` 拒绝，而不是返回 `{}`。无状态 2026-07-28 的客户端使用 `subscriptions/listen`；stdio 传输不变。
+*（独立 driver 二进制不再提交到仓库；CI 通过 Nuitka 构建并随 GitHub Release 发布，本地可用 `python autocontrol_driver/build_driver.py` 构建。）*
 
-MCP 窗口状态工具 `ac_window_minimize`、`ac_window_maximize` 与 `ac_window_restore` 在后端接受请求时返回窗口 handle，被拒绝时回复 `isError: true`（包括 handle 失效或激活请求被拒）。Win32 原始 `ShowWindow` 的先前可见性由后端规范化处理。
+### MCP HTTP 关键行为
 
-**包闸门。** `AC_add_package_to_executor` 与 `AC_add_package_to_callback_executor` 会导入 Python 包并把成员注册成命令，所以从上面任何一个入口送来的动作列表都可能加载 `os` 或 `subprocess`。没有被放行的包不会加载：不在允许清单上的包在导入前就被拒绝，该动作以 `AutoControlExecuteActionException` 失败。放行包（含子模块）的方式：在 Python 里调用 `executor.allow_packages("name", …)`；对所有入口——两个 CLI、socket／REST／MCP 服务器与调度器——设置环境变量 `JE_AUTOCONTROL_ALLOWED_PACKAGES`（以逗号分隔的名称，进程启动时读取）；或只对一次 CLI 执行使用 `je_auto_control run script.json --allow-package NAME`（可重复）。`executor.set_allow_arbitrary_packages(True)` 会对所有包打开闸门，也就是先前版本的默认行为（当时会发 `DeprecationWarning`）。这些都不是 `AC_*` 命令，所以动作列表不能自己打开闸门。
+- **可取消的工具调用：** 每次 `tools/call` 均作为可停止的 `mcp-…` 运行。收到 `notifications/cancelled`（返回 `-32800`）或 `ac_stop_execution` 时，会中止后续动作列表、唤醒轮询与手势延迟、终止 `ac_shell` 进程树、关闭在途 HTTP socket，并停止等待耗时的图像 / OCR / VLM / 无障碍树扫描。
+- **HTTP 资源订阅：** `resources/subscribe` 绑定发起方的 `Mcp-Session-Id`，通过该会话常驻的 `GET` SSE 流推送 `notifications/resources/updated`（无流打开时丢弃，无会话返回 `-32600`）。无状态 `2026-07-28` 客户端改用 `subscriptions/listen`。
+- **窗口状态工具：** `ac_window_minimize`、`ac_window_maximize` 与 `ac_window_restore` 接受时返回窗口句柄，后端拒绝时返回 `isError: true`。
 
-**可选的加固设置。** 下列各项在设置之前都是关闭的，没设置的服务器行为与先前相同。`JE_AUTOCONTROL_RBAC_USERS=<用户文件>` 让 REST API 与 MCP HTTP 传输把 bearer token 对应到用户，并按角色（viewer／operator／admin）授权每一个路由、工具与特权 `AC_*` 命令；此时共用 token 会被拒绝。`JE_AUTOCONTROL_MCP_PATH_ROOTS`（以操作系统的路径分隔符分开的目录）把每一个属于文件路径的 MCP 工具参数限制在这些目录里，`JE_AUTOCONTROL_MCP_PATH_ROOTS_FROM_CLIENT=1` 再加上 client 的 `roots/list`，`JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` 限制 `ac_resolve_ref` 可以读哪些 `env://` 名称。`JE_AUTOCONTROL_ACTION_SIGNING_PUBLIC_KEY` 让端点只能验证 Ed25519 签名的动作文件而不能签名（`create_signing_keypair`；私钥留在签名的机器上）。远程桌面的 viewer 只把 host 推来的文件写在 `~/Downloads/AutoControl` 下面（`JE_AUTOCONTROL_REMOTE_DOWNLOAD_DIR`）；这一项默认就是开的。
+---
 
-REST GUI 在用户存储文件启用时显示 RBAC 模式并禁用共用 token 字段。`rest_api_registry.status()` 提供 `rbac_enabled`，该模式的 `token` 为 `null`；请使用个别用户 token。只实现 `check()` 的自制 REST gate 仍可用于共用 token 模式；RBAC 要求已验证的用户 context，会拒绝没有身份的成功结果。
+## 安全与权限加固
 
-RBAC viewer 不会取得列管的敏感读取工具，即使 MCP `readOnlyHint` 为 true：剪贴板／历史、本机文档／数据／SQL 与 dotenv 读取、引用解析、认证数据生成、持久存储读取、对外检查、麦克风捕获与外部 VLM 请求都需要 operator／admin。断言容器的 spec 也可能读取这些资源，因此同样需要 operator。屏幕观察与纯输入解析保持既有分类。`ac_realize_item`、`ac_idempotency_begin` 与 `ac_rate_limit` 会改变状态，已从 `--read-only` 模式排除。
+| 机制 | 启用方式 | 保护范围 |
+|---|---|---|
+| **包加载闸门** | 默认开启；通过 `JE_AUTOCONTROL_ALLOWED_PACKAGES`、`--allow-package` 或 `executor.allow_packages(...)` 放行 | 禁止 `AC_add_package_to_executor` / `AC_add_package_to_callback_executor` 导入未批准的 Python 包。 |
+| **RBAC 角色控制** | `JE_AUTOCONTROL_RBAC_USERS=<store.json>` | 在 REST、MCP HTTP 与 TCP Socket 用个人令牌区分 `viewer` / `operator` / `admin`。`viewer` 仅具 `read_screen`；文件、任务、诊断、USB、剪贴板、历史与 VLM 需 `read_data` 或 `drive_input`。 |
+| **路径与环境变量约束** | `JE_AUTOCONTROL_MCP_PATH_ROOTS`、`JE_AUTOCONTROL_MCP_PATH_ROOTS_FROM_CLIENT=1`、`JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | 将 MCP 文件路径参数限制在批准目录内，并限制 `ac_resolve_ref` 可读的 `env://` 变量名。 |
+| **动作文件签名验证** | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS=1` + `JE_AUTOCONTROL_ACTION_SIGNING_PUBLIC_KEY` | 执行动作文件前验证 Ed25519 签名侧文件（私钥仅留在签名机）。 |
+| **存储动作双重鉴权** | RBAC / MCP 下自动生效 | 调度任务、触发器、Webhook、语音命令（`AC_voice_register`）与宏（`AC_define_macro`）保留注册者身份；执行时每步必须**注册者与调用方同时有权限**，且仅所有者可重定义宏。 |
+| **远程下载目录约束** | 默认开启（`JE_AUTOCONTROL_REMOTE_DOWNLOAD_DIR`） | 将远程桌面主机推送的文件限制保存到 `~/Downloads/AutoControl`。 |
 
-间隔／cron 调度、触发器、热键、watchdog 规则、webhook、e-mail 触发器与 observer 回调会保留注册者身份。每次触发重新检查来源用户文件与角色；已删除的用户、无法使用的来源文件与 viewer 不能执行后台工作。启动 daemon 不会改变已有工作的所有者。所有者信息不保存 RBAC bearer token；未带 `store_path` 的显式 Python `AuthorizationContext` 保留角色快照，未在 RBAC 下注册的工作会清除 worker 原有身份。observer／watchdog 回调使用独立变量作用域，watchdog 动作失败不会算成成功消除弹窗。嵌套回调会保留调用端的失败计数；webhook 所有者被撤销权限时响应 HTTP 403 与 `fired: false`。
+---
 
-语音命令与 macro 也是保存的动作列表，但由其他人触发。`AC_voice_register` 与 `AC_define_macro`（以及 `ac_voice_register`）会记下注册者；`AC_voice_dispatch`／`AC_call_macro`（以及 `ac_voice_dispatch`）执行每个步骤时，包括嵌套内容与 `AC_parallel` 分支，都要求注册者与当前调用端同时具备该步骤需要的权限。被拒绝的步骤记为 `AuthorizationError`，列表其余部分按一般失败步骤的规则继续。来自用户文件的注册者会在触发时重新读取，所以已删除的用户注册的命令不再执行。executor 的 macro 表由所有服务器共享，因此每个身份只能重新定义自己的 macro；受信任的本机代码（没有 RBAC 作用域）可以重新定义任何 macro，它定义的 macro 也不能被用户替换。匿名 MCP session 本来就以 `mcp:<session>` operator 身份执行，所以即使 RBAC 关闭，它们的语音命令与 macro 在 GUI 或 Python 触发时仍受 operator 限制，重新连接的 session 也不能重新定义前一个 session 的 macro。RBAC 关闭且没有 MCP session 时行为不变。
+## 远程桌面传输协议
 
-### 远程桌面的线路协议
+默认 TCP 传输使用长度前缀帧、零额外依赖：
 
-TCP host 在发送 `AUTH_FAIL` 前就释放认证失败的 client 名额。Viewer 即使因错误 token、错误握手消息或拒绝批准而失败，也能立即重试，不必等待 socket 清理或日志完成；待处理握手仍有独立的资源上限。
-
-把主机开放出去之前值得先了解，而且这一段在其他文档里都没有写。默认传输是**裸
-TCP 上的长度前缀分帧**（不需要额外依赖），连接一开始就是 **HMAC-SHA256 的
-challenge／response 握手**：认证不通过的观看端在拿到任何一帧之前就会被断开。
-JPEG 帧按配置的 FPS 与质量编码，再通过一个共享的**最新帧槽**发给已认证的观看
-端——所以慢的观看端是**丢帧**，不会把其他人一起卡住。观看端发来的输入是 JSON，
-会先比对**动作允许列表**才交给既有的输入包装层执行，观看端无法自己发明新的操作。
+1. **认证：** 以 **HMAC-SHA256 挑战/响应**握手开场，支持 CIDR / IP 白名单。握手中的连接单独限额（`max_pending_handshakes=8`、`auth_timeout=10 s`），不占用 `max_clients` 查看端名额。
+2. **视频流：** JPEG 帧（或 H.264，落后查看端每秒最多请求一次关键帧以跳过丢失的参考帧）经共享“最新帧槽”分发，慢客户端仅丢帧而不拖慢其他连接。
+3. **输入白名单：** 查看端 JSON 输入经严格动作白名单校验后才送入输入层。
 
 ```python
-# 让别人连进来——启动一个主机，把 token 与 port 给对方
+# 主机端（被控端）
 from je_auto_control import RemoteDesktopHost
-host = RemoteDesktopHost(token="hunter2", bind="127.0.0.1",
-                         port=0, fps=10, quality=70)
+
+host = RemoteDesktopHost(
+    token="hunter2",
+    bind="127.0.0.1",
+    port=0,
+    fps=10,
+    quality=70,
+    ip_allowlist=["10.0.0.0/8", "192.168.1.100"],
+)
 host.start()
-print("listening on", host.port, "viewers:", host.connected_clients)
+print("监听端口：", host.port, "已连接查看端：", host.connected_clients)
 ```
 
 ```python
-# 控制另一台机器——连上去并发送输入
+# 查看端（控制端）
 from je_auto_control import RemoteDesktopViewer
-viewer = RemoteDesktopViewer(host="10.0.0.5", port=51234, token="hunter2",
-                             on_frame=lambda jpeg: ...)
+
+viewer = RemoteDesktopViewer(
+    host="10.0.0.5",
+    port=51234,
+    token="hunter2",
+    on_frame=lambda jpeg: ...,
+)
 viewer.connect()
 viewer.send_input({"action": "mouse_move", "x": 100, "y": 200})
 viewer.disconnect()
 ```
 
-也可以用 IP 允许列表（CIDR 网段或具体地址）限制谁能连进来，列表外的对端在握手
-阶段就会被拒绝：
-
-```python
-RemoteDesktopHost(token="tok", ip_allowlist=["10.0.0.0/8", "192.168.1.100"])
-```
-
 ---
 
-内部 presence 传输可通过主机与 helper 的私有配置传递受管 Linux 或 macOS 来源端点。租约与端点一并固定，公开任务选项不能指定该端点。标准桌面准入仍限 Windows；Linux socket 实跑、CI 方格以外的 macOS 及原生桌面验收仍未完成。
+## 项目标识信息
+
+- **项目名称：** AutoControl
+- **代码仓库：** `Integration-Automation/AutoControlGUI`
+- **Python 包 / PyPI：** `je_auto_control`
+- **MCP 命令：** `je_auto_control_mcp`
