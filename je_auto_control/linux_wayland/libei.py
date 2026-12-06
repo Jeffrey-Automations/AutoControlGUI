@@ -545,17 +545,11 @@ class LibeiBackend:
         regions = self._device_regions(device)
         if not regions:
             return (float(x), float(y))
-        origin_x, origin_y = layout_origin()
-        if origin_x < 0 or origin_y < 0:
-            moved_x, moved_y = x - origin_x, y - origin_y
-            if _in_any_region(regions, moved_x, moved_y):
-                return (float(moved_x), float(moved_y))
-        if _in_any_region(regions, x, y):
+        if len(regions) == 1 and _in_any_region(regions, x, y):
             return (float(x), float(y))
-        if origin_x or origin_y:
-            moved_x, moved_y = x - origin_x, y - origin_y
-            if _in_any_region(regions, moved_x, moved_y):
-                return (float(moved_x), float(moved_y))
+        chosen = _resolve_region_point(regions, x, y, layout_origin())
+        if chosen is not None:
+            return chosen
         raise LibeiUnavailable(
             f"({x}, {y}) lies outside every region this pointer accepts "
             f"{regions}; libei drops such a motion without reporting it, so "
@@ -646,6 +640,22 @@ class LibeiBackend:
         handshake completed". Everything in between is the measured crash.
         """
         return not self._backend_open or self._handshake_complete
+
+
+def _resolve_region_point(
+    regions: List[Tuple[int, int, int, int]],
+    x: int,
+    y: int,
+    origin: Tuple[int, int],
+) -> Optional[Tuple[float, float]]:
+    """Choose the region-space point, normalizing negative multi-monitor origins first."""
+    origin_x, origin_y = origin
+    shifted = (x - origin_x, y - origin_y)
+    candidates = (shifted, (x, y)) if (origin_x < 0 or origin_y < 0) else ((x, y), shifted)
+    for cx, cy in candidates:
+        if _in_any_region(regions, cx, cy):
+            return (float(cx), float(cy))
+    return None
 
 
 def _raise_connection_refusal(error: BaseException, authority_started: bool) -> None:

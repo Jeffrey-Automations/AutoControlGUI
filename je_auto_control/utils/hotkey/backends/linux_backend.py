@@ -99,7 +99,7 @@ class LinuxHotkeyBackend(HotkeyBackend):
         self._ungrab_stale(root, current_ids)
         self._failed.forget_missing(current_ids)
         for binding in bindings:
-            self._sync_one(disp, root, binding)
+            self._sync_one(root, binding)
         disp.sync()
 
     def _ungrab_stale(self, root: Any, current_ids: Set[str]) -> None:
@@ -108,7 +108,7 @@ class LinuxHotkeyBackend(HotkeyBackend):
             _combo, mask, keycode = self._registered.pop(stale)
             self._ungrab_masked(root, keycode, mask)
 
-    def _sync_one(self, disp: Any, root: Any, binding: HotkeyBinding) -> None:
+    def _sync_one(self, root: Any, binding: HotkeyBinding) -> None:
         prior = self._registered.get(binding.binding_id)
         if prior is not None and prior[0] == binding.combo:
             return
@@ -133,7 +133,7 @@ class LinuxHotkeyBackend(HotkeyBackend):
             )
             self._failed.record(binding)
             return
-        if self._grab_masked(disp, root, binding, mask, keycode):
+        if self._grab_masked(root, binding, mask, keycode):
             self._registered[binding.binding_id] = (
                 binding.combo, mask, keycode,
             )
@@ -150,10 +150,11 @@ class LinuxHotkeyBackend(HotkeyBackend):
                 pass
 
     @staticmethod
-    def _grab_masked(disp: Any, root: Any, binding: HotkeyBinding,
+    def _grab_masked(root: Any, binding: HotkeyBinding,
                      mask: int, keycode: int) -> bool:
         from Xlib import X
 
+        disp = getattr(root, "display", getattr(root, "_display", None))
         catcher_cls = _load_catch_error()
         grabbed: List[int] = []
         for extra_mask in _lock_mask_variants():
@@ -209,7 +210,7 @@ def _load_catch_error() -> Any:
 def _grab_one(disp: Any, root: Any, keycode: int, modifiers: int,
               grab_mode: int, catcher_cls: Any) -> Any:
     """Grab one key variant and sync so async ``BadAccess`` errors surface immediately."""
-    catch = catcher_cls() if catcher_cls is not None else None
+    catch = catcher_cls() if (catcher_cls is not None and disp is not None) else None
     try:
         if catch is not None:
             root.grab_key(keycode, modifiers, True, grab_mode, grab_mode, onerror=catch)
