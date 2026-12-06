@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+- A background desktop's click runs the item of a Qt popup menu (`QMenu.exec()`, a tool button's
+  drop-down): between the button-down and the button-up it posts a move one pixel aside with the button
+  held, queued together with the up. The real cursor is on no window of the desktop, so the leave Qt asks
+  to hear of (`TrackMouseEvent`) came at once and was handled between the press and the release, and the
+  menu forgot the item it was pressed on and only closed.
+- A background desktop's click holds its mouse button in the program thread's own key state while the
+  button-down is handled, so Tk (which makes its ButtonPress from `GetKeyState`) presses its buttons on a
+  posted click. A click outside the client area is hit-tested by the window: a caption button goes as its
+  system command (`SC_CLOSE`, `SC_MINIMIZE`, `SC_MAXIMIZE`, `SC_RESTORE`), a double click on the caption
+  maximizes or restores, a menu bar or scroll bar gets the non-client button messages, and a single click
+  on the caption or a border posts nothing. Such a click's result carries `area` and `command` in place of
+  `client`.
+- An agent's decision may carry a short `note` (what the model saw and plans next): `AgentStep.note` keeps
+  it (at most 500 characters), the trajectory of a regression run and `AC_run_agent`'s steps record it, and
+  `CliAgentBackend`, whose every turn starts afresh, asks for one and shows the newest eight beside their
+  steps. The API backends keep the text a model writes beside a tool call as its note, and the Anthropic
+  backend's summary of a restarted history shows the newest notes.
+- The Anthropic and OpenAI API backends return a controls list to the model compactly, one control per
+  line, with centres in the pixels of the picture it is sent (the Anthropic backend scales the picture to
+  the model's limits; its summaries of earlier steps are scaled the same way); the trajectory keeps them
+  at full size. The Anthropic backend no longer rewrites the model's own tool call in its conversation to
+  full-size coordinates.
+- The `google` backend of a regression run, and `CliAgentBackend`'s third provider, now run Google's
+  Antigravity CLI (`agy -p`): the prompt goes as a `stream-json` text message (its stream takes no image
+  block) and the picture is a file it opens with its own file viewer, in `plan` mode with commands, file
+  writes, MCP servers and web reads denied for the run; each turn's saved conversation is deleted once its
+  answer is read. Behaviour change: the `gemini` provider (`gemini -p`) is removed; use `"agy"`.
+- Background regression runs follow every window of the program, not one: its dialogs, menus and owned
+  windows (on Windows the windows of the run's job, on Linux of its Xvfb display; never another process's)
+  are composed into one picture in the main window's frame, grown to take in a window lying past it, and
+  filmed; a click, `invoke` or `set_text` goes to the window shown at that point, keys and typing to an
+  open dialog. The main window is matched by its exact title first, and followed to another window of the
+  program when it closes. Behaviour change: a `window` the agent names must be one of the program's.
+- A program that closes no longer ends a regression run as a `setup` failure: its picture says the
+  program's windows are closed, actions are refused as step errors, and every step is reported. The new
+  `checks.program_exits` (`true`: the program must have exited by the end; `false`: it must still run).
+- The `drive` check of a regression run passes only when a model says the goal was met: a stop is
+  `{"stop": true, "success": true|false, "message": ...}` (asked for by the CLI backend and the run's
+  system prompt; the API backends read it from a final reply that states it as JSON), recorded in the
+  trajectory's stop entry. Behaviour change: a model's stop without `success` now fails `drive`; scripted
+  decisions without it pass as before. `AgentStep` has a `success` field.
+- `CliAgentBackend` shows the model its earlier steps in the pixels of the scaled picture it is sent (the
+  `x` / `y` given, the centres of a controls list), and the latest controls list compactly, one control per
+  line, with a 4,000-character budget; the trajectory keeps them at full size.
+- `BackgroundDesktop.program_windows()` lists the windows of the programs launched on the desktop.
+
 - Background regression runs: `run_background_regression` (`AC_background_regression`, the
   `ac_background_regression` MCP tool, and the Background Desktop tab's Actions menu) runs a whole test
   round from a JSON spec on a background desktop of its own. The program is launched there; an agent (a

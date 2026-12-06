@@ -187,6 +187,7 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.SetWindowPos, bool_, hwnd, hwnd, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, uint)
     _declare(user32.GetSystemMetrics, ctypes.c_int, ctypes.c_int)
     _declare(user32.IsIconic, bool_, hwnd)
+    _declare(user32.IsZoomed, bool_, hwnd)
     _declare(user32.SetWindowRgn, ctypes.c_int, hwnd, wintypes.HRGN, bool_)
     _declare(user32.GetWindowRgn, ctypes.c_int, hwnd, wintypes.HRGN)
     _declare(user32.GetWindowPlacement, bool_, hwnd, ctypes.POINTER(WindowPlacement))

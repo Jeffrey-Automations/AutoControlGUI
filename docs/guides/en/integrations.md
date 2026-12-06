@@ -57,8 +57,23 @@ An agent can test a desktop application without the user's screen: `ac_backgroun
 hidden desktop (Windows; an Xvfb display on Linux) and drives a program there, and
 `ac_background_regression` (`AC_background_regression`, `run_background_regression`) runs a whole
 regression round from a JSON spec: launch, let an agent drive with the background window tools alone,
-film the window into `recording.mp4`, and check the film, the controls, the steps and the pictures
-against a baseline. Its report, `steps.mp4` and `trajectory.jsonl` are written to the run's folder.
+film the program into `recording.mp4`, and check the agent's verdict, the film, the controls, the steps
+and the pictures against a baseline. Its report, `steps.mp4` and `trajectory.jsonl` are written to the
+run's folder.
+
+- **Every window of the program.** Its dialogs, menus and owned windows are composed into one picture in
+  the main window's frame and filmed; a click goes to the window shown at that point, keys to an open
+  dialog. Only the launched program's windows are seen or touched.
+- **The program may close.** Its picture then says so, later actions are step errors, and the run still
+  reports every step. `"checks": {"program_exits": true}` requires it to have exited by the end (`false`:
+  still running).
+- **The agent's verdict.** `drive` passes only when the agent stops with
+  `{"stop": true, "success": true, "message": ...}`; `"success": false`, or a model's stop without it,
+  fails. Each decision may carry a short `note` (what it saw, what it plans), shown back to the model
+  on later turns and kept in the trajectory.
+- **What posted input reaches.** Clicks on Win32, WinForms, Tk and Qt controls, title-bar buttons, menu
+  bars and Qt popup menu items; text, keys and chords, Qt's window shortcuts included. No hover, drag or
+  mouse wheel.
 
 The agent of a run is asked through the model's own CLI in print mode by default, not its API:
 
@@ -66,10 +81,12 @@ The agent of a run is asked through the model's own CLI in print mode by default
 |---|---|---|
 | `anthropic` (default) | `claude -p` (Claude Code) | an image block on stdin; no tools of its own |
 | `openai` | `codex exec` | `--image`, read-only sandbox |
-| `google` | `gemini -p` | an `@` file, plan mode |
+| `google` | `agy -p` (Antigravity CLI) | a file it opens with its own viewer; plan mode, commands and file writes denied |
 
 Each CLI uses its own sign-in, so install it and sign in once; `"via": "api"` uses the Anthropic or
-OpenAI API instead. `CliAgentBackend` is the same backend for any other `AgentLoop`. A run recorded
+OpenAI API instead. Every backend gives the model a controls list, and earlier steps' `x` / `y`, in the
+pixels of the picture it was sent, however that picture was scaled. `CliAgentBackend` is the same
+backend for any other `AgentLoop`. A run recorded
 with `update_baseline` is replayed later with `"replay"` and no model. See
 [Background Desktop](../../source/Eng/doc/background_desktop/background_desktop_doc.rst).
 

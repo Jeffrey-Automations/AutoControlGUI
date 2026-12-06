@@ -5,7 +5,9 @@ user's screen, so what is filmed is what the program drew there. Frames are
 written in real time: a capture slower than the frame rate repeats the last
 picture, so the film lasts as long as the run did and a step's mark lands at
 its moment. Every frame is fitted to the first picture's size, because a
-video writer drops frames of another size without a word.
+video writer drops frames of another size without a word: a picture of
+another size (a dialog reaching past the main window grows the program's
+picture) is scaled to fit, its shape kept, and centred on black.
 """
 import threading
 import time
@@ -54,10 +56,19 @@ def _bgr(picture: Any) -> Any:
 
 
 def _fitted(frame: Any, size: Tuple[int, int]) -> Any:
+    """``frame`` in a film frame of ``size``: scaled to fit with its shape kept, centred on black."""
+    width, height = size
     if (frame.shape[1], frame.shape[0]) == size:
         return frame
     import cv2
-    return cv2.resize(frame, size)
+    import numpy as np
+    scale = min(width / frame.shape[1], height / frame.shape[0])
+    inner_width = min(width, max(1, round(frame.shape[1] * scale)))
+    inner_height = min(height, max(1, round(frame.shape[0] * scale)))
+    canvas = np.zeros((height, width, 3), dtype=frame.dtype)
+    left, top = (width - inner_width) // 2, (height - inner_height) // 2
+    canvas[top:top + inner_height, left:left + inner_width] = cv2.resize(frame, (inner_width, inner_height))
+    return canvas
 
 
 def default_writer_factory(path: str, fps: float, size: Tuple[int, int]) -> Any:

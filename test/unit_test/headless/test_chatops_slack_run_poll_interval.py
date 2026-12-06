@@ -147,7 +147,7 @@ def test_a_running_command_polls_at_the_run_interval(tmp_path, monkeypatch, run)
                                run_poll_interval_s=1.0), clock)
     slack.say(1, "/run job.json")
     made.run_forever(max_iterations=4)
-    assert run.entered.is_set()
+    assert run.entered.wait(_BOUND)    # the run starts on a worker thread, which the fake clock does not wait for
     # The wait right after the poll that started the run is already the short one.
     assert _gaps(slack.reads) == [1.0, 1.0, 1.0]
     _stop(made, run)

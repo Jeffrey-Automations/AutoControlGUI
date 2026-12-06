@@ -139,9 +139,30 @@ def record_baseline(spec: CheckSpec, run_folder: Path, steps: int) -> List[Dict[
     return [check("baseline", True, f"recorded {', '.join(written)} in {baseline}")]
 
 
-def drive_check(succeeded: bool, message: Optional[str], errors: Sequence[str]) -> Dict[str, Any]:
-    """The agent said the goal was met (or the replay ran every step without an error)."""
+def drive_check(succeeded: bool, message: Optional[str], errors: Sequence[str], note: str = "") -> Dict[str, Any]:
+    """The agent said the goal was met (or the replay ran every step without an error); ``note`` says why not."""
     detail = message or ("finished" if succeeded else "did not finish")
+    if note:
+        detail = f"{note}: {detail}"
     if errors:
         detail += f"; {len(errors)} step error(s): {list(errors)[:3]}"
     return check("drive", succeeded, detail)
+
+
+def program_exited(windows: Sequence[Mapping[str, Any]], processes: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the program shows no window and none of the processes the run launched still runs."""
+    return not windows and not any(process.get("running") for process in processes)
+
+
+def exit_check(wanted: bool, windows: Sequence[Mapping[str, Any]],
+               processes: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """``program_exits``: the program had exited by the end (``wanted``), or was still running."""
+    exited = program_exited(windows, processes)
+    if exited:
+        codes = [process.get("exit_code") for process in processes]
+        detail = "the program exited" + (f" (exit codes {codes})" if codes else "")
+    else:
+        running = [process.get("pid") for process in processes if process.get("running")]
+        detail = f"the program still runs: {len(windows)} window(s) shown, process(es) {running} running"
+    wanted_text = "wanted it to have exited" if wanted else "wanted it still running"
+    return check("program_exits", exited == wanted, f"{detail}; {wanted_text}")

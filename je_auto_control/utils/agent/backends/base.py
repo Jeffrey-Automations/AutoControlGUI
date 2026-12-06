@@ -5,6 +5,9 @@ import base64
 import json
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from je_auto_control.utils.agent.backends._shown import (
+    UNSCALED, Scale, controls_of, controls_text, note_of, noted_steps, shown_arguments,
+)
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
 
@@ -52,6 +55,48 @@ def require_offered(name: Any, offered: FrozenSet[str]) -> str:
     if not isinstance(name, str) or name not in offered:
         raise AgentBackendError(f"model called tool {name!r}, which was not offered")
     return name
+
+
+def stated_success(value: Any) -> Optional[bool]:
+    """A stop's ``success`` as the model gave it: a JSON boolean, else ``None`` (it did not say)."""
+    return value if isinstance(value, bool) else None
+
+
+def _object_with_success(text: str) -> Optional[Dict[str, Any]]:
+    """The first JSON object in ``text`` that has a ``success`` key, if there is one."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            value, _end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            value = None
+        if isinstance(value, dict) and "success" in value:
+            return value
+        start = text.find("{", start + 1)
+    return None
+
+
+def final_answer(text: Any) -> Dict[str, Any]:
+    """The stop decision of a model's reply that calls no tool.
+
+    The reply is the stop's message. When it holds a JSON object with a
+    ``success`` key (``{"stop": true, "success": false, "message": ...}``,
+    as a caller's system prompt may ask for), its boolean is the stop's
+    ``success`` and its ``message``, when it has one, the stop's message;
+    otherwise the stop says nothing of success.
+    """
+    message = text.strip() if isinstance(text, str) else ""
+    decision: Dict[str, Any] = {"stop": True, "message": message}
+    found = _object_with_success(message)
+    if found is None:
+        return decision
+    if isinstance(found.get("message"), str) and found["message"].strip():
+        decision["message"] = found["message"].strip()
+    success = stated_success(found.get("success"))
+    if success is not None:
+        decision["success"] = success
+    return decision
 
 
 def build_default_system_prompt(goal: str) -> str:
@@ -131,6 +176,8 @@ MAX_IMAGE_CHARS = 20_000_000
 #: action's arguments and outcome.
 _SUMMARY_STEPS = 60
 _SUMMARY_FIELD_CHARS = 240
+#: The characters the newest controls list may take in a summary (an older one is clipped like any outcome).
+_SUMMARY_CONTROLS_CHARS = 4000
 
 _SUMMARY_HEAD = (
     "This session continues a task that is already under way. The earlier "
@@ -200,26 +247,46 @@ def _clip(text: str) -> str:
     return text[:_SUMMARY_FIELD_CHARS] + "..."
 
 
-def _step_line(number: int, step: Any) -> str:
-    """One executed action: its tool, arguments and outcome, each bounded."""
+def _step_line(number: int, step: Any, scale: Scale, controls_budget: int) -> str:
+    """One executed action: its tool, arguments and outcome, each bounded, in the picture's pixels."""
     try:
-        arguments = json.dumps(step.arguments or {}, ensure_ascii=False, default=repr)
+        arguments = json.dumps(shown_arguments(step.arguments or {}, scale), ensure_ascii=False, default=repr)
     except (TypeError, ValueError):
         arguments = repr(step.arguments)
+    controls = None if step.error else controls_of(step.result)
     if step.error:
-        outcome = f"error: {step.error}"
+        outcome = _clip(f"error: {step.error}")
+    elif controls is not None:
+        outcome = controls_text(controls, scale, controls_budget)
     elif step.result is None:
         outcome = "ok"
     else:
-        outcome = str(step.result)
-    return f"{number}. {step.tool} {_clip(arguments)} -> {_clip(outcome)}"
+        outcome = _clip(str(step.result))
+    return f"{number}. {step.tool} {_clip(arguments)} -> {outcome}"
 
 
-def summarise_steps(goal: str, history: Sequence[Any]) -> str:
+def _summary_lines(steps: Sequence[Any], first: int, scale: Scale) -> List[str]:
+    """The listed actions, the newest controls list with a larger budget and the newest notes beside theirs."""
+    latest = max((index for index, step in enumerate(steps)
+                  if not step.error and controls_of(step.result) is not None), default=None)
+    noted = set(noted_steps(steps))
+    lines: List[str] = []
+    for index, step in enumerate(steps):
+        budget = _SUMMARY_CONTROLS_CHARS if index == latest else _SUMMARY_FIELD_CHARS
+        lines.append(_step_line(first + index, step, scale, budget))
+        if index in noted:
+            lines.append(f"   your note when you chose it: {note_of(step.note)}")
+    return lines
+
+
+def summarise_steps(goal: str, history: Sequence[Any], scale: Scale = UNSCALED) -> str:
     """The summary a restarted history opens with: the goal and the actions run so far.
 
     ``history`` is the loop's ``AgentStep`` list. The newest actions are
     listed in full; a very long run says how many older ones are left out.
+    ``scale`` (full-size pixels per pixel of the picture the model sees)
+    puts their ``x`` / ``y`` and controls' centres in the picture's pixels,
+    and the newest notes the model gave are shown beside their actions.
     """
     steps = [step for step in history if getattr(step, "tool", None)]
     lines = [_SUMMARY_HEAD, "", f"Goal: {goal.strip()}", ""]
@@ -230,8 +297,7 @@ def summarise_steps(goal: str, history: Sequence[Any]) -> str:
         lines.append("Actions executed so far, oldest first (tool, arguments -> outcome):")
         if skipped:
             lines.append(f"({skipped} earlier actions are not listed.)")
-        lines.extend(_step_line(skipped + offset + 1, step)
-                     for offset, step in enumerate(steps[skipped:]))
+        lines.extend(_summary_lines(steps[skipped:], skipped + 1, scale))
     lines.extend(["", _SUMMARY_TAIL])
     return "\n".join(lines)
 
@@ -266,6 +332,6 @@ def compact_history(messages: Sequence[Any], summary: str,
 __all__ = [
     "AgentBackendError", "MAX_IMAGE_CHARS", "REQUEST_TIMEOUT_S", "SCREENSHOTS_KEPT",
     "build_default_system_prompt", "compact_history", "count_screenshots",
-    "encode_screenshot_b64", "image_block", "needs_compaction",
-    "prune_old_screenshots", "summarise_steps",
+    "encode_screenshot_b64", "final_answer", "image_block", "needs_compaction",
+    "prune_old_screenshots", "stated_success", "summarise_steps",
 ]

@@ -18,6 +18,7 @@ from je_auto_control.utils.background_regression import (
     AGENT_TOOLS, BackgroundRegressionError, load_spec, run_background_regression,
 )
 from je_auto_control.utils.background_regression.driver import BackgroundTools
+from je_auto_control.utils.background_regression.program_view import ProgramView
 from je_auto_control.utils.background_regression.recorder import WindowRecorder
 
 _SIZE = (64, 48)
@@ -174,17 +175,25 @@ def test_a_spec_path_outside_its_folder_the_working_folder_and_the_temporary_fol
 
 # --- the agent's tools -----------------------------------------------------
 
+def _tools(desktop, title="Editor"):
+    view = ProgramView(desktop, title)
+    assert view.find_main() is not None
+    return BackgroundTools(view)
+
+
 def test_the_agent_reaches_only_its_own_desktops_window_tools():
     desktop = _Desktop()
-    tools = BackgroundTools(desktop, 7)
+    tools = _tools(desktop)
     tools("AC_background_desktop_type", {"session": "someone-elses", "text": "a"})
-    tools("AC_background_desktop_click", {"x": "3", "y": 4, "window": 9})
-    assert desktop.calls == [("type", 7, "a"), ("click", 9, 3, 4, "left", False)]
+    tools("AC_background_desktop_click", {"x": "3", "y": 4, "window": 7})
+    assert desktop.calls == [("type", 7, "a"), ("click", 7, 3, 4, "left", False)]
     assert tools("AC_background_desktop_controls", {})["controls"][0]["value"] == "a"
     with pytest.raises(BackgroundRegressionError, match="not a tool of this run"):
         tools("AC_execute_process", {"argv": ["calc.exe"]})
     with pytest.raises(TypeError):
         tools("AC_background_desktop_type", {"text": "a", "speed": 3})
+    with pytest.raises(BackgroundRegressionError, match="not a window of the program"):
+        tools("AC_background_desktop_click", {"x": 1, "y": 1, "window": 9})
     assert "AC_background_desktop_launch" not in AGENT_TOOLS
 
 
@@ -252,6 +261,17 @@ def test_a_scripted_agent_runs_is_filmed_checked_and_reported(tmp_path):
     assert steps[-1]["action"] == {"stop": True, "message": "typed"}
 
 
+def test_the_trajectory_records_the_note_each_decision_gave(tmp_path):
+    spec = _spec()
+    spec["agent"]["decisions"] = [
+        {"tool": "AC_background_desktop_type", "input": {"text": "hi"}, "note": "the field is empty; typing"},
+        {"stop": True, "success": True, "message": "typed", "note": "hi is shown"}]
+    _run(tmp_path, spec)
+    steps = [json.loads(line) for line in (tmp_path / "run" / "trajectory.jsonl").read_text(
+        encoding="utf-8").splitlines()]
+    assert [step.get("note") for step in steps] == ["the field is empty; typing", "hi is shown"]
+
+
 def test_a_baseline_is_recorded_then_held_and_a_changed_picture_fails_with_a_diff(tmp_path):
     checks = {"baseline": str(tmp_path / "golden"), "compare": "steps"}
     recorded, _desktop = _run(tmp_path, _spec(checks=checks), "first", update_baseline=True)
@@ -316,7 +336,7 @@ root = tk.Tk(); root.title("ac-regression-target"); root.geometry("360x140+40+40
 entry = tk.Entry(root, font=("Segoe UI", 14)); entry.pack(fill="x"); entry.focus_set()
 label = tk.Label(root, text="waiting", font=("Segoe UI", 14)); label.pack()
 root.bind("<Return>", lambda _event: label.config(text="saved: " + entry.get()))
-root.after(60000, root.destroy); root.mainloop()
+root.after(600000, root.destroy); root.mainloop()
 '''
 
 

@@ -98,6 +98,39 @@ Seeing and driving
   before is handled first, so text typed just before is not read with Ctrl
   held: as many empty messages are sent as were posted, since each message the
   program fetches lets one sent message through.
+* **A click's button** is held the same way while the program handles the
+  button-down, and let go before the button-up: a toolkit that reads the mouse
+  buttons' state rather than the message (Tk makes its ButtonPress from
+  ``GetKeyState``) sees a press and a release, so a Tk button is pressed by a
+  posted click.
+* **Popup menus.** The real cursor is on no window of a background desktop, so
+  a window that asks to hear when the mouse leaves it (``TrackMouseEvent``) is
+  told at once that it has. Qt asks on the button-down, and a ``QMenu`` that
+  hears that leave before the button-up forgets the item it was pressed on:
+  the release only closed the menu. So between the button-down and the
+  button-up a click posts a move one pixel aside with the button held, and
+  queues the up together with it: the move puts the pointer back over the item
+  and the leave it starts in turn arrives after the up. An item of a Qt popup
+  menu, opened by ``QMenu.exec()`` or by a tool button's drop-down, runs its
+  action on a posted click.
+* **The title bar and the window's frame.** A click is first hit-tested by the
+  window itself (``WM_NCHITTEST``). A point in the client area is clicked as
+  above. A caption button goes as the system command it stands for
+  (``WM_SYSCOMMAND``: ``SC_CLOSE``, ``SC_MINIMIZE``, ``SC_MAXIMIZE`` or
+  ``SC_RESTORE``), so the X of a title bar closes the window as it asks to be
+  closed; a double click on the caption maximizes or restores it, and on the
+  system menu icon closes it. A menu bar or a scroll bar outside the client
+  area gets the non-client button messages (``WM_NCLBUTTONDOWN`` / ``UP`` with
+  the hit code). A single click on the caption or a sizing border presses
+  nothing and is not posted (with no real mouse to follow it would start a move
+  or a resize). The result names the ``area`` and the ``command`` sent.
+* **Qt's shortcuts** (``QShortcut`` and ``QAction`` in their default
+  ``Qt::WindowShortcut`` context, which Qt acts on only for its active window)
+  fire on posted keys: a Qt window launched on the desktop is active in its own
+  program, and when a window of the program closes and leaves it no active
+  window, the ``WM_SETFOCUS`` posted before the keys makes Qt take the window as
+  active again. Checked live with Ctrl, Alt and Shift chords, function keys,
+  Escape, Space and digits, in both modes.
 * **set_text** and **invoke** act through UI Automation instead: set an edit's
   value, or press a button, flip a check box or choose an item, at a point of
   the picture. Nothing is typed or clicked, so they work where input does not
@@ -327,9 +360,17 @@ headers they need (Khronos, Apache-2.0 or MIT) are vendored in
 Limits
 ------
 
-* **Clicks some toolkits ignore.** A Tk button ignores posted clicks and UI
-  Automation's invoke alike: move the focus with ``tab`` and press ``space``,
-  or use the shortcut it is bound to.
+* **What posted input reaches.** Checked live in both modes: clicks on Win32,
+  WinForms, Tk and Qt controls; a title bar's buttons and a double click on
+  the caption; menu bars and scroll bars outside the client area; the items of
+  Qt popup menus; text, named keys and chords, Qt's window shortcuts included.
+  What it does not do: move a window by its title bar or resize it by its
+  border (nothing is posted for a single click there); hover, drag and drop or
+  turn the mouse wheel (a session's input is clicks, text, keys, ``set_text``
+  and ``invoke``); and reach a program that reads the real cursor's position
+  (``GetCursorPos``) instead of the message's.
+* **UI Automation's invoke on Tk.** A Tk button exposes no invoke pattern
+  that presses it: click it instead.
 * **Windows' software OpenGL** (``GDI Generic``: a machine with no GPU driver,
   such as a CI runner) draws only the part of a window that is on a screen, so
   an OpenGL window parked off-screen stays black, inside the program too; use
@@ -356,20 +397,23 @@ file** in the tab's Actions menu) does a whole test round on a background
 desktop of its own, and the user's desktop is never touched:
 
 1. the desktop is opened in the spec's mode and the program launched there;
-2. its window is filmed from that desktop into ``recording.mp4`` for the whole
-   run, paced to real time, each step marked at its moment;
+2. the program's windows, composed into one picture (see "The program's
+   windows" below), are filmed from that desktop into ``recording.mp4`` for the
+   whole run, paced to real time, each step marked at its moment;
 3. an agent drives the program: a model, given the goal and each picture of
-   the window, or scripted ``decisions``; or a trajectory an earlier run wrote
+   the program, or scripted ``decisions``; or a trajectory an earlier run wrote
    is replayed. The agent's
    only tools are the background desktop's window tools (look, read the
    controls, click, type, press keys, set text, invoke), bound to the run's
-   desktop and to the program's window; opening desktops, launching programs
+   desktop and to the program's windows; opening desktops, launching programs
    and every other command are refused and recorded as that step's error;
-4. the run is checked: the agent finished; the film plays back whole and is
-   not blank (and changes, when ``min_motion`` is set); the window's controls
-   hold the expected text; the steps meet a ``trajectory`` rubric (see
-   ``evaluate_trajectory``); and the last picture, or the picture after every
-   step, matches its golden in the baseline folder;
+4. the run is checked: the agent said the goal was met (see "The agent's
+   verdict"); the film plays back whole and is not blank (and changes, when
+   ``min_motion`` is set); the program's controls hold the expected text; the
+   steps meet a ``trajectory`` rubric (see ``evaluate_trajectory``); the last
+   picture, or the picture after every step, matches its golden in the
+   baseline folder; and, when ``program_exits`` is given, the program has
+   exited by the end (``true``) or still runs (``false``);
 5. the run's folder gets ``steps.mp4`` (each step's picture with its caption,
    green or red by its outcome), ``trajectory.jsonl``, ``step-NN.png``,
    ``final.png``, a ``diff-*.png`` for each picture that differs, and
@@ -392,12 +436,31 @@ desktop of its own, and the user's desktop is never touched:
                  "masks": [[0, 0, 40, 20]]}
     }
 
+Scripted ``decisions`` take the same shape as a model's answers: a tool call
+with an optional ``note``, and a stop with its verdict. This one closes the
+program and expects it gone:
+
+.. code-block:: json
+
+    {
+      "name": "editor-quits",
+      "launch": {"argv": ["python", "editor.py"]},
+      "window": "My Editor",
+      "agent": {"goal": "Quit the editor",
+                "decisions": [
+                  {"tool": "AC_background_desktop_key", "input": {"key": "ctrl+q"},
+                   "note": "the File menu says Ctrl+Q quits"},
+                  {"stop": true, "success": true, "message": "the editor closed"}]},
+      "checks": {"program_exits": true}
+    }
+
 A model is asked through its own command-line tool in print mode, not its
 API, unless ``"via": "api"``: ``"backend": "anthropic"`` (the default for an
 agent without ``decisions``) runs Claude Code (``claude -p``, the picture sent
 as an image block, no tools of its own), ``"openai"`` runs ``codex exec
---image`` in a read-only sandbox, and ``"google"`` runs ``gemini -p`` with the
-picture as an ``@`` file in its read-only plan mode. Each CLI uses its own
+--image`` in a read-only sandbox, and ``"google"`` runs Google's Antigravity
+CLI (``agy -p``) in plan mode with its commands and file writes denied, the
+picture a file it opens with its own file viewer. Each CLI uses its own
 sign-in, so it has to be installed and signed in once (``executable`` names it
 when it is not on ``PATH``; ``model`` and ``timeout_s`` are passed on). Each
 step runs the CLI once with the goal, the tools, the steps so far and the
@@ -419,6 +482,91 @@ that folder, the working folder or the temporary folder: a run writes and
 clears its baseline, and a spec may come from an MCP client.
 ``masks`` (``[left, top, right, bottom]``) leave out parts of a picture that
 change on their own, such as a blinking caret or a clock.
+
+The program's windows
+~~~~~~~~~~~~~~~~~~~~~
+
+A run follows every window of the program it launched, not one: its dialogs,
+menus and owned windows are in the agent's picture and in the film, and input
+reaches them.
+
+* **Which windows.** Only the program's: on Windows the windows of the
+  processes the run launched (the desktop's job, ``program_windows()``), on
+  Linux the windows of the run's own Xvfb display. A window of any other
+  process is never pictured or touched, and a ``window`` the agent names must
+  be one of the program's. The input method's own windows and minimized ones
+  are left out.
+* **The main window.** The window the spec's ``window`` names: a window titled
+  exactly so, else the first whose title contains it (without ``window``, the
+  frontmost titled window). When it closes and another window of the program
+  remains, the run follows that one (titled as the spec names, else the
+  frontmost titled one); ``report.json`` lists the windows followed under
+  ``windows``.
+* **The frame.** The picture's frame is the main window's rectangle, grown to
+  take in every other window of the program where it lies on the desktop. While
+  the other windows lie over the main one (a dialog centred on its owner; in the
+  off-screen mode every window is parked at the same place) the frame is the
+  main window's own, so ``x`` / ``y`` are the main window's picture coordinates
+  as before. Each window is pasted where it lies, back to front in the desktop's
+  order; the rest of a grown frame is black. The film keeps the size of its
+  first picture: a picture of another size is scaled to fit, its shape kept.
+* **Where input goes.** A click, ``invoke`` or ``set_text`` at a point goes to
+  the frontmost window shown at that point (tooltips take no click), at that
+  point of its own picture, and its result names the window (``shown_in``). The
+  point is read in the frame of the last picture the agent was shown. Keys and
+  typed text go to the frontmost titled window in front of the main window (an
+  open dialog), else to the main window. ``AC_background_desktop_controls``
+  lists the controls of every window, front window first, in the picture's
+  pixels, and ``AC_background_desktop_windows`` gives each window's place in the
+  picture (``in_picture``).
+* **The program closing.** Once the program shows no window, its picture is a
+  dark one that says the program's windows are closed (not counted as blank by
+  the film), every action is refused with that reason and recorded as the
+  step's error, and the run goes on to its checks with every step kept. A
+  scenario whose goal is to close the program passes with
+  ``"checks": {"program_exits": true}``: the program shows no window and the
+  processes the run launched have ended by the end of the run (an exit is
+  waited for up to ten seconds). ``"program_exits": false`` asks the opposite.
+
+The agent's verdict
+~~~~~~~~~~~~~~~~~~~
+
+The ``drive`` check passes only when the agent says the goal was met. A model
+ends its run with ``{"stop": true, "success": true, "message": "..."}``, or
+``"success": false`` with why the goal cannot be met; the system prompt and
+the CLI backend's answer rule ask for it, and the trajectory's stop entry
+records it (``"success"``). A model's stop without ``success`` counts as not
+met, and the ``drive`` check's detail says so. The API backends
+(``"via": "api"``) stop when the model answers without calling a tool: the
+answer is read for that JSON object, and its ``success`` is carried when it
+is a JSON boolean. Scripted ``decisions`` written without ``success`` keep
+passing when they stop, as before; one with ``"success": false`` fails. A
+backend passed in code (``backend=``) is held to the rule of the spec's
+``agent.backend``. A replay passes when every step runs without a new error.
+
+What the CLI backend shows the model of the steps so far is in the pixels of
+the picture it is sent: when the picture was scaled down, the ``x`` / ``y`` of
+earlier steps and the centres of a controls list are scaled with it. The
+latest controls list is shown one control per line (role, name, value, centre)
+with a budget of 4,000 characters, where any other result is clipped at 300;
+the trajectory and the report keep every result at full size. The Anthropic
+API backend (``"via": "api"``) does the same with the picture it fits to the
+model's image limits: a controls list comes back as that compact tool result,
+in the picture's pixels, and so do the steps a restarted history summarises.
+The OpenAI API backend sends the picture at its own size, so its controls are
+already in the picture's pixels; it gets the compact form too.
+
+Each decision may carry a short ``note``: what the model saw and what it plans
+next. The CLI backend's answer rule asks for one, because every turn runs the
+CLI afresh and the model would otherwise see only its earlier tools and their
+results, not its own reasoning (how long it has waited through a loading
+screen, what it counted, which part of the goal is done). The agent loop keeps
+it on the step (``AgentStep.note``, at most 500 characters), the prompt shows
+the newest eight notes beside their steps (300 characters each), and the
+trajectory records it as each entry's ``note``. With the API backends the
+text a model writes beside a tool call is that step's note: the OpenAI
+conversation keeps it anyway, and the Anthropic backend's summary of a
+restarted history shows the newest notes the same way.
 
 From Python
 -----------
