@@ -14,19 +14,19 @@ from je_auto_control.utils.exception.exception_tags import (
 )
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.windows.interception._dll import (
-    KEY_DOWN, KEY_E0, KEY_UP, InterceptionKeyStroke,
+    KEY_DOWN, KEY_UP, InterceptionKeyStroke,
     InterceptionUnavailable, default_keyboard_device, load_context,
-    vk_to_scancode,
+    vk_to_strokes,
 )
 
 if sys.platform not in ("win32", "cygwin", "msys"):
     raise AutoControlException(windows_import_error_message)
 
 
-def _send_stroke(scancode: int, *, key_up: bool, extended: bool) -> None:
+def _send_stroke(scancode: int, *, key_up: bool, prefix: int = 0) -> None:
     """Push one keystroke through the Interception driver."""
     dll, ctx = load_context()
-    state = (KEY_UP if key_up else KEY_DOWN) | (KEY_E0 if extended else 0)
+    state = (KEY_UP if key_up else KEY_DOWN) | prefix
     stroke = InterceptionKeyStroke(
         code=scancode & 0xFFFF,
         state=state,
@@ -47,14 +47,14 @@ def _send_stroke(scancode: int, *, key_up: bool, extended: bool) -> None:
 
 def press_key(keycode: int) -> None:
     """Press ``keycode`` (a Win32 VK code) via the Interception driver."""
-    scancode, extended = vk_to_scancode(int(keycode))
-    _send_stroke(scancode, key_up=False, extended=extended)
+    for scancode, prefix in vk_to_strokes(int(keycode)):
+        _send_stroke(scancode, key_up=False, prefix=prefix)
 
 
 def release_key(keycode: int) -> None:
     """Release ``keycode`` (a Win32 VK code) via the Interception driver."""
-    scancode, extended = vk_to_scancode(int(keycode))
-    _send_stroke(scancode, key_up=True, extended=extended)
+    for scancode, prefix in vk_to_strokes(int(keycode)):
+        _send_stroke(scancode, key_up=True, prefix=prefix)
 
 
 def send_key_event_to_window(window: str, keycode: int) -> None:

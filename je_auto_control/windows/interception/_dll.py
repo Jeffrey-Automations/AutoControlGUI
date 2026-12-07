@@ -205,6 +205,9 @@ _MAPVK_VK_TO_VSC_EX = 4   # returns the extended-scancode-prefixed value
 _E0_KEYS = WIN32_EXTENDED_VIRTUAL_KEYS - {0x90}
 
 
+_VK_PAUSE = 0x13
+
+
 def vk_to_scancode(vk_code: int) -> tuple[int, bool]:
     """Resolve a Win32 VK code to ``(scancode, is_extended)``.
 
@@ -213,12 +216,25 @@ def vk_to_scancode(vk_code: int) -> tuple[int, bool]:
     for some keys that need the extended prefix (right Ctrl, keypad
     divide) but not for the arrow and navigation keys (measured on
     Windows 11: ``VK_LEFT`` gives ``0x4B``, the keypad's 4), so those
-    are named in ``_E0_KEYS``. Returned as ``(low_byte, extended_bool)``
-    so the caller can choose ``KEY_E0``.
+    are named in ``_E0_KEYS``. Checking ``(raw & 0xFF00) == 0xE000``
+    avoids misclassifying ``0xE1`` prefixes (``VK_PAUSE``) as ``KEY_E0``.
     """
     raw = int(_user32.MapVirtualKeyW(int(vk_code), _MAPVK_VK_TO_VSC_EX))
-    is_extended = (raw & 0xE000) == 0xE000 or int(vk_code) in _E0_KEYS
+    is_extended = (raw & 0xFF00) == 0xE000 or int(vk_code) in _E0_KEYS
     return raw & 0x00FF, is_extended
+
+
+def vk_to_strokes(vk_code: int) -> tuple[tuple[int, int], ...]:
+    """Return ``((scancode, prefix_flag), ...)`` strokes for ``vk_code``.
+
+    ``VK_PAUSE`` (0x13) uses the Set-1 ``E1 1D 45`` two-stroke sequence rather
+    than ``E0 1D`` (which is Right Ctrl).
+    """
+    code = int(vk_code)
+    if code == _VK_PAUSE:
+        return ((0x1D, KEY_E1), (0x45, 0))
+    scancode, extended = vk_to_scancode(code)
+    return ((scancode, KEY_E0 if extended else 0),)
 
 
 __all__ = [
@@ -234,5 +250,5 @@ __all__ = [
     "MOUSE_BUTTON5_DOWN", "MOUSE_BUTTON5_UP",
     "MOUSE_WHEEL",
     "default_keyboard_device", "default_mouse_device",
-    "is_available", "load_context", "vk_to_scancode",
+    "is_available", "load_context", "vk_to_scancode", "vk_to_strokes",
 ]

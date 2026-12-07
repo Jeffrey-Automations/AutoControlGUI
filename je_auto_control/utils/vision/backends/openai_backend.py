@@ -1,5 +1,6 @@
 """OpenAI (GPT-4-vision family) VLM backend."""
 import base64
+import io
 import os
 from typing import Optional, Tuple, Type
 
@@ -51,6 +52,9 @@ class OpenAIVLMBackend(VLMBackend):
         if not self.available or self._client is None:
             return None
         chosen_model = self.resolve_model(model)
+        scale = (1.0, 1.0)
+        if image_mime == "image/png":
+            image_bytes, scale = _fit_openai_png(image_bytes)
         b64 = base64.standard_b64encode(image_bytes).decode("ascii")
         prompt = LOCATE_PROMPT.format(description=description)
         data_url = f"data:{image_mime};base64,{b64}"
@@ -78,7 +82,45 @@ class OpenAIVLMBackend(VLMBackend):
             text = response.choices[0].message.content or ""
         except (AttributeError, IndexError):
             text = ""
-        return parse_coords(text)
+        coords = parse_coords(text)
+        if coords is None:
+            return None
+        return (int(round(coords[0] / scale[0])), int(round(coords[1] / scale[1])))
+
+
+def _openai_fitted_size(width: int, height: int) -> Tuple[int, int]:
+    """Match OpenAI Vision's documented scaling (2048 long edge, 768 short edge)."""
+    w, h = float(width), float(height)
+    long_edge = max(w, h)
+    if long_edge > 2048.0:
+        ratio = 2048.0 / long_edge
+        w, h = w * ratio, h * ratio
+    short_edge = min(w, h)
+    if short_edge > 768.0:
+        ratio = 768.0 / short_edge
+        w, h = w * ratio, h * ratio
+    return max(1, int(round(w))), max(1, int(round(h)))
+
+
+def _fit_openai_png(png: bytes) -> Tuple[bytes, Tuple[float, float]]:
+    """Downscale ``png`` to OpenAI Vision's limits and return ``(png, (sx, sy))``."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return png, (1.0, 1.0)
+    try:
+        image = Image.open(io.BytesIO(png))
+    except OSError:
+        return png, (1.0, 1.0)
+    with image:
+        width, height = image.size
+        target = _openai_fitted_size(width, height)
+        if target == (width, height):
+            return png, (1.0, 1.0)
+        resized = image.resize(target, Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        resized.save(out, format="PNG")
+    return out.getvalue(), (target[0] / width, target[1] / height)
 
 
 def _sdk_errors() -> Tuple[Type[BaseException], ...]:

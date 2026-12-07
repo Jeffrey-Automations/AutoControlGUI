@@ -154,25 +154,16 @@ class LinuxHotkeyBackend(HotkeyBackend):
                      mask: int, keycode: int) -> bool:
         from Xlib import X
 
+        disp = getattr(root, "display", getattr(root, "_display", None))
+        catcher_cls = _load_catch_error()
         grabbed: List[int] = []
         for extra_mask in _lock_mask_variants():
-            try:
-                root.grab_key(
-                    keycode, mask | extra_mask, True,
-                    X.GrabModeAsync, X.GrabModeAsync,
-                )
-            except Exception as error:  # noqa: BLE001  # reason: X errors
+            error = _grab_one(disp, root, keycode, mask | extra_mask, X.GrabModeAsync, catcher_cls)
+            if error is not None:
                 autocontrol_logger.error(
                     "XGrabKey failed for %s: %r", binding.combo, error,
                 )
-                # Roll back the lock-variant grabs that already succeeded;
-                # leaving them held (with _registered never updated) leaks
-                # the grab and spams BadAccess on every following poll.
-                for done_mask in grabbed:
-                    try:
-                        root.ungrab_key(keycode, mask | done_mask)
-                    except Exception:  # nosec B110  # noqa: BLE001  # reason: X11 ungrab races are non-fatal
-                        pass
+                _rollback_grabs(root, keycode, mask, grabbed)
                 return False
             grabbed.append(extra_mask)
         return True
@@ -206,6 +197,37 @@ class LinuxHotkeyBackend(HotkeyBackend):
                     pass
         self._registered.clear()
         disp.sync()
+
+
+def _load_catch_error() -> Any:
+    try:
+        from Xlib.error import CatchError
+    except ImportError:
+        return None
+    return CatchError
+
+
+def _grab_one(disp: Any, root: Any, keycode: int, modifiers: int,
+              grab_mode: int, catcher_cls: Any) -> Any:
+    """Grab one key variant and sync so async ``BadAccess`` errors surface immediately."""
+    catch = catcher_cls() if (catcher_cls is not None and disp is not None) else None
+    try:
+        if catch is not None:
+            root.grab_key(keycode, modifiers, True, grab_mode, grab_mode, onerror=catch)
+            disp.sync()
+            return catch.get_error()
+        root.grab_key(keycode, modifiers, True, grab_mode, grab_mode)
+    except Exception as error:  # noqa: BLE001  # reason: Xlib/stub grab errors
+        return error
+    return None
+
+
+def _rollback_grabs(root: Any, keycode: int, mask: int, grabbed: List[int]) -> None:
+    for done_mask in grabbed:
+        try:
+            root.ungrab_key(keycode, mask | done_mask)
+        except Exception:  # nosec B110  # noqa: BLE001  # reason: X11 ungrab races are non-fatal
+            pass
 
 
 def _lock_mask_variants() -> List[int]:

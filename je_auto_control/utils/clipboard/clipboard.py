@@ -99,35 +99,14 @@ def set_clipboard_image(
 # === Windows backend =========================================================
 
 def _win_get() -> str:
-    import ctypes
-    from ctypes import wintypes
+    from je_auto_control.utils.clipboard.win32_clipboard_api import get_clipboard_format
 
-    from je_auto_control.utils.clipboard.win32_clipboard_api import open_clipboard
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]  # reason: win32-only ctypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]  # reason: win32-only ctypes
     cf_unicodetext = 13
-
-    user32.OpenClipboard.argtypes = [wintypes.HWND]
-    user32.OpenClipboard.restype = wintypes.BOOL
-    user32.GetClipboardData.argtypes = [wintypes.UINT]
-    user32.GetClipboardData.restype = wintypes.HANDLE
-    user32.CloseClipboard.restype = wintypes.BOOL
-    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-
-    with open_clipboard(user32):
-        handle = user32.GetClipboardData(cf_unicodetext)
-        if not handle:
-            return ""
-        pointer = kernel32.GlobalLock(handle)
-        if not pointer:
-            return ""
-        try:
-            return ctypes.wstring_at(pointer)
-        finally:
-            kernel32.GlobalUnlock(handle)
+    raw = get_clipboard_format(cf_unicodetext)
+    if not raw:
+        return ""
+    even = len(raw) - (len(raw) % 2)
+    return raw[:even].decode("utf-16-le", errors="replace").split("\x00", 1)[0]
 
 
 def _win_set(text: str) -> None:

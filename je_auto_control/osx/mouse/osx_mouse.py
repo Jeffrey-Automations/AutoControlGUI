@@ -1,6 +1,6 @@
 import sys
 import time
-from typing import Any, Tuple
+from typing import Any, Optional, Tuple
 
 from je_auto_control.utils.exception.exception_tags import osx_import_error_message
 from je_auto_control.utils.exception.exceptions import (
@@ -107,15 +107,33 @@ def double_click_interval() -> float:
     return float(Quartz.NSEvent.doubleClickInterval())
 
 
+_held_button: Optional[str] = None
+
+
+def _drag_event_for(mouse_button: str) -> Tuple[Any, Any]:
+    if mouse_button == osx_mouse_left:
+        return Quartz.kCGEventLeftMouseDragged, Quartz.kCGMouseButtonLeft
+    if mouse_button == osx_mouse_middle:
+        return Quartz.kCGEventOtherMouseDragged, Quartz.kCGMouseButtonCenter
+    return Quartz.kCGEventRightMouseDragged, Quartz.kCGMouseButtonRight
+
+
 def set_position(x: int, y: int) -> None:
     """
     Move mouse to specific position
     移動滑鼠到指定座標
 
+    While a button is held (via :func:`press_mouse`), macOS Cocoa drag receivers
+    require ``kCGEvent*MouseDragged`` rather than ``kCGEventMouseMoved``.
+
     :param x: target x position 目標 X 座標
     :param y: target y position 目標 Y 座標
     """
-    mouse_event(Quartz.kCGEventMouseMoved, x, y, 0)
+    if _held_button is not None:
+        event_type, button = _drag_event_for(_held_button)
+        mouse_event(event_type, x, y, button)
+    else:
+        mouse_event(Quartz.kCGEventMouseMoved, x, y, 0)
 
 
 def press_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> None:
@@ -128,6 +146,7 @@ def press_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> None
     :param mouse_button: Mouse button name (``"Left"``, ``"Middle"``, ``"Right"``) 滑鼠按鍵名稱
     :param click_count: 這是連續第幾次點擊 Which click of a run this is (>= 1)
     """
+    global _held_button
     if mouse_button == osx_mouse_left:
         mouse_event(Quartz.kCGEventLeftMouseDown, x, y, Quartz.kCGMouseButtonLeft, click_count)
     elif mouse_button == osx_mouse_middle:
@@ -136,6 +155,7 @@ def press_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> None
         mouse_event(Quartz.kCGEventRightMouseDown, x, y, Quartz.kCGMouseButtonRight, click_count)
     else:   # nothing was posted, and the wrapper reported the press done
         raise AutoControlMouseException(f"unknown mouse button {mouse_button!r}")
+    _held_button = mouse_button
 
 
 def release_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> None:
@@ -149,6 +169,7 @@ def release_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> No
     :param click_count: 這是連續第幾次點擊，與對應的按下相同
         Which click of a run this is; the same number as the matching press
     """
+    global _held_button
     if mouse_button == osx_mouse_left:
         mouse_event(Quartz.kCGEventLeftMouseUp, x, y, Quartz.kCGMouseButtonLeft, click_count)
     elif mouse_button == osx_mouse_middle:
@@ -157,6 +178,8 @@ def release_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> No
         mouse_event(Quartz.kCGEventRightMouseUp, x, y, Quartz.kCGMouseButtonRight, click_count)
     else:
         raise AutoControlMouseException(f"unknown mouse button {mouse_button!r}")
+    if _held_button == mouse_button:
+        _held_button = None
 
 
 def click_mouse(x: int, y: int, mouse_button: str, click_count: int = 1) -> None:

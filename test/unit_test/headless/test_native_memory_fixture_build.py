@@ -146,3 +146,36 @@ def test_unknown_fixture_kind_cannot_create_output(configured):
     with pytest.raises(ValueError, match="unknown native fixture kind"):
         builder.build(msvc, sdk, "1", output, kind="arbitrary")
     assert not output.exists() and not calls
+
+
+def test_x86_build_uses_x86_toolchain_omits_highentropyva_and_records_arch(configured, monkeypatch):
+    msvc, sdk, output, calls = configured
+    compiler32 = msvc / "bin" / "Hostx64" / "x86" / "cl.exe"
+    compiler32.parent.mkdir(parents=True)
+    compiler32.write_bytes(b"compiler-x86")
+    compiler32.with_name("dumpbin.exe").write_bytes(b"inspector-x86")
+    for directory in [msvc / "lib" / "x86",
+                      *(sdk / "Lib" / "1" / name / "x86" for name in ("ucrt", "um"))]:
+        directory.mkdir(parents=True)
+    original = builder.subprocess.run
+
+    def run_x86(command, **kwargs):
+        result = original(command, **kwargs)
+        if Path(command[0]).name == "dumpbin.exe":
+            result.stdout = "14C machine (x86)\n    bcrypt.dll\n    KERNEL32.dll\n"
+        return result
+
+    monkeypatch.setattr(builder.subprocess, "run", run_x86)
+    manifest = json.loads(builder.build(msvc, sdk, "1", output, arch="x86").read_text())
+    compile_command = calls[0][0]
+    assert str(compiler32) == compile_command[0]
+    assert "/HIGHENTROPYVA" not in compile_command
+    assert manifest["architecture"] == "x86"
+    assert manifest["execution"] == "not_run"
+
+
+def test_unknown_architecture_cannot_create_output(configured):
+    msvc, sdk, output, calls = configured
+    with pytest.raises(ValueError, match="unknown native fixture"):
+        builder.build(msvc, sdk, "1", output, arch="mips")
+    assert not output.exists() and not calls

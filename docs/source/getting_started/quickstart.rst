@@ -2,123 +2,110 @@
 Quick Start
 ===========
 
-This guide walks you through the most common AutoControl features with minimal examples.
+This guide covers the most common AutoControl tasks in a few lines of Python, JSON, or CLI.
 
-Mouse Control
-=============
-
-.. code-block:: python
-
-   import je_auto_control
-
-   # Get current mouse position
-   x, y = je_auto_control.get_mouse_position()
-   print(f"Mouse at: ({x}, {y})")
-
-   # Move mouse to coordinates
-   je_auto_control.set_mouse_position(500, 300)
-
-   # Left click at current position
-   je_auto_control.click_mouse("mouse_left")
-
-   # Right click at specific coordinates
-   je_auto_control.click_mouse("mouse_right", x=800, y=400)
-
-   # Scroll down
-   je_auto_control.mouse_scroll(scroll_value=5)
-
-Keyboard Control
-================
+Mouse & Keyboard Control
+========================
 
 .. code-block:: python
 
-   import je_auto_control
+   import je_auto_control as ac
 
-   # Press and release a single key
-   je_auto_control.type_keyboard("a")
+   # Mouse
+   x, y = ac.get_mouse_position()
+   ac.set_mouse_position(500, 300)
+   ac.click_mouse("mouse_left")
+   ac.click_mouse("mouse_right", x=800, y=400)
+   ac.mouse_scroll(scroll_value=5)
 
-   # Type a whole string character by character
-   je_auto_control.write("Hello World")
+   # Keyboard
+   ac.type_keyboard("a")
+   ac.write("Hello World")
+   ac.hotkey(["ctrl_l", "c"])
+   is_pressed = ac.check_key_is_press("shift_l")
 
-   # Hotkey combination (e.g., Ctrl+C)
-   je_auto_control.hotkey(["ctrl_l", "c"])
+Screen Capture & UI Element Location
+====================================
 
-   # Check if a key is currently pressed
-   is_pressed = je_auto_control.check_key_is_press("shift_l")
-
-Image Recognition
-=================
-
-.. code-block:: python
-
-   import je_auto_control
-
-   # Find all occurrences of an image on screen
-   positions = je_auto_control.locate_all_image("button.png", detect_threshold=0.9)
-
-   # Find a single image and get its center coordinates
-   cx, cy = je_auto_control.locate_image_center("icon.png", detect_threshold=0.85)
-
-   # Find an image and automatically click it
-   je_auto_control.locate_and_click("submit_button.png", mouse_keycode="mouse_left")
-
-Screenshot
-==========
+Locate interface elements by image template, OCR text, accessibility tree, or vision model:
 
 .. code-block:: python
 
-   import je_auto_control
+   import je_auto_control as ac
 
-   # Full-screen screenshot
-   je_auto_control.pil_screenshot("screenshot.png")
+   # Screen dimensions and screenshots
+   width, height = ac.screen_size()
+   ac.screenshot("full.png")
+   ac.screenshot("region.png", screen_region=[100, 100, 500, 400])
 
-   # Screenshot of a specific region [x1, y1, x2, y2]
-   je_auto_control.pil_screenshot("region.png", screen_region=[100, 100, 500, 400])
+   # Image matching
+   cx, cy = ac.locate_image_center("icon.png", detect_threshold=0.85)
+   ac.locate_and_click("submit_button.png", mouse_keycode="mouse_left")
 
-   # Get screen resolution
-   width, height = je_auto_control.screen_size()
+   # OCR & accessibility tree
+   ac.click_text("Submit")
+   ac.click_accessibility_element(name="OK")
 
-Action Recording & Playback
-============================
+Recording & Replaying Actions
+=============================
 
 .. code-block:: python
 
-   import je_auto_control
    import time
+   import je_auto_control as ac
 
-   je_auto_control.record()
-   time.sleep(10)  # Record for 10 seconds
-   actions = je_auto_control.stop_record()
+   ac.record()
+   time.sleep(5)
+   actions = ac.stop_record()
 
-   # Replay the recorded actions
-   je_auto_control.execute_action(actions)
+   # Replay recorded actions
+   ac.execute_action(actions)
 
-JSON Action Scripting
-=====================
+Declarative JSON Action Files & CLI
+===================================
 
-Create a JSON action file (``actions.json``):
+Save reusable steps as ``actions.json``:
 
 .. code-block:: json
 
    [
+       ["AC_set_var", {"name": "msg", "value": "Hello from AutoControl"}],
        ["AC_set_mouse_position", {"x": 500, "y": 300}],
        ["AC_click_mouse", {"mouse_keycode": "mouse_left"}],
-       ["AC_write", {"write_string": "Hello from AutoControl"}],
+       ["AC_write", {"write_string": "${msg}"}],
        ["AC_hotkey", {"key_code_list": ["ctrl_l", "s"]}]
    ]
 
-Execute it:
+Run it from the command line (or preview safely with ``--dry-run``):
+
+.. code-block:: bash
+
+   je_auto_control run actions.json --dry-run
+   je_auto_control run actions.json --var msg="Updated text"
+
+Or execute it from Python:
 
 .. code-block:: python
 
-   import je_auto_control
+   import je_auto_control as ac
 
-   je_auto_control.execute_action(
-       je_auto_control.read_action_json("actions.json")
-   )
+   ac.execute_action(ac.read_action_json("actions.json"))
+
+Connecting an AI Client (MCP)
+=============================
+
+Start the built-in stdio MCP server:
+
+.. code-block:: bash
+
+   je_auto_control_mcp
+   # Or inspection-only mode:
+   je_auto_control_mcp --read-only
 
 What's Next?
 ============
 
-* See the :doc:`../Eng/eng_index` for detailed guides on each feature.
-* See the :doc:`../API/api_index` for complete API reference.
+* :doc:`../Eng/eng_index` — English user guides (configuration, MCP, background desktops, AI agents, CLI)
+* :doc:`../Zh/zh_index` — 繁體中文使用指南
+* :doc:`../API/api_index` — Python API reference
+* :doc:`run_in_ci` — Running AutoControl in GitHub Actions, GitLab CI, and Kubernetes

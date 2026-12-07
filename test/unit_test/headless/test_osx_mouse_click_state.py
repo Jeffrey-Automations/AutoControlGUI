@@ -41,9 +41,9 @@ _OSX_VK = "je_auto_control.osx.core.utils.osx_vk"
 QUARTZ_MOUSE_NAMES = (
     "CGEventCreateMouseEvent", "CGEventSetIntegerValueField", "CGEventPost",
     "kCGHIDEventTap", "kCGMouseEventClickState", "kCGEventMouseMoved",
-    "kCGEventLeftMouseDown", "kCGEventLeftMouseUp",
-    "kCGEventRightMouseDown", "kCGEventRightMouseUp",
-    "kCGEventOtherMouseDown", "kCGEventOtherMouseUp",
+    "kCGEventLeftMouseDown", "kCGEventLeftMouseUp", "kCGEventLeftMouseDragged",
+    "kCGEventRightMouseDown", "kCGEventRightMouseUp", "kCGEventRightMouseDragged",
+    "kCGEventOtherMouseDown", "kCGEventOtherMouseUp", "kCGEventOtherMouseDragged",
     "kCGMouseButtonLeft", "kCGMouseButtonRight", "kCGMouseButtonCenter",
     "NSEvent",
 )
@@ -149,6 +149,22 @@ def test_moving_the_cursor_writes_no_click_state(osx):
     osx.mouse.set_position(5, 6)
     [(_tap, event)] = osx.quartz.posted
     assert event["fields"] == {}
+    assert event["kind"] == "kCGEventMouseMoved"
+
+
+@pytest.mark.parametrize("button,dragged,btn_const", [
+    ("Left", "kCGEventLeftMouseDragged", "kCGMouseButtonLeft"),
+    ("Right", "kCGEventRightMouseDragged", "kCGMouseButtonRight"),
+    ("Middle", "kCGEventOtherMouseDragged", "kCGMouseButtonCenter"),
+])
+def test_drag_sends_mouse_dragged_while_held_and_moved_after_release(osx, button, dragged, btn_const):
+    osx.mouse.press_mouse(10, 10, button)
+    osx.mouse.set_position(50, 60)
+    osx.mouse.release_mouse(50, 60, button)
+    osx.mouse.set_position(70, 80)
+    kinds = [(ev["kind"], ev["button"]) for _tap, ev in osx.quartz.posted]
+    assert kinds[1] == (dragged, btn_const)
+    assert kinds[3] == ("kCGEventMouseMoved", 0)
 
 
 @pytest.mark.parametrize("count", [0, -1, True, 1.5, "2", None])

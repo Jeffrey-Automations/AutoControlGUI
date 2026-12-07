@@ -12,6 +12,7 @@ Usage::
     default_hotkey_daemon.start()
 """
 import sys
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -149,6 +150,7 @@ class HotkeyDaemon:
         # which could never be stopped (its stop event had been replaced).
         self._lifecycle_lock = threading.RLock()
         self._thread: Optional[threading.Thread] = None
+        self._worker_pool: Optional[ThreadPoolExecutor] = None
         self._stop = threading.Event()
 
     def bind(self, combo: str, script_path: str,
@@ -204,10 +206,13 @@ class HotkeyDaemon:
         # that outlived stop()'s join would see it cleared, keep its hotkeys
         # registered, and fire every binding twice beside the new one.
         self._stop = threading.Event()
+        self._worker_pool = ThreadPoolExecutor(
+            max_workers=4, thread_name_prefix="AutoControlHotkeyWorker",
+        )
         context = BackendContext(
             stop_event=self._stop,
             get_bindings=self._snapshot,
-            fire=self._fire_binding,
+            fire=self._dispatch_binding,
         )
         self._thread = threading.Thread(
             target=backend.run_forever, args=(context,),
@@ -221,6 +226,20 @@ class HotkeyDaemon:
             if self._thread is not None:
                 self._thread.join(timeout=timeout)
                 self._thread = None
+            if self._worker_pool is not None:
+                self._worker_pool.shutdown(wait=True)
+                self._worker_pool = None
+
+    def _dispatch_binding(self, binding_id: str) -> None:
+        """Run triggered hotkey scripts off the OS listener thread so event taps never stall."""
+        pool = self._worker_pool
+        if pool is None:
+            self._fire_binding(binding_id)
+            return
+        try:
+            pool.submit(self._fire_binding, binding_id)
+        except RuntimeError:
+            pass
 
     @secret_log_scope()
     def _fire_binding(self, binding_id: str) -> None:

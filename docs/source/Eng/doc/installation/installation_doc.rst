@@ -20,46 +20,51 @@ With GUI Support
 
 .. code-block:: bash
 
-   pip install je_auto_control[gui]
+   pip install "je_auto_control[gui]"
+   python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
 
-While the GUI (``start_autocontrol_gui()``) is open, cyclic garbage is collected on the GUI
-thread from a timer and automatic collection is switched off; it is switched back on when the
-app quits. A worker thread then never reaches a Qt object that PySide6 6.12 would delete late,
-which has aborted the process on Windows. Importing ``je_auto_control`` alone changes nothing.
+While the GUI (``start_autocontrol_gui()``) is open, automatic cyclic GC is paused and run on a
+GUI-thread timer (and re-enabled on exit). This keeps worker threads from triggering PySide6 6.12
+deferred deletion on Windows. Plain ``import je_auto_control`` is unaffected and never imports Qt.
 
-Linux Prerequisites
-===================
+Optional Extras
+===============
+
+.. code-block:: bash
+
+   pip install "je_auto_control[webrtc,signaling,discovery]"
+   pip install "je_auto_control[pdf,office,fuzzy,locale,s3,audio]"
+   pip install "je_auto_control[accessibility]"   # Windows UIA (comtypes)
+
+Linux & Wayland Prerequisites
+=============================
+
+Install build prerequisites on Debian/Ubuntu:
 
 .. code-block:: bash
 
    sudo apt-get install cmake libssl-dev
 
-Raspberry Pi
-============
+For Wayland sessions, install a compositor capture tool (``grim``, ``gnome-screenshot``, or
+``spectacle``) or ensure ``xdg-desktop-portal`` is available. For native Wayland input, install
+``libei`` / ``liboeffis`` (or ``ydotool >= 1.0`` + ``wtype`` for CLI fallback).
 
-.. code-block:: bash
-
-   sudo apt-get install python3
-   pip3 install je_auto_control
-   sudo apt-get install libcblas-dev libhdf5-dev libhdf5-serial-dev
-   sudo apt-get install libatlas-base-dev libjasper-dev
-   sudo apt-get install libqtgui4 libqt4-test
-   pip3 install -U pillow numpy
-
-Development Environment
-=======================
+Supported Platforms
+===================
 
 .. list-table::
    :header-rows: 1
    :widths: 30 70
 
    * - Platform
-     - Tested Version
-   * - Windows
-     - Windows 11
-   * - macOS
-     - macOS Big Sur (11)
-   * - Linux
-     - Ubuntu 20.04
-   * - Raspberry Pi
-     - 3B / 4B
+     - Notes
+   * - Windows 10 / 11
+     - Full support (Win32 ctypes + optional Interception; ARM64 omits ``cryptography`` features)
+   * - macOS 10.15+
+     - pyobjc / Quartz (Accessibility permission required for recording)
+   * - Linux (X11 & Wayland)
+     - X11 full support via ``python-Xlib``; Wayland input & capture via ``libei``/portal or CLI tools
+   * - FreeBSD / BSDs
+     - X11 input, recording, and window management via ``python-Xlib``
+   * - Android & iOS
+     - Experimental bridges (ADB / ``uiautomator2`` and WebDriverAgent / ``simctl``)

@@ -28,11 +28,10 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
 
 ### 行程記憶體自有 fixture 原生驗收
 
-`WIP` — 2026-11-26 在這台 Windows（x64）執行 `test/fixtures/native_memory/acceptance.py --execute`：一般往返與
-split／guard／noaccess／decommitted 四種頁面配置通過，清理都確認（U-20261126-04，修正了首跑發現的兩個缺陷）。
-產品預設的 1 秒讀取期限、程序退出、取消、兩次啟動身分不同、150 次讀取與 13 次啟動的 handle／記憶體也通過（U-20261126-07、-09）。
-映像雜湊取自自己的建置，沒有獨立審查者。仍缺：可信應用身分核對、32 位配置、PID 重用、權限拒絕、數小時以上的資源觀測；前景不干擾未能判定（同時有另一個專案的 GUI 測試在切換前景；滑鼠位置與最後輸入
-時間在各次執行中都沒有變）。設計見 [記憶體觀察契約](docs/process_memory_contract.md)。
+`WIP` — 2026-11-26 與 2026-12-06 在這台 Windows 執行 `test/fixtures/native_memory/acceptance.py --execute`：
+- **x64**（`checked_bytes=99328`）與 **x86 32 位 WOW64**（`checked_bytes=91136`，含 PE32 ASLR 與 `.text` `HIGHLOW` 重定位還原）的一般往返、`split`/`guard`/`noaccess`/`decommitted` 四種頁面配置、`--fault-matrix`（權限拒絕、過期/不存在身分拒絕、10 輪讀取 handle 與 working-set 穩定度）全部通過，清理確認且 `foreground_noninterference: "passed"`（前景 HWND、游標與 `GetLastInputInfo` 皆未變動；U-20261126-04、U-20261206-01）。
+- 產品預設的 1 秒讀取期限、程序退出、取消、兩次啟動身分不同、150 次讀取與 13 次啟動的 handle／記憶體也通過（U-20261126-07、-09）。
+- 映像雜湊取自自己的建置，沒有獨立審查者。仍缺：獨立審查與可信部署交付、真實第三方應用選型與 attestor、數小時以上的 24 小時資源觀測（暫緩中）。設計見 [記憶體觀察契約](docs/process_memory_contract.md)。
 
 ### 桌面行為驗收
 
@@ -53,9 +52,7 @@ split／guard／noaccess／decommitted 四種頁面配置通過，清理都確�
   工作列在左或上時最大化視窗存下的還原矩形（工作區座標換算只有單元測試，U-20261113-05）、
   WinUI（新版記事本）／Chromium 等非原生編輯控制項、零面積過濾（有標題列的視窗被系統夾到 202×56，到不了零）。
 - **平台後端審查（U-20261126-14）的原生驗收**：Windows 延伸鍵（方向鍵、右 Ctrl、AltGr）、游標拒絕、`is_key_down`，X11／macOS／uinput／Android 的修正都只用替身驗過。
-- **平台後端審查留下、要真機或付費 API 才能確認的**：macOS 拖曳只送 `MouseMoved`；X11 快捷鍵被別的程式占用時仍記為已註冊；libei `_region_point` 在負原點可能落到左螢幕；
-  Interception 的 Pause 送成右 Ctrl；macOS／Linux 快捷鍵的腳本跑在監聽執行緒上；提升權限程序的 `app_name` 可能為空；OpenAI VLM 座標沒有換回原尺寸；
-  PaddleOCR 3.x 可能拒收現有參數；`_win_get` 沒有以 `GlobalSize` 限界；X11 16-bit visual 的 `get_pixel` 會 `IndexError`。
+- **平台後端審查留下、要真機或付費 API 才能確認的**：2026-12-06 已完成下列 9 項程式碼修正與無頭回歸測試（U-20261206-02）：macOS 拖曳改送 `kCGEvent*MouseDragged`、X11 快捷鍵以 `CatchError` + `disp.sync()` 偵測非同步 `BadAccess` 並回滾、libei `_region_point` 於負原點先做原點正規化、Interception `VK_PAUSE` 改送 `E1 1D 45` 雙 stroke、快捷鍵腳本改派駐背景工作執行緒（`AutoControlHotkeyWorker`）、OpenAI VLM 依 Vision API 規格縮放並還原回傳座標、PaddleOCR 支援 2.x/3.x 參數與 dict 回傳、Windows `_win_get` 改經 `get_clipboard_format` 以 `GlobalSize` 限界、X11 `get_pixel` 支援 15/16-bit visual。以上皆仍缺對應實體 OS／硬體／付費 API 原生實測；提升權限程序的 `app_name` 在無權限行程上依 Windows 安全邊界可能維持為空。
 - **X11／Wayland**：大寫與 Shift 標點的判斷假設 `keysym_to_keycode` 把大寫字母對到小寫的 keycode，沒有對著 X server 跑過；
   `post_key_to_window` 依 keymap 的 Shift 層加 `ShiftMask`（U-20261113-04）也只對 stub keymap 測過。
 
@@ -90,7 +87,7 @@ split／guard／noaccess／decommitted 四種頁面配置通過，清理都確�
 - **`grab_logical`**（`utils/monitor_layout/macos_frame.py`，點座標、逐螢幕擷取後拼接）完全沒在 macOS 跑過。三個假設要實機確認：
   `screencapture -R` 接受含負值的全域點座標、Pillow 的 `scale_down=True` 給出點尺寸的影像、`CGDisplayBounds` 與 Quartz 滑鼠事件同一個座標空間。
   每一格要為每個螢幕各開一次 `screencapture`。CI 的 runner 是 1x 單螢幕，測不到 Retina 與副螢幕。
-- **`list_windows` 在真的桌面上的成本與誤列**：沒加 AX 逾時，沒回應的 app 會拖慢列出；同一行程裡與最小化視窗同原點或同標題的螢幕外輔助視窗可能被誤列。
+- **`list_windows` 在真的桌面上的成本與誤列**：已對 AX 應用程式元件加上 `AXUIElementSetMessagingTimeout`（0.25 s，U-20261206-02）以避免無回應 app 卡死列舉；實際效能與同行程螢幕外輔助視窗是否仍被誤列待真 Mac 實測。
 
 ---
 
@@ -127,8 +124,7 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   先把 deferred delete 沖掉就不會。機制（Qt 在行程結束時釋放那個 slot）是推論，沒有 C 堆疊可看。`_tab_close_icon.py` 沒有改回自訂按鈕。
 - 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」；`SO_SNDTIMEO` 的 POSIX 包法與經 TLS socket 的行為沒在這台機器上驗過。
 - **首頁卡片取代側邊欄後的導覽偏好**（`DECIDE`）：`workspace/navigation_visible`、`navigation_width` 已不影響畫面，但仍在 `utils/config_sync/workspace_preferences.py`（`_DEFAULTS`、同步契約要求四個鍵齊全）與 `gui/workspace_settings.py` 中讀取、驗證、同步並原樣存回，以免舊版機器收到缺鍵的設定。待維護者決定是否從同步契約移除（需處理與舊版互通），或改作首頁用途。
-- **首頁卡片未在真實桌面審閱**（`WIP`，桌面驗收）：只看過 offscreen 截圖（1280×800 與 700 寬、深淺主題）；高 DPI、日文／中文長標題的換行與鍵盤 Tab 順序未在真實螢幕確認。
-- **啟動時標題字階未套用**（`TODO`）：視窗剛開啟時 `type_scale_rules` 對頁首標題、卡片標題與首頁品牌字沒有作用（offscreen 量到 9pt），換主題或字級後才變成應有大小（例如 16pt）；改版前的 Record 頁首也一樣，不是首頁引入的。位置：`gui/main_window.py` 的 `_apply_font_pt` 與 `gui/theme.py`。
+- **首頁卡片未在真實桌面審閱**（`WIP`，桌面驗收）：只看過 offscreen 截圖（1280×800 與 700 寬、深淺主題）；高 DPI、日文／中文長標題的換行與鍵盤 Tab 順序未在真實螢幕確認。（「啟動時標題字階未套用」已於 U-20261206-02 修復並以 offscreen 測試驗證。）
 - 沒在 macOS／Linux 上看過新的關閉鈕、捲動與重設樣式；沒在真的多螢幕桌面試過視窗位置還原；PyBreeze 沒有對這一版跑過；各語系新增的字串（日文、簡體中文）沒有母語者看過。
 
 ---
@@ -612,8 +608,18 @@ F 還缺：
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 
-`WIP` — 2026-11-01 使用者要求。已有內部 reader、fixture 解碼與語意 runtime 接點，完整交付及驗收尚未完成；
-不解除下列既有原生／真機／24 小時驗收暫緩，也不啟動服務、改動正式環境或讀取現有應用程式記憶體。
+`WIP` — 2026-11-01 使用者要求；**M0–M6 核心工程實作、無頭測試與本機 Windows x64／x86（WOW64）自有 fixture 原生驗證已於 2026-12-06 完成（U-20261206-01）**。
+尚未解除下列外部／暫緩驗收條件：獨立部署信任交付、真實第三方應用程式選型與 attestor、非 Windows（macOS／Linux）原生驗收與 24 小時長時資源觀測（見本檔上方「實機驗收與必要前置工作」）。
+
+### 2026-12-06 完成現況摘要（M0–M6）
+
+- **M0（能力盤點與範圍契約）**：`utils/process_memory/background_profile.py` 定義封閉 `Channel`、禁用桌面輸入路由、`WINDOWS_PROFILE`（與 `docs/process_memory_contract.md` 逐列同步），並補齊 `MACOS_PROFILE`、`LINUX_PROFILE`、`RouteState.UNSUPPORTED` 與 `profile_for_platform()`。
+- **M1（Windows 唯讀記憶體 reader，x64＋x86 WOW64）**：`pe_image.py` 與 `image_guard.py` 支援 PE32+（x64）與 PE32（x86，含固定非重疊 `HIGHLOW` 程式碼重定位還原）；`build_fixture.py --arch x64|x86` 與 `fixture.c` 支援 32／64 位建置；`acceptance.py --execute` 實機於 Windows x64 與 x86 WOW64 通過一般往返、`split`/`guard`/`noaccess`/`decommitted` 四種頁面配置、`--fault-matrix`（權限拒絕、過期身分拒絕、handle／記憶體穩定度）與 `foreground_noninterference: "passed"`。
+- **M2／M4（統一背景操作契約、文件 adapter 與不干擾監測）**：新增 `utils/process_memory/background_ops.py`（`StateQuery`、`BackgroundCommand`、`CompletionQuery`、`ObservationRef`、`BackgroundObservation`、`BackgroundReceipt`、`VerificationOutcome`、`DesktopNoninterferenceMonitor`、`BackgroundDocumentAdapter`、`BackgroundOperationSession`），以根目錄隔離、單調 `_revision` 樂觀鎖、原子寫入、不淘汰冪等帳本與獨立讀回支援全背景應用程式文件讀／寫／匯出，零桌面輸入；並整合既有唯讀 UIA、`OwnedFixtureTarget` 與 Windows SCM 服務 adapter。
+- **M3（受管 runtime 與被動診斷）**：`utils/agent_runtime/readiness.py` 新增被動 `background_operations` 診斷區（不執行額外 probing，`native_evidence: "not_recorded"`，跨平台誠實回報可用與 `unsupported` 項目）。
+- **M5（跨應用全背景工作流程）**：新增 `utils/agent_runtime/background_workflows.py` 並接入 `workflow_specs.py`（`backend="background"`），涵蓋 `download_archive`、`batch_form`、`transfer`、`workspace` 四條流程，強制禁止 `AC_focus_window`、`AC_snap_window`、`AC_workflow_open`、`position`、`apps` 與 `local-desktop`；並驗證觀察後遭外部修改、提交期間取消、回覆遺失後冪等重試與前景干擾偵測。
+- **M6（跨平台設定檔與有界資源穩定度）**：新增 `utils/process_memory/resource_probe.py`（`measure_resource_stability`，Windows `GetProcessHandleCount` + `GetProcessMemoryInfo`）；同步更新 `docs/process_memory_contract.md`、`docs/CAPABILITY_MATRIX.md`、`docs/AGENT_TASKS.md` 與 `architecture_explore.md`。
+- **仍保留於上方實機驗收區之外部／暫緩項目**：獨立審查者與可信部署交付、真實第三方應用程式選型、非 Windows 原生驗收，以及 24 小時長時 soak 觀測。
 
 ### 目標與可交付範圍
 

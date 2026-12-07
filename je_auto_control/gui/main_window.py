@@ -73,7 +73,6 @@ class AutoControlGUIUI(QMainWindow):
         # The theme's style sheet is kept so _apply_font_pt can append the
         # font rule instead of replacing (and thereby wiping) the theme.
         self._theme_stylesheet: str = apply_theme(self, theme_named(self._theme_name))
-        self._apply_font_pt(self._user_font_pt)
 
         self.setWindowTitle(_t("application_name", "AutoControlGUI"))
         self.resize(1280, 800)
@@ -81,6 +80,11 @@ class AutoControlGUIUI(QMainWindow):
         self.auto_control_gui_widget = AutoControlGUIWidget(parent=self)
         self.setCentralWidget(self.auto_control_gui_widget)
         self._build_home()
+        # Apply font and type-scale rules after the central widget and home page
+        # exist so Qt evaluates QLabel[role=...] and #FeatureHomeBrand selectors
+        # against the constructed widgets on first show instead of falling back
+        # to the default 9pt application font until theme/size is toggled.
+        self._apply_font_pt(self._user_font_pt)
 
         self._view_menu: QMenu | None = None
         self._actions_menu: QMenu | None = None

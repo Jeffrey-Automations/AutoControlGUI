@@ -16,7 +16,7 @@ def guard_probe_image(probe: ReviewedProbe, plan: ImageCodePlan, *,
     """Add complete image-range matching without expanding the host's resource ceilings."""
     if (not isinstance(plan, ImageCodePlan)
             or probe.executable != plan.executable or probe.versions != (plan.version,)
-            or "x64" not in probe.architectures or probe.max_bytes <= plan.checked_bytes):
+            or plan.architecture not in probe.architectures or probe.max_bytes <= plan.checked_bytes):
         raise MemoryObservationError(FailureReason.UNSUPPORTED)
     if not isinstance(image_sha256, str) or not image_sha256.isascii():
         raise MemoryObservationError(FailureReason.UNSUPPORTED)
@@ -24,7 +24,7 @@ def guard_probe_image(probe: ReviewedProbe, plan: ImageCodePlan, *,
         raise MemoryObservationError(FailureReason.UNSUPPORTED)
 
     def resolve(identity: ProcessIdentity, view: ResolverView) -> ReadPlan:
-        if identity.architecture != "x64" or identity.pointer_bits != 64:
+        if identity.architecture != plan.architecture or identity.pointer_bits != plan.pointer_bits:
             raise MemoryObservationError(FailureReason.UNSUPPORTED)
         before = view.main_module()
         if before.size != plan.image_size:
@@ -40,4 +40,4 @@ def guard_probe_image(probe: ReviewedProbe, plan: ImageCodePlan, *,
             raise MemoryObservationError(FailureReason.TARGET_CHANGED)
         return result
 
-    return replace(probe, architectures=("x64",), resolve=resolve)
+    return replace(probe, architectures=(plan.architecture,), resolve=resolve)
