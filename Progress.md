@@ -226,18 +226,6 @@ playtest 說地圖的按鍵（Space、F1、1-3）沒有反應。U-20261205-06 �
 
 ---
 
-## PySide6 6.12：Python 3.11 仍固定在 6.11.2
-
-`TODO` — `gui` extra 自 U-20261115-01 起依直譯器分開固定：Python ≥ 3.12 用 PySide6 6.12.0，3.11 留在 6.11.2
-（`pyproject.toml`、`dev.toml`、`requirements.txt`、`dev_requirements.txt`、`dev.yml` 與 `quality.yml` 的安裝行都帶環境標記）。
-原因：6.12.0 在 CI 的 3.11 格子會 abort——Ubuntu 3.11 的 `test_gui_page_widths.py` 探針子程序建構 `flakiness_tab` 時
-`Fatal Python error: none_dealloc`（None 的參考計數被多減一次；3.12 起 None 是 immortal，所以只有 3.11 會死），
-Windows 3.11 在 `test_gui_offthread_sites.py::test_a_failed_upload_is_reported_and_a_disconnect_is_not` 中段 abort（run 43599637920）。
-本機 Windows 3.11.9 + 6.12.0 重跑這兩個檔案各 3～5 次都通過，尚未找到減少 None 的呼叫。
-待辦：之後的 6.12.x（或 3.11 支援結束）時，在 3.11 格子以新版重跑完整矩陣；都正常結束就把兩行標記合回單一固定版本。
-
----
-
 ## PySide6 6.12 跨執行緒回收的延後刪除會在 `QObject::~QObject` abort：等上游修正
 
 `BLOCKED`（上游）— 原因由本機 minidump 確認（U-20261116-04）：Python 擁有的 Qt 物件若被 worker 執行緒的循環回收收走，

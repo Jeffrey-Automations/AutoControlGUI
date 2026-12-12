@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- The `gui` extra and the development and CI pins are a single `PySide6==6.12.1` again, on every
+  Python version. Python 3.11 had been kept on 6.11.2 because its CI squares aborted at exit under
+  6.12.0 (a `None` refcount underflow); `uv.lock` now records one PySide6 6.12.1.
+
 - Background observation and control expansion (M1–M6): `utils/process_memory/pe_image.py` and
   `image_guard.py` now verify pinned PE32 (`x86` / WOW64) images alongside strict PE32+ (`x64`),
   restoring loader-rewritten `ImageBase` and pinned non-overlapping `HIGHLOW` code relocations;
