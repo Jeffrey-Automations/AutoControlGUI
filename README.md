@@ -8,7 +8,9 @@
 
 ## Quick start
 
-**Requirements:** Python 3.11 or later.
+**Requirements:** Python 3.11 or later (CI covers 3.11 to 3.14). On Linux, install the native build prerequisites
+(`sudo apt-get install cmake libssl-dev`) before `pip install`; see [Installation & configuration](docs/guides/en/setup.md)
+for each platform.
 
 ### 1. Install the core package
 
@@ -24,6 +26,22 @@ import je_auto_control as ac
 print(ac.screen_size())
 ```
 
+Optional extras add features on top of the headless core (`python -m pip install "je_auto_control[<extra>]"`):
+
+| Extra | What it enables |
+|---|---|
+| `gui` | PySide6 desktop application (pins `PySide6==6.12.1`) |
+| `webrtc` | WebRTC remote desktop and USB passthrough (`aiortc`, `av`) |
+| `signaling` | Standalone signaling and config-sync server (`fastapi`, `starlette`, `uvicorn`) |
+| `discovery` | mDNS / Zeroconf LAN host discovery |
+| `pdf`, `office` | PDF, Excel, Word and PowerPoint readers (`pypdf`, `openpyxl`, `python-docx`, `python-pptx`) |
+| `fuzzy`, `locale` | `rapidfuzz` string matching and `babel` locale parsing |
+| `s3`, `audio` | S3 artifact store (`boto3`) and system volume control (`pycaw`) |
+| `accessibility` | Native Windows UI Automation (`comtypes`, Windows only) |
+
+OCR, VLM and LLM providers (`pytesseract`, `easyocr`, `paddleocr`, `anthropic`, `openai`) are not extras: they are
+loaded on demand, so install only the ones you use.
+
 ### 2. Run a declarative JSON workflow
 
 Save a workflow as `flow.json`:
@@ -31,13 +49,15 @@ Save a workflow as `flow.json`:
 ```json
 [
   ["AC_set_var", {"name": "greeting", "value": "Hello AutoControl"}],
-  ["AC_click_text", {"text": "Search"}],
+  ["AC_click_text", {"target": "Search"}],
   ["AC_write", {"write_string": "${greeting}"}],
   ["AC_hotkey", {"key_code_list": ["enter"]}]
 ]
 ```
 
-Run it from the command line (or preview steps safely with `--dry-run`):
+`AC_click_text` finds the text with OCR, so it needs an OCR provider such as `pytesseract` with Tesseract installed
+(`ocr_status()` reports what is missing). Run the workflow from the command line, or preview the steps safely with
+`--dry-run`:
 
 ```bash
 je_auto_control run flow.json --dry-run
@@ -119,6 +139,35 @@ See [Agents and integrations](docs/guides/en/integrations.md) and [Installation 
 | [Managed agent tasks](docs/AGENT_TASKS.md) | Full reference for managed task runtime, workflows, skills, triggers, and recovery |
 | [Implementation notes](docs/guides/en/implementation-notes.md) | Detailed historical implementation notes and deep subsystem records |
 | [Progress](Progress.md) | Open work items and pending native acceptance tasks |
+
+---
+
+## Project layout
+
+```
+je_auto_control/        the package: platform backends (windows, osx, linux_with_x11, linux_wayland,
+                        android, ios), wrapper API, executor, MCP/REST/socket servers, GUI
+je_auto_control_pytest.py   pytest plugin (entry point `pytest11`)
+autocontrol-lsp/        language server and VS Code extension for action-JSON files
+browser-extension/      Manifest V3 web recorder that exports AutoControl action files
+autocontrol_driver/     scripts that build the standalone driver executable
+native/                 Android helper app and the optional Linux owner service (cgroup isolation)
+docker/, k8s/helm/      container images (X11, Wayland, ydotool and others) and a Helm chart
+examples/               runnable example scripts
+benchmarks/             latency and GUI start-up benchmarks
+docs/                   user guides, Sphinx manuals and references
+test/                   unit, integrated, GUI and manual tests
+README/                 translated READMEs and WHAT'S NEW
+```
+
+---
+
+## Links
+
+- Source: https://github.com/Jeffrey-Automations/AutoControlGUI
+- Documentation: https://autocontrol.readthedocs.io/en/latest/
+- PyPI: https://pypi.org/project/je_auto_control/
+- Changelog: [CHANGELOG.md](CHANGELOG.md) and [WHATS_NEW.md](WHATS_NEW.md)
 
 ---
 
