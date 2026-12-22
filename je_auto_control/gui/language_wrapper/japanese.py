@@ -68,7 +68,7 @@ japanese_word_dict = {
     "diag_stop": "診断を停止",
     "diag_summary_running": "診断を実行中です。",
     "diag_summary_stopping": "診断を停止し、この要求を後片付けしています…",
-    "diag_summary_cancelled": "診断をキャンセルしました。Actions → 診断実行で再試行できます。",
+    "diag_summary_cancelled": "診断をキャンセルしました。「アクション」メニューから診断をもう一度実行できます。",
     "diag_summary_error": "診断を完了できませんでした: {error}",
     "diag_progress": "完了した検査: {completed}/{total}",
     "diag_cap_title": "入力・画面取得の機能",
@@ -931,6 +931,7 @@ japanese_word_dict = {
     "jr_observed_only": "観測経路のみ: この候補は実行時の動作を再生するもので、スクリプトの制御フローではありません。",
     "rh_artifact_missing": "スクリーンショットファイルが存在しません。",
     "rh_timeline_heading": "タイムライン（左:古い → 右:新しい）",
+    "rh_timeline_empty": "実行履歴はまだありません。",
     "rh_preview_heading": "プレビュー",
     "rh_preview_empty": "実行を選択するとプレビューが表示されます。",
     "rh_preview_no_artifact": "この実行のスクリーンショットはありません。",
@@ -1230,7 +1231,7 @@ japanese_word_dict = {
     "presence_count": "接続中のビューア: {count}",
     "presence_no_selection": "ビューアを先に選択してください",
     "presence_error": "エラー",
-    "presence_col_viewer_id": "Viewer ID",
+    "presence_col_viewer_id": "ビューア ID",
     "presence_col_label": "ラベル",
     "presence_col_role": "ロール",
     "presence_col_cursor": "カーソル",
@@ -1392,7 +1393,7 @@ japanese_word_dict = {
     "task_stop": "実行を停止",
     "task_timed_out": "時間がかかりすぎたため停止しました。",
     "empty_view": "まだ表示する内容はありません。",
-    "empty_view_hint": "Actions メニューからコマンドを実行すると、結果がここに表示されます。",
+    "empty_view_hint": "「アクション」メニューからコマンドを実行すると、結果がここに表示されます。",
     "page_banner_error": "前回の実行は失敗しました：{detail}",
     "page_banner_refused": "許可されていません：{detail}",
     "page_banner_permission": ("現在のロール（{role}）ではこのページの {commands} を実行できません。"
@@ -1734,7 +1735,7 @@ japanese_word_dict.update({
 japanese_word_dict.update({
     'tab_config_sync': 'ワークスペース同期',
     'config_sync_notice': (
-        '各操作は Actions メニューから明示的に実行します。設定を適用する前にワークスペース'
+        '各操作は「アクション」メニューから明示的に実行します。設定を適用する前にワークスペース'
         'のバージョンを確認してください。公開されたファイルは自動起動しません。'
     ),
     'config_sync_configuration': 'プライベート設定 JSON',

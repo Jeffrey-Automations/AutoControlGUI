@@ -132,3 +132,35 @@ def test_deleting_the_page_raises_nothing(monkeypatch, release):
     gc.collect()
     _APP.processEvents()
     assert errors == []
+
+
+def _low_table(page, lines):
+    """A shown table whose viewport has room for ``lines`` of the overlay's two lines, and its state."""
+    table = QTableWidget(0, 2, page)
+    show_empty_states(page)
+    table.setGeometry(0, 0, 420, 300)
+    page.show()
+    _APP.processEvents()
+    state = _state(table)
+    message, hint = state.message.sizeHint().height(), state.hint.heightForWidth(400)
+    room = {2: state.height(), 1: message + hint // 2 + 8, 0: message // 2}[lines]
+    table.resize(420, room + 300 - table.viewport().height())
+    _APP.processEvents()
+    return table, state
+
+
+@pytest.mark.parametrize("lines", [2, 1, 0])
+def test_a_low_view_shows_whole_lines_or_none(page, lines):
+    table, state = _low_table(page, lines)
+    assert [state.message.isVisible(), state.hint.isVisible()] == [lines >= 1, lines >= 2]
+    if state.isVisible():
+        assert table.viewport().rect().contains(state.geometry())
+        shown = [label for label in (state.message, state.hint) if label.isVisible()]
+        assert all(label.height() >= label.heightForWidth(label.width()) for label in shown)
+
+
+def test_a_language_switch_does_not_bring_a_hidden_hint_back(page):
+    _table, state = _low_table(page, 1)
+    state.retranslate()
+    _APP.processEvents()
+    assert state.isVisible() and not state.hint.isVisible()

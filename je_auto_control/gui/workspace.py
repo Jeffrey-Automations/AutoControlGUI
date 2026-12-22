@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QAbstractButton, QScrollArea, QTabBar, QTabWidget,
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
 from je_auto_control.gui.adaptive.overlay import OverlayDrawer
 from je_auto_control.gui.adaptive.empty_views import show_empty_states
+from je_auto_control.gui.adaptive.page_height import least_height
 from je_auto_control.gui.adaptive.page_banner import add_page_banner, refresh_permission
 from je_auto_control.gui.adaptive.responsive import fit_to_width
 from je_auto_control.gui.adaptive.surfaces import add_page_header, retranslate_surfaces
@@ -56,7 +57,8 @@ class PageScrollArea(QScrollArea):
     height-for-width (any word-wrapped label does) from every item's
     *preferred* height, so a page with a table or text box scrolled in windows
     it fitted. Here the page gets the viewport's size, or its minimum size
-    where that is larger, and its layout shares the rest out as usual.
+    where that is larger (:func:`~je_auto_control.gui.adaptive.page_height.least_height`),
+    and its layout shares the rest out as usual.
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -84,8 +86,8 @@ class PageScrollArea(QScrollArea):
         if page is None:
             return
         view = self.viewport().size()
-        minimum = page.minimumSizeHint().expandedTo(page.minimumSize())
-        target = QSize(max(view.width(), minimum.width()), max(view.height(), minimum.height()))
+        width = max(view.width(), page.minimumSizeHint().width(), page.minimumWidth())
+        target = QSize(width, max(view.height(), least_height(page, width)))
         if page.size() != target:
             page.resize(target)
 

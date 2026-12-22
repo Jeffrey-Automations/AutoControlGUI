@@ -1037,6 +1037,7 @@ english_word_dict = {
     "jr_observed_only": "Observed path only: this candidate replays what the run did, not the script's control flow.",
     "rh_artifact_missing": "Artifact file no longer exists.",
     "rh_timeline_heading": "Timeline (oldest left → newest right)",
+    "rh_timeline_empty": "No runs yet.",
     "rh_preview_heading": "Preview",
     "rh_preview_empty": "Select a run to preview.",
     "rh_preview_no_artifact": "No screenshot for this run.",

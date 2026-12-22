@@ -57,11 +57,11 @@ traditional_chinese_word_dict = {
     "diag_stop": "停止診斷",
     "diag_summary_running": "診斷執行中。",
     "diag_summary_stopping": "正在停止診斷並清理本次請求…",
-    "diag_summary_cancelled": "診斷已取消。可從 Actions → 執行診斷明確重試。",
+    "diag_summary_cancelled": "診斷已取消。可從「操作」選單再次執行診斷。",
     "diag_summary_error": "診斷未能完成：{error}",
     "diag_progress": "已完成檢查：{completed}/{total}",
     "diag_cap_title": "輸入與擷取能力",
-    "diag_cap_idle": "從動作選單檢視能力，不會要求授權或操作桌面。",
+    "diag_cap_idle": "從「操作」選單檢視能力，不會要求授權或操作桌面。",
     "diag_cap_snapshot": "{platform} / {display}。無主動操作的快照；原生狀態僅為最近的本機觀測。",
     "diag_cap_name": "能力",
     "diag_cap_backend": "後端",
@@ -78,7 +78,7 @@ traditional_chinese_word_dict = {
     "diag_cap_state_paused": "已暫停",
     "diag_cap_state_revoked": "已撤銷",
     "diag_cap_state_failed": "失敗",
-    "diag_summary_idle": "尚未執行診斷。請從動作選單執行診斷。",
+    "diag_summary_idle": "尚未執行診斷。請從「操作」選單執行診斷。",
     "diag_summary_ok": "{count} 項檢查全部通過。",
     "diag_summary_failed": "{count} 項檢查中有 {failed} 項失敗。",
     "diag_col_name": "檢查項目",
@@ -904,6 +904,7 @@ traditional_chinese_word_dict = {
     "jr_observed_only": "僅為已觀察路徑：此候選腳本重播的是該次執行實際做的事，不是腳本的控制流程。",
     "rh_artifact_missing": "截圖檔案已不存在。",
     "rh_timeline_heading": "時間軸（左舊右新）",
+    "rh_timeline_empty": "尚無執行紀錄。",
     "rh_preview_heading": "預覽",
     "rh_preview_empty": "請選擇一筆紀錄以預覽。",
     "rh_preview_no_artifact": "此次執行沒有截圖。",
@@ -1203,7 +1204,7 @@ traditional_chinese_word_dict = {
     "presence_count": "已連線觀察者：{count}",
     "presence_no_selection": "請先選取一位觀察者",
     "presence_error": "錯誤",
-    "presence_col_viewer_id": "Viewer ID",
+    "presence_col_viewer_id": "觀察者 ID",
     "presence_col_label": "標籤",
     "presence_col_role": "角色",
     "presence_col_cursor": "游標",
@@ -1363,7 +1364,7 @@ traditional_chinese_word_dict = {
     "task_stop": "停止執行",
     "task_timed_out": "執行逾時，已停止。",
     "empty_view": "目前沒有內容。",
-    "empty_view_hint": "從 Actions 選單執行指令後，結果會顯示在這裡。",
+    "empty_view_hint": "從「操作」選單執行指令後，結果會顯示在這裡。",
     "page_banner_error": "上次執行失敗：{detail}",
     "page_banner_refused": "未獲許可：{detail}",
     "page_banner_permission": "你的角色（{role}）無法在此執行 {commands}。請向管理員申請權限。",
@@ -1691,7 +1692,7 @@ traditional_chinese_word_dict.update({
 traditional_chinese_word_dict.update({
     'tab_config_sync': '工作區同步',
     'config_sync_notice': (
-        '每項操作都由 Actions '
+        '每項操作都由「操作」'
         '選單明確執行。套用偏好設定前請先檢視工作區版本；發布的檔案不會自動啟用。'
     ),
     'config_sync_configuration': '私人設定 JSON',

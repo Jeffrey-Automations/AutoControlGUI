@@ -56,11 +56,11 @@ simplified_chinese_word_dict = {
     "diag_stop": "停止诊断",
     "diag_summary_running": "诊断运行中。",
     "diag_summary_stopping": "正在停止诊断并清理本次请求…",
-    "diag_summary_cancelled": "诊断已取消。可从 Actions → 运行诊断显式重试。",
+    "diag_summary_cancelled": "诊断已取消。可从「操作」菜单再次运行诊断。",
     "diag_summary_error": "诊断未能完成：{error}",
     "diag_progress": "已完成检查：{completed}/{total}",
     "diag_cap_title": "输入与截取能力",
-    "diag_cap_idle": "从操作菜单查看能力，不会请求授权或操作桌面。",
+    "diag_cap_idle": "从「操作」菜单查看能力，不会请求授权或操作桌面。",
     "diag_cap_snapshot": "{platform} / {display}。无主动操作的快照；原生状态仅为最近的本机观察。",
     "diag_cap_name": "能力",
     "diag_cap_backend": "后端",
@@ -77,7 +77,7 @@ simplified_chinese_word_dict = {
     "diag_cap_state_paused": "已暂停",
     "diag_cap_state_revoked": "已撤销",
     "diag_cap_state_failed": "失败",
-    "diag_summary_idle": "尚未运行诊断。请从操作菜单运行诊断。",
+    "diag_summary_idle": "尚未运行诊断。请从「操作」菜单运行诊断。",
     "diag_summary_ok": "{count} 项检查全部通过。",
     "diag_summary_failed": "{count} 项检查中有 {failed} 项失败。",
     "diag_col_name": "检查项",
@@ -897,6 +897,7 @@ simplified_chinese_word_dict = {
     "jr_observed_only": "仅为已观察路径：此候选脚本重放的是该次运行实际做的事，不是脚本的控制流程。",
     "rh_artifact_missing": "截图文件已不存在。",
     "rh_timeline_heading": "时间轴（左旧右新）",
+    "rh_timeline_empty": "暂无运行记录。",
     "rh_preview_heading": "预览",
     "rh_preview_empty": "请选择一条记录预览。",
     "rh_preview_no_artifact": "此次执行没有截图。",
@@ -1196,7 +1197,7 @@ simplified_chinese_word_dict = {
     "presence_count": "已连线观察者：{count}",
     "presence_no_selection": "请先选择一位观察者",
     "presence_error": "错误",
-    "presence_col_viewer_id": "Viewer ID",
+    "presence_col_viewer_id": "观察者 ID",
     "presence_col_label": "标签",
     "presence_col_role": "角色",
     "presence_col_cursor": "光标",
@@ -1355,7 +1356,7 @@ simplified_chinese_word_dict = {
     "task_stop": "停止执行",
     "task_timed_out": "执行超时，已停止。",
     "empty_view": "暂无内容。",
-    "empty_view_hint": "从 Actions 菜单执行命令后，结果会显示在这里。",
+    "empty_view_hint": "从「操作」菜单执行命令后，结果会显示在这里。",
     "page_banner_error": "上次执行失败：{detail}",
     "page_banner_refused": "未获许可：{detail}",
     "page_banner_permission": "你的角色（{role}）无法在此执行 {commands}。请向管理员申请权限。",
@@ -1683,7 +1684,7 @@ simplified_chinese_word_dict.update({
 simplified_chinese_word_dict.update({
     'tab_config_sync': '工作区同步',
     'config_sync_notice': (
-        '每项操作都由 Actions '
+        '每项操作都由「操作」'
         '菜单明确执行。应用偏好设置前请先查看工作区版本；发布的文件不会自动启用。'
     ),
     'config_sync_configuration': '私有配置 JSON',

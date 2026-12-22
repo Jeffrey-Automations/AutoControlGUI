@@ -14,6 +14,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.utils.run_history.history_store import (
     STATUS_ERROR, STATUS_OK, STATUS_RUNNING, RunRecord,
 )
@@ -126,7 +127,8 @@ class RunHistoryTimeline(QWidget):
     def _draw_axis(self, painter: QPainter) -> None:
         if not self._records:
             painter.setPen(self.palette().text().color())
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "no runs yet")
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                             language_wrapper.translate("rh_timeline_empty", "No runs yet."))
             return
         font = QFont(painter.font())
         font.setPointSize(max(7, font.pointSize() - 1))
