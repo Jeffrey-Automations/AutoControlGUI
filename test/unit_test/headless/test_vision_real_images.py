@@ -84,7 +84,8 @@ def test_palette_and_grey_alpha_pictures_are_read_by_colour(screen):
 def test_every_method_returns_the_best_place(method):
     scene = _scene()
     hit = match_template(scene.crop(_BOX), haystack=scene, method=method)
-    assert hit is not None and (hit.x, hit.y) == _BOX[:2]
+    assert hit is not None
+    assert (hit.x, hit.y) == _BOX[:2]
     assert hit.score == pytest.approx(1.0, abs=1e-3)
 
 
@@ -102,15 +103,17 @@ def test_a_one_colour_icon_on_transparency_is_found_by_its_shape(colour):
     ImageDraw.Draw(page).rectangle([10, 10, 120, 90], fill=colour)         # a flat area of the icon's own colour
     page.paste(_icon(colour), (200, 120), _icon(colour))
     hit = match_masked(_icon(colour), haystack=page)
-    assert hit is not None and (hit.x, hit.y) == (200, 120)
+    assert hit is not None
+    assert (hit.x, hit.y) == (200, 120)
     blank = Image.new("RGB", (300, 200), colour)
     assert match_masked(_icon(colour), haystack=blank) is None
 
 
 def test_one_colour_with_nothing_masked_out_has_no_shape():
     solid = Image.new("RGBA", (10, 10), (10, 20, 30, 255))
+    scene = _scene()
     with pytest.raises(AutoControlFlatTemplateException):
-        match_masked(solid, haystack=_scene())
+        match_masked(solid, haystack=scene)
 
 
 def _checkbox(page, inside, outline, tick=None, side=16):
@@ -176,7 +179,8 @@ def test_difference_overlay_and_regions():
     second.paste((200, 10, 10), (20, 0, 30, 3))
     differing, total, overlay = image_difference(first, second, masks=[MaskRegion(20, 0, 29, 2)])
     assert (differing, total) == (16, 570)
-    assert overlay.getpixel((4, 5)) == (255, 0, 0) and overlay.getpixel((3, 5)) == (10, 10, 10)
+    assert overlay.getpixel((4, 5)) == (255, 0, 0)
+    assert overlay.getpixel((3, 5)) == (10, 10, 10)
     mask = np.zeros((20, 30), np.uint8)
     mask[5:9, 4:8], mask[9, 8], mask[0:3, 20:30] = 1, 1, 1       # (8, 9) only touches a corner
     assert _connected_component_boxes(mask, 10) == [[20, 0, 10, 3], [4, 5, 4, 4]]

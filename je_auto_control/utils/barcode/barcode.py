@@ -18,9 +18,9 @@ from je_auto_control.utils.visual_match.image_source import ImageSource
 Decoder = Callable[[Any], List[Dict[str, Any]]]
 
 
-#: Sizes an image is tried at. OpenCV misses a barcode whose bars are more than
-#: about three pixels wide, as on a photo or a high-DPI screen.
-_SCALES = (1.0, 0.75, 0.5, 0.33)
+#: Smaller sizes an image is tried at after its own. OpenCV misses a barcode whose
+#: bars are more than about three pixels wide, as on a photo or a high-DPI screen.
+_SCALES = (0.75, 0.5, 0.33)
 
 
 def _default_decoder(image: Any) -> List[Dict[str, Any]]:
@@ -28,12 +28,12 @@ def _default_decoder(image: Any) -> List[Dict[str, Any]]:
     import cv2
     if not hasattr(cv2, "barcode"):
         return []
+    found = _decode_once(image, 1.0)
     for scale in _SCALES:
-        resized = image if scale == 1.0 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        found = _decode_once(resized, scale)
         if found:
-            return found
-    return []
+            break
+        found = _decode_once(cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA), scale)
+    return found
 
 
 def _decode_once(image: Any, scale: float) -> List[Dict[str, Any]]:

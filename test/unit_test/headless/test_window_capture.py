@@ -246,7 +246,8 @@ def test_layouts_and_snaps_go_through_the_window_backend_off_windows(monkeypatch
     saved = dict(backend.rects)
     backend.move(1, 400, 400, 30, 30)
     assert module.restore_window_layout(layout, maximize=True) == 2
-    assert backend.rects == saved and backend.shown == [(2, 3)]
+    assert backend.rects == saved
+    assert backend.shown == [(2, 3)]
     assert module.get_window_geometry("Editor") == (10, 20, 200, 100)
     assert module.get_window_geometry("Hidden") is None
     assert module.snap_window("Editor", "left", screen_size=lambda: (1000, 500))

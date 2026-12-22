@@ -40,13 +40,19 @@ def layout_key(display: Any, character: str) -> Optional[LayoutKey]:
     """
     for keysym in character_keysyms(character):
         keycode = int(display.keysym_to_keycode(keysym))
-        if not keycode:
-            continue
-        for column, shift, level3 in _LEVELS:
-            if display.keycode_to_keysym(keycode, column) != keysym:
-                continue
-            chooser = int(display.keysym_to_keycode(_ISO_LEVEL3_SHIFT)) if level3 else 0
-            if level3 and not chooser:
-                break
-            return LayoutKey(keycode, shift, chooser or None)
+        key = _press_for(display, keysym, keycode) if keycode else None
+        if key is not None:
+            return key
     return None
+
+
+def _press_for(display: Any, keysym: int, keycode: int) -> Optional[LayoutKey]:
+    """The modifiers under which ``keycode`` gives ``keysym``; ``None`` when no reachable level does."""
+    level = next((level for level in _LEVELS if display.keycode_to_keysym(keycode, level[0]) == keysym), None)
+    if level is None:
+        return None
+    _column, shift, level3 = level
+    if not level3:
+        return LayoutKey(keycode, shift, None)
+    chooser = int(display.keysym_to_keycode(_ISO_LEVEL3_SHIFT))
+    return LayoutKey(keycode, shift, chooser) if chooser else None

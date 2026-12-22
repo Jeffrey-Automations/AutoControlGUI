@@ -48,8 +48,10 @@ def test_an_upload_the_host_cannot_store_is_not_reported_as_sent(tmp_path, sourc
         viewer.connect(timeout=5.0)
         refused = viewer.send_file(str(source), str(tmp_path / "a_file" / "below.bin"))
         stored = viewer.send_file(str(source), str(tmp_path / "stored.bin"))
-        assert not refused.success and refused.error
-        assert stored.success and stored.bytes_sent == source.stat().st_size
+        assert not refused.success
+        assert refused.error
+        assert stored.success
+        assert stored.bytes_sent == source.stat().st_size
         assert (tmp_path / "stored.bin").read_bytes() == source.read_bytes()     # in place, not only sent
     finally:
         viewer.disconnect()
@@ -62,7 +64,8 @@ def test_a_view_only_session_says_that_it_took_no_file(tmp_path, source):
     try:
         viewer.connect(timeout=5.0)
         result = viewer.send_file(str(source), str(tmp_path / "never.bin"))
-        assert not result.success and "view-only" in result.error
+        assert not result.success
+        assert "view-only" in result.error
         assert not (tmp_path / "never.bin").exists()
     finally:
         viewer.disconnect()
@@ -78,7 +81,8 @@ def test_an_upload_ends_when_the_connection_does():
 
     result = uploads.send(Channel(), os.path.abspath(__file__), "~/x", on_progress=None, cancelled=None,
                           connected=lambda: False)
-    assert not result.success and "connection" in result.error
+    assert not result.success
+    assert "connection" in result.error
     assert receipt_for(sent[0][1]) == result.transfer_id
     assert not uploads.settle(encode_end(result.transfer_id))         # over: a late answer is nobody's
 
@@ -88,7 +92,8 @@ def test_a_begin_without_a_receipt_or_that_cannot_be_read_asks_for_none():
     assert "receipt" not in json.loads(encode_begin(transfer, "x", 1))
     assert receipt_for(encode_begin(transfer, "x", 1)) is None
     assert receipt_for(encode_begin(transfer, "x", 1, receipt=True)) == transfer
-    assert receipt_for(b"{}") is None and receipt_for(b"\xff") is None
+    assert receipt_for(b"{}") is None
+    assert receipt_for(b"\xff") is None
 
 
 def test_a_receiver_reports_to_whoever_asked_once(tmp_path):

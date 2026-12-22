@@ -163,4 +163,5 @@ def test_a_language_switch_does_not_bring_a_hidden_hint_back(page):
     _table, state = _low_table(page, 1)
     state.retranslate()
     _APP.processEvents()
-    assert state.isVisible() and not state.hint.isVisible()
+    assert state.isVisible()
+    assert not state.hint.isVisible()

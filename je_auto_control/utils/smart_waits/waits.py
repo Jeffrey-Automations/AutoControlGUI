@@ -588,8 +588,6 @@ def _frame_diff(a: Frame, b: Frame) -> int:
     if pixel_count == 0:
         return 0
     left, right = bytes(a.pixels), bytes(b.pixels)
-    if left == right:
-        return 0
     # Whole frames at once: a Python loop over a 4K frame took 1.6 s, longer
     # than the time a screen has to hold still for.
     import numpy as np

@@ -120,7 +120,8 @@ def test_a_slow_reader_is_not_a_stalled_one(pair):
     finished, error, _seconds = _in_thread(lambda: writer.sendall(payload))
     reader.join(_WAIT_S)
     writer.stop()
-    assert finished and error is None
+    assert finished
+    assert error is None
     assert bytes(got) == payload
 
 
@@ -133,7 +134,8 @@ def test_reads_keep_waiting_past_the_limit(pair):
     finished, error, _seconds = _in_thread(lambda: near.recv(4))
     late.join()
     writer.stop()
-    assert finished and error is None
+    assert finished
+    assert error is None
 
 
 def test_the_watchdog_ends_with_its_channel(pair):

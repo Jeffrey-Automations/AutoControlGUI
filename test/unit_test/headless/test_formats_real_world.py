@@ -114,7 +114,8 @@ def _rtf(body):
     ("~rtf1~ansi~ansicpg1252{~fonttbl~f0~fswiss Helvetica;}~f0 Hello~\nWorld~\n~\nEnd", "Hello\nWorld\n\nEnd"),
     ("~rtf1~ansi a~\r\nb", "a\nb"),
     ("~rtf1~trowd 100~cell 200~cell~row 300~cell 400~cell~row after~par", "100\t200\t\n300\t400\t\nafter\n"),
-    ("~rtf1~ansi~deff0{~fonttbl{~f0 Arial;}{~f1~fcharset204 Arial CYR;}}Hi {~f1 ~'cf~'f0~'e8}~'e9", "Hi \u041f\u0440\u0438\u00e9"),
+    ("~rtf1~ansi~deff0{~fonttbl{~f0 Arial;}{~f1~fcharset204 Arial CYR;}}Hi {~f1 ~'cf~'f0~'e8}~'e9",
+     "Hi \u041f\u0440\u0438\u00e9"),
     ("~rtf1~ansi~deff0{~fonttbl{~f0~fcharset128 MS;}}~'82~'a0~plain ~'82~'a2", "\u3042\u3044"),
     ("~rtf1{~headerr HEAD}{~footerf FOOT}Body", "Body"),
 ])
@@ -360,10 +361,12 @@ def test_a_fetch_the_server_sent_by_itself_is_not_the_message():
     raw = b"Subject: real\r\n\r\nbody"
     ours = (b"3 (UID 11 BODY[] {22}", raw)
     message = _fetch_message(_Client([b"2 (FLAGS (\\Flagged))", ours, b")"]), "11")
-    assert message is not None and message["Subject"] == "real"
+    assert message is not None
+    assert message["Subject"] == "real"
     other = (b"2 (UID 1 BODY[] {5}", b"Subject: other\r\n\r\n")
     message = _fetch_message(_Client([other, b")", ours, b")"]), "11")
-    assert message is not None and message["Subject"] == "real"
+    assert message is not None
+    assert message["Subject"] == "real"
     assert _fetch_message(_Client([b"2 (FLAGS (\\Flagged))"]), "11") is None
 
 

@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,685 |
-| 程式碼總行數 | 266,275 |
+| 程式碼總行數 | 266,279 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -236,14 +236,14 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `screen/osx_screen.py` | 143 | 螢幕擷取與尺寸（含 Retina 座標處理）。 |
 | `pid/pid_control.py` | 53 | 以 PID 操作應用程式。 |
 
-#### Linux X11（`linux_with_x11/`，22 檔／1,624 行）
+#### Linux X11（`linux_with_x11/`，22 檔／1,630 行）
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `core/utils/x11_linux_display.py` | 29 | Own the lazily acquired shared X11 operation display. |
 | `core/utils/x11_serialized.py` | 62 | Let several threads share one python-xlib connection. |
 | `core/utils/x11_linux_vk.py` | 231 | Resolve X11 key symbols on explicit table or legacy constant access. |
-| `core/utils/x11_keymap.py` | 52 | Find the key, and the modifiers held with it, that type a character under the server's keymap. |
+| `core/utils/x11_keymap.py` | 58 | Find the key, and the modifiers held with it, that type a character under the server's keymap. |
 | `mouse/x11_linux_mouse_control.py` | 163 | XTest 滑鼠事件。 |
 | `keyboard/x11_linux_keyboard_control.py` | 118 | XTest 鍵盤事件。 |
 | `keyboard/x11_spare_keys.py` | 101 | Type characters the X keymap has no key for, by lending them a key the keyboard lacks. |
@@ -493,7 +493,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.8 元素定位、自我修復與智慧等待
 
-> 23 個套件、約 6,370 行。
+> 23 個套件、約 6,368 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -519,7 +519,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/self_healing/` | 2,242 | 執行時自癒定位與固定 PNG 版本比較、明確母體／延遲／來源報告 |
 | `utils/semantic_recording/` | 513 | 為錄製內容加上語義錨點，支援換機重播與自癒重播 |
 | `utils/settle_detector/` | 79 | 以純函式介面判定 UI 是否已靜止 |
-| `utils/smart_waits/` | 665 | 智慧等待：以影格差異取代 `time.sleep` |
+| `utils/smart_waits/` | 663 | 智慧等待：以影格差異取代 `time.sleep` |
 
 ### 5.4.9 AI / Agent / LLM
 
@@ -1687,7 +1687,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `windows/` | 24 | 2,497 |
 | `utils/rest_api/` | 8 | 2,276 |
 | `utils/agent/` | 15 | 2,864 |
-| `linux_with_x11/` | 22 | 1,624 |
+| `linux_with_x11/` | 22 | 1,630 |
 | `linux_wayland/` | 25 | 4,520 |
 | `utils/triggers/` | 4 | 1,501 |
 | `utils/ocr/` | 10 | 1,450 |
@@ -1696,8 +1696,8 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `osx/` | 17 | 1,011 |
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,302 |
-| **總計** | **1,671** | **265,372** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,300 |
+| **總計** | **1,671** | **265,376** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.
