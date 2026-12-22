@@ -13,8 +13,7 @@ try:
     from cryptography.hazmat.primitives.asymmetric import rsa
 except ImportError as exc:  # pragma: no cover - platform-dependent wheel
     raise ImportError(
-        "The ACME client requires cryptography, which publishes no "
-        "Windows arm64 wheel: pip install cryptography"
+        "The ACME client requires cryptography: pip install cryptography"
     ) from exc
 
 from je_auto_control.utils.acme_v2.jws import (

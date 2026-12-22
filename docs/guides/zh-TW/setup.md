@@ -63,9 +63,9 @@ OCR、VLM 與 LLM 後端（`pytesseract`、`easyocr`、`paddleocr`、`anthropic`
 
 ### Windows ARM64
 
-Windows ARM64 可直接安裝並執行核心自動化功能：滑鼠、鍵盤、螢幕資訊、影像比對（`opencv-python` 5.1.0.95 起已提供 `win_arm64` wheel）、視窗管理、UIA、動作執行器、MCP／REST／TCP 伺服器與桌面 GUI。
+Windows ARM64 安裝的必要相依套件與 x64 相同：滑鼠、鍵盤、螢幕資訊、影像比對、視窗管理、UIA、動作執行器、MCP／REST／TCP 伺服器、桌面 GUI，以及加密相關功能（密碼庫、動作檔加密、Ed25519 簽章、ACME/TLS 與加密錄影）。
 
-由於上游 `cryptography` 在本專案的安全版本下限（`>=50.0.0`）尚未釋出 `win_arm64` wheel，加密相關功能（密碼庫、動作檔加密、Ed25519 簽章、ACME/TLS 與加密錄影）在呼叫時會回報缺少該 wheel 的明確訊息。
+需要的 wheel 是 `opencv-python` 5.1.0.95 以上與 `cryptography` 51.0.0 以上，`pip` 會自動選用。
 
 ### Linux Wayland 設定
 

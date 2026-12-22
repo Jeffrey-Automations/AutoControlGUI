@@ -14,8 +14,8 @@ try:
     from cryptography.x509.oid import NameOID as _NameOID
 except ImportError as exc:  # pragma: no cover - platform-dependent wheel
     raise ImportError(
-        "TLS key and CSR generation requires cryptography, which publishes "
-        "no Windows arm64 wheel: pip install cryptography"
+        "TLS key and CSR generation requires cryptography: "
+        "pip install cryptography"
     ) from exc
 
 

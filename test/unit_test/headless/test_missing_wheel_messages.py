@@ -1,12 +1,10 @@
-"""A missing arm64 wheel must say so, not raise ModuleNotFoundError. No Qt.
+"""A missing binary wheel must say so, not raise ModuleNotFoundError. No Qt.
 
-`cryptography` publishes no `win_arm64` wheel at our floor, so `pyproject.toml`
-marks it off that one platform and everything else in the package keeps
-working there. That trade is only honest if the features that *do* need it
-fail legibly: on Windows arm64 the package is installed and correct, so a bare
-`ModuleNotFoundError` reads like a broken install and sends the user to
-reinstall something that cannot exist. `opencv-python` and `je_open_cv` install
-everywhere now, but their accessors still name the wheel when it is absent.
+`cryptography`, `opencv-python` and `je_open_cv` install on every supported
+platform, but an environment can still lack them -- a `--no-deps` install, or
+a platform with no wheel and no compiler. A bare `ModuleNotFoundError` does
+not say which feature is lost, so each accessor names the feature and the
+package to install.
 
 These tests make the missing import fail on a machine that has the wheels,
 by putting `None` in `sys.modules` — the import system raises `ImportError`
@@ -39,8 +37,8 @@ def test_the_secret_vault_names_the_wheel_it_needs(monkeypatch) -> None:
         secret_store._fernet_types()
 
     message = str(caught.value)
-    assert "cryptography" in message
-    assert "Windows arm64" in message
+    assert "pip install cryptography" in message
+    assert "arm64" not in message, "cryptography installs on Windows arm64 now"
     assert isinstance(caught.value.__cause__, ImportError)
 
 
@@ -53,8 +51,8 @@ def test_action_encryption_names_the_wheel_it_needs(monkeypatch) -> None:
         cipher._fernet_types()
 
     message = str(caught.value)
-    assert "cryptography" in message
-    assert "Windows arm64" in message
+    assert "pip install cryptography" in message
+    assert "arm64" not in message, "cryptography installs on Windows arm64 now"
     assert isinstance(caught.value.__cause__, ImportError)
 
 
@@ -67,7 +65,7 @@ def test_encrypting_an_action_file_surfaces_the_same_message(
     script.write_text('[["AC_noop"]]', encoding="utf-8")
 
     _blocked(monkeypatch, "cryptography.fernet")
-    with pytest.raises(RuntimeError, match="Windows arm64"):
+    with pytest.raises(RuntimeError, match="pip install cryptography"):
         cipher.encrypt_action_file(script, b"unit-test-key")
 
 
@@ -141,5 +139,5 @@ def test_a_module_scope_importer_explains_itself() -> None:
         capture_output=True, text=True, timeout=120, env=env, check=False,
     )
     assert finished.returncode == 0, finished.stderr
-    assert "Windows arm64" in finished.stdout, finished.stdout
-    assert "cryptography" in finished.stdout, finished.stdout
+    assert "pip install cryptography" in finished.stdout, finished.stdout
+    assert "arm64" not in finished.stdout, finished.stdout

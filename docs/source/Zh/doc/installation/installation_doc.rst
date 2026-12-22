@@ -58,7 +58,7 @@ Wayland 環境下建議安裝對應合成器的截圖工具（ ``grim`` 、 ``gn
    * - 平台
      - 說明
    * - Windows 10 / 11
-     - 完整支援（Win32 ctypes ＋ 選配 Interception；ARM64 暫缺 ``cryptography`` 相關功能）
+     - 完整支援（Win32 ctypes ＋ 選配 Interception），ARM64 亦同
    * - macOS 10.15+
      - pyobjc / Quartz（錄製功能需授予「輔助使用」權限）
    * - Linux (X11 / Wayland)

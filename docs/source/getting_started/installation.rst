@@ -94,7 +94,7 @@ Platform Support
    * - Windows 10 / 11
      - Supported
      - Win32 ctypes (+ optional Interception)
-     - Full support. On Windows ARM64, ``cryptography`` has no prebuilt wheel at the security floor; all other features (including OpenCV image matching) work.
+     - Full support, on ARM64 too.
    * - macOS 10.15+
      - Supported
      - pyobjc / Quartz

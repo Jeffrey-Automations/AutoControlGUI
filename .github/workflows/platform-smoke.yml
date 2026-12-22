@@ -18,29 +18,11 @@ jobs:
         # dependency set is where it shows. macos-15 is arm64;
         # ubuntu-22.04-arm adds Linux, and windows-11-arm is back.
         #
-        # windows-11-arm installs a smaller dependency set than every other
-        # square, and that is deliberate rather than accidental. cryptography
-        # publishes no win_arm64 wheel at our floor, so pyproject.toml marks
-        # it off this one platform: wheels stop at 46.0.3, and >=50.0.0 is a
-        # security floor (GHSA-537c-gmf6-5ccf, GHSA-g6cj-pr64-35w5) that
-        # cannot be lowered.
-        #
-        # opencv-python carried the same marker (no win_arm64 wheel, so pip
-        # built from source and CMake could not configure for ARM64) until
-        # 5.1.0.95 shipped a cp37-abi3 win_arm64 wheel. It is installed here
-        # again, and the "Run the image stack" step below proves cv2 and
-        # template matching work on every square.
-        #
-        # Nothing in the package imports cryptography at import time, so what
-        # this square proves is real: the install succeeds and the stable API
-        # works. Action signing, ACME and encrypted recording do not work
-        # there, and Progress.md says so. Re-check upstream in about ten
-        # seconds, no runner required:
-        #
-        #   pip install --dry-run --only-binary=:all: --platform win_arm64 \
-        #       --python-version 3.12 --target /tmp/probe 'cryptography>=50.0.0'
-        #
-        # When it resolves, drop the marker from pyproject.toml.
+        # windows-11-arm installs the same required dependencies as every
+        # other square. opencv-python (until 5.1.0.95) and cryptography (until
+        # 51.0.0) had no win_arm64 wheel and were marked off it; the "Run the
+        # image stack" and "Run the cryptography features" steps below prove
+        # both work on every square.
         os: [windows-2022, ubuntu-22.04, macos-15, ubuntu-22.04-arm, windows-11-arm]
         python-version: ["3.14"]
     runs-on: ${{ matrix.os }}
@@ -73,6 +55,18 @@ jobs:
           location = cv2.minMaxLoc(result)[3];
           assert location == (20, 8), location;
           print('cv2', cv2.__version__, 'match at', location)"
+      - name: Run the cryptography features
+        shell: bash
+        run: python test/verify/crypto_verify.py
+      # aiortc needs google-crc32c, the one package of the [webrtc] extra with
+      # no win_arm64 wheel. Its sdist falls back to pure Python, so whether the
+      # extra installs there is measured rather than assumed.
+      - name: Install the webrtc extra (Windows arm64)
+        if: matrix.os == 'windows-11-arm'
+        shell: bash
+        run: |
+          python -m pip install -e ".[webrtc]"  # NOSONAR githubactions:S8544  # reason: installs the checked-out project itself, there is no upstream version to lock
+          python -c "import aiortc, av, google_crc32c as g; print('aiortc', aiortc.__version__, 'av', av.__version__, 'crc32c', g.implementation, g.value(b'123456789')); assert g.value(b'123456789') == 0xE3069283"
       - name: Create headless diagnostic bundle
         shell: bash
         run: >-

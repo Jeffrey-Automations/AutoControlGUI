@@ -5,6 +5,10 @@
 - Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
   with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
   a hardware codec was switched on. Earlier aiortc releases work as before.
+- Windows ARM64 installs `cryptography` again: 51.0.0 is the first release at our security floor with
+  a `win_arm64` wheel, so the environment marker is gone and the secret vault, action-file
+  encryption, Ed25519 signing, ACME/TLS and encrypted recording work there. The errors raised when
+  `cryptography` is absent no longer blame Windows ARM64. `uv.lock` moves to `cryptography` 51.0.1.
 
 - The `gui` extra and the development and CI pins are a single `PySide6==6.12.1` again, on every
   Python version. Python 3.11 had been kept on 6.11.2 because its CI squares aborted at exit under

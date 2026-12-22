@@ -257,7 +257,7 @@ def test_a_missing_cryptography_wheel_is_a_typed_error_with_an_install_hint(
     assert isinstance(caught.value, AutoControlException)
     assert isinstance(caught.value, RuntimeError)
     assert "pip install cryptography" in str(caught.value)
-    assert "Windows arm64" in str(caught.value)
+    assert "HMAC signing works without it" in str(caught.value)
     assert not (tmp_path / "a.pem").exists()
 
 

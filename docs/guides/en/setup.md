@@ -63,9 +63,9 @@ AutoControl writes logs to `~/.je_auto_control/logs/AutoControlGUI.log` lazily o
 
 ### Windows on ARM64
 
-Windows ARM64 installs and runs core automation—mouse, keyboard, screen size, image matching (`opencv-python` 5.1.0.95+ ships a `win_arm64` wheel), window management, UIA, the action executor, MCP/REST/TCP servers, and the GUI.
+Windows ARM64 installs the same required dependencies as x64: mouse, keyboard, screen size, image matching, window management, UIA, the action executor, MCP/REST/TCP servers, the GUI, and the cryptographic features (secret vault, action-file encryption, Ed25519 signing, ACME/TLS, and encrypted recording).
 
-Because `cryptography` does not publish a `win_arm64` wheel at AutoControl's security floor (`>=50.0.0`), cryptographic features (secret vault, action-file encryption, Ed25519 signing, ACME/TLS, and encrypted recording) raise an explicit error naming the missing wheel.
+The wheels this relies on are `opencv-python` 5.1.0.95+ and `cryptography` 51.0.0+; `pip` picks them by itself.
 
 ### Linux Wayland setup
 

@@ -57,7 +57,7 @@ def _prepare(image: Any, detect_threshold: float,
     threshold = checked_threshold(detect_threshold)
     if isinstance(image, (str, os.PathLike)) and not os.path.isfile(image):
         raise ImageSearchInputException(f"template image not found: {image}")
-    # Still the door that names the missing wheel on Windows arm64.
+    # Still the door that names the wheel an environment is missing.
     require_je_open_cv()
     cv2 = require_cv2()
     template = _gray_template(cv2, image)

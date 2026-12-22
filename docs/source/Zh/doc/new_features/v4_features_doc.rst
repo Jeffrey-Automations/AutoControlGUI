@@ -156,7 +156,7 @@ Builder 項目。視覺與視窗功能的 geometry / IO 操作皆可注入,因�
 
   三個都沒設時行為完全不變:簽章仍是每位使用者的 HMAC。強制驗章的端點遷移步驟:在
   簽章機產生金鑰組;在端點設定公鑰變數與遷移變數;用私鑰把每個檔案重簽一次;最後取消
-  遷移變數。金鑰組簽章需要 ``cryptography`` —— 沒有該套件的平台(Windows arm64)上,
+  遷移變數。金鑰組簽章需要 ``cryptography`` —— 沒有安裝該套件時,
   這些呼叫會拋出帶安裝提示的 ``CryptographyUnavailableError``,HMAC 簽章仍可使用。
   被強制驗章拒絕的檔案會拋出 ``AutoControlSignatureException``(屬於
   ``AutoControlException``);REST 的 ``POST /execute_file`` 以 403 回應,MCP 的

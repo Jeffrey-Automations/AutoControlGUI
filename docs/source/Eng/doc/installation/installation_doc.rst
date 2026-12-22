@@ -59,7 +59,7 @@ Supported Platforms
    * - Platform
      - Notes
    * - Windows 10 / 11
-     - Full support (Win32 ctypes + optional Interception; ARM64 omits ``cryptography`` features)
+     - Full support (Win32 ctypes + optional Interception), on ARM64 too
    * - macOS 10.15+
      - pyobjc / Quartz (Accessibility permission required for recording)
    * - Linux (X11 & Wayland)

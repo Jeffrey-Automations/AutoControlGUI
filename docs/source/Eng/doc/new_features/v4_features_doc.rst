@@ -199,7 +199,7 @@ File security & safety
   the signing machine; set the public-key variable and the migration variable
   on the endpoint; sign every file again with the private key; then unset the
   migration variable. Key-pair signing needs ``cryptography`` -- where it is
-  absent (Windows arm64) these calls raise ``CryptographyUnavailableError``
+  not installed these calls raise ``CryptographyUnavailableError``
   with the install hint, and HMAC signing still works. A file refused by
   enforced signatures raises ``AutoControlSignatureException`` (an
   ``AutoControlException``); REST ``POST /execute_file`` answers it with 403
