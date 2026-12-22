@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `callback_function(..., callback_param_method="args")` with a dict passes the values, as documented; it passed
+  the names.
+- A new project's `executor_folder.py` leaves out `bad_*.json`, which is refused on purpose, so the example no
+  longer always fails.
 - `start-rest`: `--token` and `--token-file`, and `$AC_TOKEN` is read; the token is kept in
   `~/.je_auto_control/rest_server_<port>.token` while the server runs. It used to be random and never shown.
 - Windows: a second REST, MCP, webhook, metrics, remote-desktop, relay or USB/IP server on a port in use is

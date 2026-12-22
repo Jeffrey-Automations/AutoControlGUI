@@ -206,6 +206,8 @@ class CallbackFunctionExecutor:
             callback_function()
         elif callback_param_method == "kwargs":
             callback_function(**callback_function_param)
+        elif isinstance(callback_function_param, dict):
+            callback_function(*callback_function_param.values())   # unpacking the dict itself passed its keys
         else:
             callback_function(*callback_function_param)
 
