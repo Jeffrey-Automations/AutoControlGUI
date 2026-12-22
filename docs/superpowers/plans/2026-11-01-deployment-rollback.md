@@ -68,6 +68,22 @@
 - 受管 Chromium 的版本與安裝位置；
 - 主機 profile：允許的工具、來源、產物根目錄。
 
+建議值（U-20261222-20 在暫存目錄驗過，**待批准**；位置與 profile 仍需維護者指定）：
+
+| 項目 | 建議 |
+| --- | --- |
+| Python | 3.14，獨立虛擬環境，不與共用 `.venv` 相同 |
+| 套件 | `je_auto_control_dev` 0.0.222（或同一提交的正式版）、`je_web_runner` 0.0.99、`playwright` 1.66.1 |
+| 鎖定 | `uv pip compile --generate-hashes --only-binary :all:`，再以 `--require-hashes --no-deps --only-binary :all:` 安裝（共 34 個） |
+| 瀏覽器 | Playwright 1.66.1 自帶的 Chromium headless shell（build 1260） |
+
+`helper_python` 指向該直譯器後的驗收指令（只用 headless Chromium 與本機 loopback 頁面，不碰桌面）；
+執行測試的環境要有 `je_web_runner`、`playwright` 與 pytest，兩個環境要找得到同一份瀏覽器：
+
+```bash
+AUTOCONTROL_BROWSER_HELPER_PYTHON=<helper python> python -m pytest test/integrated_test/agent_browser
+```
+
 步驟（批准後）：
 1. 在全新目錄建立 helper 直譯器，依鎖安裝並逐檔比對 wheel／sdist 與安裝結果的雜湊。
 2. 以 `AC_agent_target` 註冊瀏覽器 profile（`helper_python` 指向該直譯器），`agent-task target probe`
