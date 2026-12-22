@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,697 |
-| 程式碼總行數 | 268,850 |
+| 程式碼總行數 | 268,853 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -236,19 +236,19 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `screen/osx_screen.py` | 143 | 螢幕擷取與尺寸（含 Retina 座標處理）。 |
 | `pid/pid_control.py` | 53 | 以 PID 操作應用程式。 |
 
-#### Linux X11（`linux_with_x11/`，22 檔／1,666 行）
+#### Linux X11（`linux_with_x11/`，22 檔／1,668 行）
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `core/utils/x11_linux_display.py` | 29 | Own the lazily acquired shared X11 operation display. |
-| `core/utils/x11_serialized.py` | 62 | Let several threads share one python-xlib connection. |
+| `core/utils/x11_serialized.py` | 63 | Let several threads share one python-xlib connection. |
 | `core/utils/x11_linux_vk.py` | 231 | Resolve X11 key symbols on explicit table or legacy constant access. |
 | `core/utils/x11_keymap.py` | 58 | Find the key, and the modifiers held with it, that type a character under the server's keymap. |
 | `mouse/x11_linux_mouse_control.py` | 166 | XTest 滑鼠事件。 |
 | `keyboard/x11_linux_keyboard_control.py` | 118 | XTest 鍵盤事件。 |
 | `keyboard/x11_spare_keys.py` | 101 | Type characters the X keymap has no key for, by lending them a key the keyboard lacks. |
 | `listener/x11_linux_listener.py` | 269 | Acquire and own an independent X11 RECORD connection on first observation. |
-| `record/x11_linux_record.py` | 98 | X11 錄製：把 RECORD 回報的事件轉成共用的錄製格式。 |
+| `record/x11_linux_record.py` | 99 | X11 錄製：把 RECORD 回報的事件轉成共用的錄製格式。 |
 | `screen/x11_linux_screen.py` | 76 | 螢幕尺寸與擷取。 |
 | `uinput/_device.py` | 246 | `/dev/uinput` 封裝（核心層輸入，選用）。 |
 | `uinput/keyboard.py` | 44 | uinput 鍵盤後端，介面與 X11 版一致。 |
@@ -569,7 +569,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.11 伺服器、網路協定與外部整合
 
-> 24 個套件、約 8,872 行。
+> 24 個套件、約 8,873 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -591,7 +591,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/otp/` | 37 | TOTP 一次性密碼產生（自動化 2FA 登入） |
 | `utils/outbox/` | 208 | 交易式 outbox，保證至少一次的事件投遞 |
 | `utils/pytest_plugin/` | 286 | pytest 外掛 + BDD step library（`pytest11` entry point） |
-| `utils/rest_api/` | 2,312 | 純標準庫 REST 前端：路由、Bearer 驗證、限流、Prometheus 指標、OpenAPI 3.1 產生 |
+| `utils/rest_api/` | 2,313 | 純標準庫 REST 前端：路由、Bearer 驗證、限流、Prometheus 指標、OpenAPI 3.1 產生 |
 | `utils/socket_server/` | 674 | 先以 `AUTH <token>` 驗證、再執行 action JSON 的執行緒式 TCP 指令伺服器與用戶端（預設綁 127.0.0.1） |
 | `utils/sse_client/` | 145 | Server-Sent Events 用戶端解析 |
 | `utils/tls_acme/` | 478 | TLS 自動化：HTTP-01 挑戰伺服器、金鑰／CSR、自動續期 |
@@ -942,11 +942,11 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `usbip/libusb_backend.py` | 224 | 以 PyUSB／libusb 執行 URB 的正式後端。 |
 | `usbip/backend.py` | 87 | 可插拔 URB 執行後端。 |
 
-#### `utils/rest_api/`（2,312 行）
+#### `utils/rest_api/`（2,313 行）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
-| `rest_server.py` | 729 | HTTP 前端主體；相容 check-only gate，RBAC 必須帶使用者身分。 |
+| `rest_server.py` | 730 | HTTP 前端主體；相容 check-only gate，RBAC 必須帶使用者身分。 |
 | `rest_handlers.py` | 539 | 端點實作。 |
 | `rest_openapi.py` | 507 | 走訪路由表產生 OpenAPI 3.1 規格。 |
 | `rest_auth.py` | 252 | Bearer token 驗證 + 逐 client 限流閘門。 |
@@ -1697,9 +1697,9 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `utils/accessibility/` | 17 | 3,686 |
 | `wrapper/` | 25 | 6,286 |
 | `windows/` | 24 | 2,497 |
-| `utils/rest_api/` | 9 | 2,312 |
+| `utils/rest_api/` | 9 | 2,313 |
 | `utils/agent/` | 15 | 2,864 |
-| `linux_with_x11/` | 22 | 1,666 |
+| `linux_with_x11/` | 22 | 1,668 |
 | `linux_wayland/` | 25 | 4,520 |
 | `utils/triggers/` | 4 | 1,498 |
 | `utils/ocr/` | 10 | 1,450 |
@@ -1709,7 +1709,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 1,046 |
 | `utils/hotkey/` | 7 | 925 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,530 |
-| **總計** | **1,683** | **267,947** |
+| **總計** | **1,683** | **267,950** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

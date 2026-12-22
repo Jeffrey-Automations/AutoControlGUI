@@ -207,7 +207,8 @@ def test_the_wait_ends_when_the_server_reports_that_it_is_finished():
     try:
         started = time.monotonic()
         cli._run_until_signal(lambda: calls.append("shutdown"), finished=lambda: True)
-        assert calls == ["shutdown"] and time.monotonic() - started < 5
+        assert calls == ["shutdown"]
+        assert time.monotonic() - started < 5
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)

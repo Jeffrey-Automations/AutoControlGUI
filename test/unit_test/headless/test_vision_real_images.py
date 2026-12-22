@@ -85,7 +85,8 @@ def test_every_method_returns_the_best_place(method):
     scene = _scene()
     hit = match_template(scene.crop(_BOX), haystack=scene, method=method)
     assert hit is not None
-    assert (hit.x, hit.y) == _BOX[:2]
+    assert hit.x == _BOX[0]
+    assert hit.y == _BOX[1]
     assert hit.score == pytest.approx(1.0, abs=1e-3)
 
 

@@ -58,7 +58,8 @@ _CJK_BREAK = re.compile(f'(?<=[{_CJK}])\n(?=[{_CJK}])')
 def _join_chinese_lines(_app, doctree):
     """Drop such a line break: HTML shows it as a space, which Chinese does not have."""
     from docutils import nodes      # Sphinx brings it; reading this file for its settings must not need it
-    for text in list(doctree.findall(nodes.Text)):
+    texts = list(doctree.findall(nodes.Text))       # found first: replacing one ends a search still under way
+    for text in texts:
         joined = _CJK_BREAK.sub('', text)
         if joined != text and not isinstance(text.parent, nodes.FixedTextElement):
             text.parent.replace(text, nodes.Text(joined))

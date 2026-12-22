@@ -10,11 +10,13 @@ def open_shared(open_display: Callable[..., Any], name: Optional[str] = None) ->
     ``Xlib.threaded`` was imported before it was opened.
     """
     import Xlib.threaded  # noqa: F401  # reason: imported for its effect on every connection opened from here on
-    return serialized(open_display(name) if name else open_display())
+    display = open_display(name) if name else open_display()
+    serialize(display)
+    return display
 
 
-def serialized(display: Any) -> Any:
-    """Make ``display`` safe to use from several threads; returns it.
+def serialize(display: Any) -> None:
+    """Make ``display`` safe to use from several threads.
 
     python-xlib 0.33 loses a wake-up when two threads wait for replies: one
     reads the other's reply off the socket after that thread last looked for it,
@@ -28,7 +30,7 @@ def serialized(display: Any) -> Any:
     protocol = getattr(display, "display", None)
     original = getattr(protocol, "send_and_recv", None)
     if protocol is None or original is None or getattr(protocol, "serialized_by_autocontrol", False):
-        return display
+        return
     turn = threading.Lock()
 
     def send_and_recv(flush: bool = False, event: bool = False, request: Any = None, recv: bool = False) -> None:
@@ -49,7 +51,6 @@ def serialized(display: Any) -> Any:
 
     protocol.send_and_recv = send_and_recv
     protocol.serialized_by_autocontrol = True
-    return display
 
 
 def _unanswered(protocol: Any, serial: Any) -> bool:
@@ -59,4 +60,4 @@ def _unanswered(protocol: Any, serial: Any) -> bool:
     return queued or any(request._serial == serial for request in protocol.sent_requests)
 
 
-__all__ = ["open_shared", "serialized"]
+__all__ = ["open_shared", "serialize"]

@@ -553,8 +553,9 @@ def test_recording_fails_when_the_server_does_not_report(x11, monkeypatch):
     monkeypatch.setattr(x11.listener, "Display", _RecordDisplay)
     monkeypatch.setattr(x11.listener.XWindowsKeypressListener, "start", lambda _: None)
     monkeypatch.setattr(x11.recorder, "_START_SECONDS", 0.01)
+    recorder = x11.recorder.X11LinuxRecorder()
     with pytest.raises(AutoControlException, match="RECORD"):
-        x11.recorder.X11LinuxRecorder().record()
+        recorder.record()
     assert x11.listener.x11_linux_is_recording() is False
 
 

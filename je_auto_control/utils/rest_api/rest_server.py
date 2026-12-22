@@ -169,9 +169,9 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         """GET without its body, which is how monitors probe; it was answered 501."""
         self.do_GET()
 
-    def _write_body(self, body: bytes) -> None:
-        if self.command != "HEAD":
-            self.wfile.write(body)
+    def _sent(self, body: bytes) -> bytes:
+        """What follows the headers: ``body``, or nothing for a HEAD request."""
+        return b"" if self.command == "HEAD" else body
 
     def _serve_dashboard(self, path: str) -> None:
         if path == _PATH_DASHBOARD:
@@ -186,14 +186,15 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         # Static assets — safe to cache briefly inside the same session.
         self.send_header("Cache-Control", "private, max-age=60")
         self.end_headers()
+        body = self._sent(body)
         # body is one of the files shipped in dashboard/, read once into _dashboard_assets();
         # the request only picks a name from that table, so it cannot choose the content.
-        self._write_body(body)  # NOSONAR pythonsecurity:S5131  # reason: packaged static asset, see above
+        self.wfile.write(body)  # NOSONAR pythonsecurity:S5131  # reason: packaged static asset, see above
         self._metrics().record_request("GET", _PATH_DASHBOARD, status)
 
     def _serve_metrics(self) -> None:
         client_ip = self.client_address[0] if self.client_address else "?"
-        admitted, _caller = self._admit("GET", _PATH_METRICS, client_ip, None,
+        admitted, _caller = self._admit("GET", _PATH_METRICS, client_ip,
                                         audit_refusal=False)
         if not admitted:
             return
@@ -208,7 +209,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self._write_body(body)
+        self.wfile.write(self._sent(body))
         self._metrics().record_request("GET", _PATH_METRICS, 200)
 
     def do_POST(self) -> None:  # noqa: N802  # reason: stdlib API
@@ -231,7 +232,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         client_ip = self.client_address[0] if self.client_address else "?"
         caller: Optional[AuthorizationContext] = None
         if parsed.path not in _PUBLIC_PATHS:
-            admitted, caller = self._admit(method, parsed.path, client_ip, body)
+            admitted, caller = self._admit(method, parsed.path, client_ip)
             if not admitted:
                 return
         if body is _BODY_PENDING:
@@ -261,7 +262,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
             self._audit(method, parsed.path, client_ip, f"ok:{status}", caller)
         self._metrics().record_request(method, parsed.path, status)
 
-    def _admit(self, method: str, path: str, client_ip: str, body: Any,
+    def _admit(self, method: str, path: str, client_ip: str,
                *, audit_refusal: bool = True,
                ) -> Tuple[bool, Optional[AuthorizationContext]]:
         """Authenticate, then authorise the route; ``False`` means a reply was sent.
@@ -459,7 +460,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
-        self._write_body(body)
+        self.wfile.write(self._sent(body))
         return status
 
 
@@ -472,7 +473,7 @@ def _allowed_methods(path: str) -> List[str]:
     """The methods ``path`` answers, or none when it is not a path of this server."""
     if (path in _GET_ROUTES or path in (_PATH_METRICS, _PATH_DASHBOARD, "/docs")
             or path.startswith(_PATH_DASHBOARD + "/")):
-        return ["GET"]
+        return ["GET", "HEAD"]
     if path in _POST_ROUTES:
         return ["POST"]
     return []

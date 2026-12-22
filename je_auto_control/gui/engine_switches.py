@@ -56,7 +56,7 @@ class EngineSwitches(QObject):
         if on:
             try:
                 engine(key).start()
-            except (NotImplementedError, OSError, RuntimeError) as error:
+            except (OSError, RuntimeError) as error:        # NotImplementedError is a RuntimeError
                 self.failed.emit(str(error))
             self.changed.emit()
             return

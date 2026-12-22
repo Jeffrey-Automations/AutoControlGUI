@@ -24,7 +24,7 @@ from je_auto_control.gui.language_wrapper.multi_language_wrapper import language
 NUMBER_WIDTH = 160
 _DRESSED = "acFieldDressed"
 _HINTED = "acResultHint"
-_NUMBER = re.compile(r"-?[0-9]+([.][0-9]+)?")
+_NUMBER = re.compile(r"-?\d+([.]\d+)?")
 _LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 #: Commands that point at the screen instead of at a file.
 _ON_SCREEN = ("region", "crop")

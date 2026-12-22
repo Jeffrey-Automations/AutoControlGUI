@@ -73,7 +73,8 @@ class X11InputCapture:
     def stop(self) -> List[Dict[str, Any]]:
         """Stop recording and return the events in the order they happened."""
         x11_linux_stop_record()
-        events = (_as_event(raw) for raw in list(self._queue.queue))
+        recorded = list(self._queue.queue)      # a copy: the listener's last callback may still add to it
+        events = (_as_event(raw) for raw in recorded)
         return [event for event in events if event is not None]
 
 
