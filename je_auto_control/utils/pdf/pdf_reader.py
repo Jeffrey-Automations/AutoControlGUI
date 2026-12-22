@@ -95,10 +95,15 @@ def pdf_metadata(path: str) -> Dict[str, Any]:
 def assert_pdf_text(path: str, text: str, *, present: bool = True,
                     page: PageSelector = None, case_sensitive: bool = True,
                     raise_on_fail: bool = True) -> Dict[str, Any]:
-    """Assert ``text`` is present (or absent) in a PDF, optionally on ``page``."""
+    """Assert ``text`` is present (or absent) in a PDF, optionally on ``page``.
+
+    Any run of white space matches any other, so a phrase that wraps onto the
+    next line is found.
+    """
     extracted = extract_pdf_text(path, pages=page)
-    haystack = extracted if case_sensitive else extracted.lower()
-    needle = str(text) if case_sensitive else str(text).lower()
+    haystack, needle = (" ".join(value.split()) for value in (extracted, str(text)))
+    if not case_sensitive:
+        haystack, needle = haystack.lower(), needle.lower()
     found = needle in haystack
     passed = (found == bool(present))
     where = f" on page {page}" if page is not None else ""

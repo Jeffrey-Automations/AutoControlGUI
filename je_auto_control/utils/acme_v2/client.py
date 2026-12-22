@@ -28,6 +28,7 @@ LETSENCRYPT_STAGING = "https://acme-staging-v02.api.letsencrypt.org/directory"
 _USER_AGENT = "autocontrol-acme/1.0"
 _JOSE_CONTENT_TYPE = "application/jose+json"
 _BAD_NONCE_ERROR = "urn:ietf:params:acme:error:badNonce"
+_NONCE_RETRIES = 5
 
 
 class AcmeError(AutoControlException, RuntimeError):
@@ -288,10 +289,13 @@ class AcmeClient:
         status, parsed, headers = self._post_once(
             url, payload, use_jwk=use_jwk, accept=accept,
         )
-        if _is_bad_nonce(status, parsed):
+        for _attempt in range(_NONCE_RETRIES):
+            if not _is_bad_nonce(status, parsed):
+                break
             # RFC 8555 §6.5: a badNonce rejection is retryable. The error
             # response carried a fresh Replay-Nonce (already cached by
-            # _post_once), so retry exactly once with it.
+            # _post_once). A CA may turn down several in a row: one retry
+            # still lost an order in ten against Pebble.
             status, parsed, headers = self._post_once(
                 url, payload, use_jwk=use_jwk, accept=accept,
             )

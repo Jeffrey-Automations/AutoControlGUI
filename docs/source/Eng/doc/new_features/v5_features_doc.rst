@@ -125,7 +125,9 @@ Send mail — for example a flow's report — over the standard library::
 
 TLS is enabled by default (STARTTLS, or implicit SSL when ``use_ssl`` is
 set; the port then defaults to 465 instead of 587) over a verified default context; supports multiple recipients, CC,
-HTML bodies, and file attachments.
+HTML bodies, and file attachments. The result's ``refused`` maps each
+recipient the server turned down to its reply, and ``sent`` is ``True`` only
+when there is none.
 
 Executor command: ``AC_send_email``.
 
@@ -142,7 +144,9 @@ backend — ``pip install je_auto_control[pdf]``)::
     assert_pdf_text("invoice.pdf", "Total: $50.00")
 
 Executor commands: ``AC_pdf_to_var`` (text into a variable) and
-``AC_assert_pdf_text`` (text present / absent, optionally on a page).
+``AC_assert_pdf_text`` (text present / absent, optionally on a page). Any run
+of white space matches any other, so a phrase that wraps onto the next line is
+found.
 
 
 Smart waits

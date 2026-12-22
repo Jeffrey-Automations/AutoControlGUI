@@ -8,12 +8,14 @@ non-2xx responses are inspectable rather than raised. Imports no
 ``PySide6`` and only allows http/https schemes (Bandit B310).
 """
 import base64
+import codecs
 import contextvars
 import errno
 import functools
 import http.client
 import json
 import os
+import re
 import select
 import socket
 import threading
@@ -21,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
 from je_auto_control.utils.http_headers import CREDENTIAL_HEADERS
@@ -35,6 +38,36 @@ _DEFAULT_TIMEOUT = 30.0
 # The whole body is held in memory (and decoded, and parsed as JSON), so an
 # endless or huge response used to exhaust memory.
 MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+
+
+#: The statuses that ask for another request; 304 and the rest of 3xx do not.
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+
+
+def _ascii_url(url: str) -> str:
+    """``url`` as it goes on the wire: IDNA for the host, percent-encoding for the rest.
+
+    ``http.client`` encodes a request line as ASCII, so a path such as
+    ``/報表`` raised UnicodeEncodeError before anything was sent.
+    """
+    if url.isascii() and " " not in url:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    netloc = parts.netloc
+    if not netloc.isascii():
+        login, at, address = netloc.rpartition("@")
+        host, colon, port = address.partition(":")
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError as error:
+            raise ValueError(f"cannot encode the host name of {url!r}") from error
+        netloc = _quoted(login) + at + host + colon + port
+    return urllib.parse.urlunsplit((parts.scheme, netloc, _quoted(parts.path), _quoted(parts.query),
+                                    _quoted(parts.fragment)))
+
+
+def _quoted(text: str) -> str:
+    return re.sub(r"[^\x00-\x1f\x21-\x7f]+", lambda match: urllib.parse.quote(match.group(0)), text)
 
 
 def _validate_url(url: str) -> None:
@@ -86,6 +119,22 @@ def _try_json(text: str) -> Any:
         return None
 
 
+def _decoded(body: bytes, headers: Any) -> str:
+    """The body as text: by its byte order mark, else the charset it declares, else UTF-8."""
+    if body.startswith(codecs.BOM_UTF8):
+        return body[len(codecs.BOM_UTF8):].decode("utf-8", errors="replace")
+    declared = ""
+    for name, value in (headers.items() if headers else []):
+        if name.lower() == "content-type":
+            message = Message()
+            message["Content-Type"] = str(value)
+            declared = str(message.get_param("charset") or "")
+    try:
+        return body.decode(declared or "utf-8", errors="replace")
+    except (LookupError, ValueError):       # a charset Python does not know, or one that is not a text codec
+        return body.decode("utf-8", errors="replace")
+
+
 def _response_limit(value: Any = None) -> int:
     limit = MAX_RESPONSE_BYTES if value is None else value
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_RESPONSE_BYTES:
@@ -105,8 +154,8 @@ def _read_response(response: Any, want_bytes: bool = False, *,
     if len(body) > limit:
         raise urllib.error.URLError(
             f"response body exceeds {limit} bytes")
-    text = body.decode("utf-8", errors="replace")
     raw_headers = getattr(response, "headers", None)
+    text = _decoded(body, raw_headers)
     headers, set_cookie = _collect_headers(raw_headers)
     result: Dict[str, Any] = {
         "status": status,
@@ -154,7 +203,7 @@ def build_call(url: str, method: str = "GET",
     """Build a transport ``call`` dict (url/method/headers/body/timeout)."""
     _validate_url(url)
     return {
-        "url": url, "method": str(method).upper(),
+        "url": _ascii_url(url), "method": str(method).upper(),
         "headers": _build_headers(headers, json_body, auth),
         "body": _encode_body(json_body, data), "timeout": float(timeout),
     }
@@ -173,7 +222,8 @@ class _CheckedRedirectHandler(urllib.request.HTTPRedirectHandler):
         from je_auto_control.utils.egress.egress_policy import get_egress_policy
         _validate_url(newurl)
         get_egress_policy().check(newurl)
-        new_request = super().redirect_request(req, fp, code, msg, headers, newurl)
+        new_request = _repeated(req, code, newurl) \
+            or super().redirect_request(req, fp, code, msg, headers, newurl)
         if new_request is not None and _origin(newurl) != _origin(req.full_url):
             # urllib carries every header over, so a redirect to another host
             # received the Authorization meant for this one -- and a redirect
@@ -182,6 +232,25 @@ class _CheckedRedirectHandler(urllib.request.HTTPRedirectHandler):
                 # Request stores header names capitalize()d.
                 new_request.remove_header(name.capitalize())
         return new_request
+
+
+def _repeated(req: urllib.request.Request, code: int, newurl: str) -> Optional[urllib.request.Request]:
+    """The redirected request where urllib would give up, or ``None`` where it follows by itself.
+
+    307 and 308 repeat the request as it was, body included, and so do 301
+    and 302 for anything but POST (RFC 9110 15.4); 303 asks for a GET. urllib
+    follows only GET, HEAD and a POST it turns into a GET, so a PUT that was
+    redirected came back as a finished 3xx.
+    """
+    method = req.get_method()
+    if method == "GET" or (method == "POST" and code not in (307, 308)):
+        return None
+    keep = code != 303 or method == "HEAD"          # urllib before 3.13 turned a HEAD into a GET
+    dropped = ("content-length",) if keep else ("content-length", "content-type")
+    return urllib.request.Request(  # nosec B310  # reason: the caller allow-lists the scheme of newurl
+        newurl, data=req.data if keep else None, method=method if keep else "GET",
+        headers={name: value for name, value in req.headers.items() if name.lower() not in dropped},
+        origin_req_host=req.origin_req_host, unverifiable=True)
 
 
 class _RefusingRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -367,7 +436,10 @@ def urllib_transport(call: Mapping[str, Any]) -> Dict[str, Any]:
                 as response:
             return _read_response(response, want_bytes, limit=limit)
     except urllib.error.HTTPError as error:
-        return _read_error_response(error, want_bytes, limit=limit)
+        response_dict = _read_error_response(error, want_bytes, limit=limit)
+        if opener is _OPENER and response_dict["status"] in _REDIRECTS:
+            response_dict["ok"] = False     # a loop, or no place to go: the request was not carried out
+        return response_dict
     except http.client.HTTPException as error:
         raise urllib.error.URLError(f"malformed HTTP response: {error!r}") from error
 

@@ -13,7 +13,7 @@ backtracking). Pure standard library (``re`` + ``hashlib``); imports no
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from je_auto_control.utils.checksum.checksum import mod97_10_validate
 
@@ -70,6 +70,44 @@ def _confirmed(kind: str, value: str) -> bool:
     return True
 
 
+def _confirmed_span(kind: str, text: str, match: "re.Match[str]") -> Optional[Tuple[int, int]]:
+    """The part of ``match`` that passes its checksum: the whole, else the longest run of its first groups.
+
+    The patterns allow spaces inside a number, so they also took in what
+    followed one: "BE68 5390 0754 7034 EUR 100" failed as a whole and was
+    left in the text.
+    """
+    start, end = match.span()
+    if _confirmed(kind, match.group(0)):
+        return start, end
+    groups = [found.start() for found in re.finditer(r"[ -]+", match.group(0))]
+    # Numbers in a table are not a card number that lost its end: only one
+    # printed in one piece or starting with a group of four can be.
+    if kind == "credit_card" and groups and groups[0] != 4 and groups[0] < 13:
+        return None
+    for cut in reversed(groups):
+        if _confirmed(kind, text[start:start + cut]):
+            return start, start + cut
+    return None
+
+
+def _spans(kind: str, text: str) -> Iterator[Tuple[int, int]]:
+    """Every confirmed ``(start, end)`` of ``kind`` in ``text``, left to right."""
+    pattern, position = _PATTERNS[kind], 0
+    while True:
+        match = pattern.search(text, position)
+        if match is None:
+            return
+        span = _confirmed_span(kind, text, match)
+        if span is not None:
+            yield span
+            position = span[1]
+            continue
+        # Look again past the first group, which may only have run into the number.
+        gap = re.search(r"[ -]", match.group(0))
+        position = match.start() + gap.end() if gap else match.end()
+
+
 @dataclass(frozen=True)
 class PIIFinding:
     """One detected PII span."""
@@ -91,13 +129,8 @@ def detect_pii(text: str, *,
     wanted = list(kinds) if kinds else list(PII_KINDS)
     candidates: List[PIIFinding] = []
     for kind in wanted:
-        pattern = _PATTERNS.get(kind)
-        if pattern is None:
-            continue
-        candidates.extend(
-            PIIFinding(kind, m.group(0), m.start(), m.end())
-            for m in pattern.finditer(text)
-            if _confirmed(kind, m.group(0)))
+        if kind in _PATTERNS:
+            candidates.extend(PIIFinding(kind, text[start:end], start, end) for start, end in _spans(kind, text))
     candidates.sort(key=lambda f: (f.start, -(f.end - f.start)))
     kept: List[PIIFinding] = []
     last_end = -1

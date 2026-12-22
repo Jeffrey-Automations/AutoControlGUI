@@ -26,7 +26,8 @@ Headless API
 
 ``psi`` bins ``current`` against ``reference`` quantile edges and sums the
 log-ratio contribution per bin (0 for identical distributions, growing as they
-diverge). ``ks_two_sample`` returns the maximum empirical-CDF gap and a p-value
+diverge). A value that fills several quantiles, such as the zeros of a mostly
+idle counter, is a bin of its own. ``ks_two_sample`` returns the maximum empirical-CDF gap and a p-value
 from the Kolmogorov distribution. ``categorical_drift`` compares label
 frequencies via a chi-square statistic and the total-variation distance.
 ``detect_drift`` wraps the numeric path into one report with a ``drifted``

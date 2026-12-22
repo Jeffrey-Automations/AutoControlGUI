@@ -32,7 +32,9 @@ Headless API
 ``diff_schemas`` classifies every change as a ``SchemaChange`` (``path``,
 ``kind``, ``breaks``). Backward-breaking changes include a new required field, a
 narrowed type, and a removed enum value; forward-breaking changes include a
-removed required field, a widened type, and an added enum value.
+removed required field, a widened type, and an added enum value. Nested objects
+and array items are compared too, and ``path`` says where: ``address.city``,
+``orders[].id``, or ``$`` for the document itself.
 ``check_compatibility`` filters those by ``mode`` (``backward`` / ``forward`` /
 ``full``); ``is_backward_compatible`` / ``is_forward_compatible`` /
 ``is_full_compatible`` are boolean shortcuts.

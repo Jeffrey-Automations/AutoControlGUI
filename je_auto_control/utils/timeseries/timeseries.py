@@ -129,11 +129,13 @@ def ts_downsample(series: Series, bucket_s: float,
 
 def _value_at(times: List[float], values: List[float], at: float,
               fill: Optional[str]) -> Optional[float]:
-    # A sample within float noise of the grid point is on it.
-    index = bisect.bisect_right(times, at + _EPSILON) - 1
+    # A sample within float noise of the grid point is on it, and at Unix
+    # times that noise is larger than the fixed tolerance.
+    noise = max(_EPSILON, 4 * math.ulp(abs(at)))
+    index = bisect.bisect_right(times, at + noise) - 1
     if index < 0:
         return values[0] if fill in ("last", "linear") else None
-    if abs(times[index] - at) < _EPSILON or fill == "last":
+    if abs(times[index] - at) <= noise or fill == "last":
         return values[index]
     if fill == "linear" and index + 1 < len(times):
         time_0, value_0 = times[index], values[index]

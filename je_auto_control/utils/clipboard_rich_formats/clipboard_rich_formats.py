@@ -19,7 +19,7 @@ by both formats. Imports no ``PySide6``.
 import csv
 import io
 import sys
-from typing import Any, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 _RTF_FORMAT_NAME = "Rich Text Format"
 _CSV_FORMAT_NAME = "Csv"
@@ -31,6 +31,7 @@ _RTF_LITERAL_ESCAPE = {"\\": "\\\\", "{": "\\{", "}": "\\}",
 _RTF_DESTINATIONS = frozenset({
     "fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer",
     "object", "themedata", "datastore", "operator", "generator", "rsidtbl",
+    "headerl", "headerr", "headerf", "footerl", "footerr", "footerf",
 })
 
 
@@ -70,6 +71,13 @@ _RTF_WORD_TEXT = {
     "lquote": chr(0x2018), "rquote": chr(0x2019),
     "ldblquote": chr(0x201C), "rdblquote": chr(0x201D),
     "emspace": chr(0x2003), "enspace": chr(0x2002),
+    "cell": "\t", "nestcell": "\t", "row": "\n", "nestrow": "\n", "sect": "\n", "page": "\n",
+}
+# \\fcharsetN: the code page of a font's \\'xx escapes. 0 (ANSI) and 1 (default) are the document's.
+_RTF_CHARSETS = {
+    77: "mac_roman", 128: "cp932", 129: "cp949", 130: "johab", 134: "cp936", 136: "cp950", 161: "cp1253",
+    162: "cp1254", 163: "cp1258", 177: "cp1255", 178: "cp1256", 186: "cp1257", 204: "cp1251", 222: "cp874",
+    238: "cp1250", 254: "cp437", 255: "cp850",
 }
 _RTF_SYMBOLS = {"~": chr(0xA0), "_": chr(0x2011)}
 
@@ -77,15 +85,19 @@ _RTF_SYMBOLS = {"~": chr(0xA0), "_": chr(0x2011)}
 class _RtfReader:
     """Single pass over an RTF document collecting its visible text.
 
-    Each group frame is ``[hidden, uc]``: whether the group is metadata, and
+    Each group frame is ``[hidden, uc, font]``: whether the group is metadata,
     its ``\\ucN`` -- how many fallback *tokens* follow each ``\\uN`` (a
-    ``\\'xx`` escape is one token, and a control word ends the fallback).
+    ``\\'xx`` escape is one token, and a control word ends the fallback) --
+    and the ``\\fN`` in effect, whose character set the escapes are in.
     """
 
     def __init__(self, text: str) -> None:
         self.text = text
         self.index = 0
-        self.frames: List[List[Any]] = [[False, 1]]
+        self.frames: List[List[Any]] = [[False, 1, None]]
+        self.font_table = 0             # how deep the {\\fonttbl group is, while inside it
+        self.fonts: Dict[int, str] = {}
+        self.default_font: Optional[int] = None
         self.skip = 0
         self.result: List[str] = []
         # \'XX bytes are collected and decoded together in the document's
@@ -93,6 +105,7 @@ class _RtfReader:
         # two-byte GBK or Shift-JIS character came out as two Latin letters.
         self.codepage = "cp1252"
         self.pending = bytearray()
+        self.pending_codepage = self.codepage
 
     def read(self) -> str:
         while self.index < len(self.text):
@@ -104,7 +117,7 @@ class _RtfReader:
 
     def _flush(self) -> None:
         if self.pending:
-            self.result.append(bytes(self.pending).decode(self.codepage, "replace"))
+            self.result.append(bytes(self.pending).decode(self.pending_codepage, "replace"))
             self.pending.clear()
 
     def _append(self, text: str) -> None:
@@ -125,6 +138,8 @@ class _RtfReader:
         elif char == "}":
             if len(self.frames) > 1:
                 self.frames.pop()
+            if len(self.frames) < self.font_table:
+                self.font_table = 0
             self.skip = 0
             self.index += 1
         elif char == "\\":
@@ -148,6 +163,11 @@ class _RtfReader:
             self.index = i + 4
         elif nxt.isalpha():
             self._word()
+        elif nxt in ("\r", "\n"):
+            # A backslash before a line break is \\par; TextEdit writes every
+            # paragraph so, and they all ran together.
+            self._emit("\n")
+            self.index = i + (3 if text[i + 1:i + 3] == "\r\n" else 2)
         else:
             # \~ is a non-breaking space and \_ a non-breaking hyphen (they
             # were dropped); \- is an optional hyphen and stays invisible.
@@ -163,7 +183,16 @@ class _RtfReader:
         if self.skip > 0:
             self.skip -= 1
         elif not self.frames[-1][0]:
+            codepage = self._font_codepage()
+            if codepage != self.pending_codepage:
+                self._flush()
+                self.pending_codepage = codepage
             self.pending.append(value)
+
+    def _font_codepage(self) -> str:
+        font = self.frames[-1][2]
+        font = self.default_font if font is None else font
+        return self.codepage if font is None else self.fonts.get(font, self.codepage)
 
     def _word(self) -> None:
         text, start = self.text, self.index + 1
@@ -187,17 +216,43 @@ class _RtfReader:
         frame = self.frames[-1]
         if word in _RTF_DESTINATIONS:
             frame[0] = True
-        elif word == "uc" and param:
-            frame[1] = max(0, int(param))
-        elif word == "ansicpg" and param:
-            self._set_codepage(param)
-        elif frame[0]:
+            if word == "fonttbl":
+                self.font_table = len(self.frames)
+        elif self._apply_font(word, param) or self._apply_encoding(word, param) or frame[0]:
             return
         elif word in _RTF_WORD_TEXT:
             self._append(_RTF_WORD_TEXT[word])
         elif word == "u" and param:
             self._append(chr(int(param) % 0x10000))
             self.skip = frame[1]
+
+    def _apply_encoding(self, word: str, param: str) -> bool:
+        """Follow the words that say how characters are written; whether ``word`` was one of them."""
+        if word == "uc" and param:
+            self.frames[-1][1] = max(0, int(param))
+        elif word == "ansicpg" and param:
+            self._set_codepage(param)
+        else:
+            return False
+        return True
+
+    def _apply_font(self, word: str, param: str) -> bool:
+        """Follow the words that choose a font or describe one; whether ``word`` was one of them."""
+        frame = self.frames[-1]
+        if word in ("f", "deff") and param:
+            if word == "deff":
+                self.default_font = int(param)
+            else:
+                frame[2] = int(param)
+        elif word == "plain":
+            frame[2] = None
+        elif word == "fcharset" and param and self.font_table:
+            codepage = _RTF_CHARSETS.get(int(param))
+            if codepage is not None and frame[2] is not None:
+                self.fonts[frame[2]] = codepage
+        else:
+            return False
+        return True
 
     def _set_codepage(self, param: str) -> None:
         import codecs
@@ -206,7 +261,6 @@ class _RtfReader:
             codecs.lookup(name)
         except LookupError:
             return
-        self._flush()
         self.codepage = name
 
 
@@ -214,8 +268,10 @@ def rtf_to_text(rtf: str) -> str:
     """Strip an RTF document to its plain text (inverse of :func:`build_rtf`).
 
     Drops metadata groups (font / colour / style tables, etc.), converts
-    ``\\par`` / ``\\line`` to newlines and ``\\tab`` to a tab, and decodes
-    ``\\uN`` (honouring ``\\ucN`` and surrogate pairs) / ``\\'XX`` escapes.
+    ``\\par`` / ``\\line`` to newlines and ``\\tab`` to a tab, puts a tab after
+    each table cell and a newline after each row, and decodes ``\\uN``
+    (honouring ``\\ucN`` and surrogate pairs) / ``\\'XX`` escapes, the latter
+    in the character set of their font.
     """
     return _RtfReader(str(rtf)).read()
 

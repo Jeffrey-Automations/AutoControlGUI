@@ -24,13 +24,32 @@ def _numbers() -> Any:
     return numbers
 
 
+#: Characters a locale may group digits with that text from a screen or OCR has as another one.
+_SPACES, _APOSTROPHES = " \u00a0\u2009\u202f", "'\u2019"
+
+
+def _grouped(text: str, locale: str) -> str:
+    """``text`` with the locale's own grouping character where a look-alike stands.
+
+    CLDR groups French digits with U+202F and Swedish ones with U+00A0; the
+    plain space OCR gives for both was refused.
+    """
+    symbol = _numbers().get_group_symbol(locale)
+    text = str(text).strip(_SPACES).replace("\u2212", "-")     # the typographic minus sign
+    for alike in (_SPACES, _APOSTROPHES):
+        if symbol in alike:
+            return "".join(symbol if char in alike else char for char in text)
+    return text
+
+
 def parse_decimal(text: str, locale: str = "en_US") -> float:
     """Parse a locale-formatted decimal string into a ``float``.
 
     Grouping separators must sit where the locale puts them: "1,5" in
-    en_US is refused (ValueError) instead of read as 15.
+    en_US is refused (ValueError) instead of read as 15. Any kind of space
+    is taken for the one the locale groups with.
     """
-    return float(_numbers().parse_decimal(text, locale=locale, strict=True))
+    return float(_numbers().parse_decimal(_grouped(text, locale), locale=locale, strict=True))
 
 
 def parse_number(text: str, locale: str = "en_US") -> int:
@@ -39,7 +58,7 @@ def parse_number(text: str, locale: str = "en_US") -> int:
     A fractional value is refused (ValueError) rather than truncated:
     "1.5" used to come back as 1.
     """
-    value = _numbers().parse_decimal(text, locale=locale, strict=True)
+    value = _numbers().parse_decimal(_grouped(text, locale), locale=locale, strict=True)
     # "Infinity" parses, and int() of it raised OverflowError.
     if not value.is_finite() or value != value.to_integral_value():
         raise ValueError(f"{text!r} is not an integer")

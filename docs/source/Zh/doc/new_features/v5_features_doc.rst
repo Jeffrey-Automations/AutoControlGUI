@@ -114,7 +114,8 @@ Email(SMTP)
 
 預設啟用 TLS(STARTTLS,或設定 ``use_ssl`` 時用隱式 SSL,埠號預設改為 465
 而非 587),使用已驗證
-憑證的預設 context;支援多收件人、CC、HTML 內文與檔案附件。
+憑證的預設 context;支援多收件人、CC、HTML 內文與檔案附件。結果中的 ``refused``
+列出被伺服器拒收的收件人與原因，全部收下時 ``sent`` 才是 ``True``。
 
 執行器指令:``AC_send_email``。
 
@@ -131,7 +132,7 @@ PDF
     assert_pdf_text("invoice.pdf", "Total: $50.00")
 
 執行器指令:``AC_pdf_to_var``(文字存入變數)與 ``AC_assert_pdf_text``
-(文字存在 / 不存在,可指定頁碼)。
+(文字存在 / 不存在,可指定頁碼)。比對時各種空白視為相同，因此換行折斷的句子也找得到。
 
 
 智慧等待

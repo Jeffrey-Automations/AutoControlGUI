@@ -4990,7 +4990,7 @@ def barcode_tools() -> List[MCPTool]:
     return [
         MCPTool(
             name="ac_read_barcodes",
-            description=("Decode 1-D barcodes (EAN / UPC / Code-128) in 'source' "
+            description=("Decode 1-D barcodes (EAN / UPC) in 'source' "
                          "(image path; default: screen grab of 'region'). Returns "
                          "{count, barcodes:[{text, type, points}]}. QR codes have "
                          "their own tool."),

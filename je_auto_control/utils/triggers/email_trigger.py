@@ -23,8 +23,8 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from email.header import decode_header, make_header
-from email.message import EmailMessage
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set
+from email.message import EmailMessage, MIMEPart
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set
 
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
 from je_auto_control.utils.executor.run_control import ExecutionStopped
@@ -86,7 +86,7 @@ def _decode_header_value(value: Optional[str]) -> str:
         return str(value)
 
 
-def _part_text(part: EmailMessage) -> Optional[str]:
+def _part_text(part: MIMEPart) -> Optional[str]:
     """A text part's content, or ``None`` when its bytes cannot be read.
 
     A charset Python does not know (``unknown-8bit``, ``x-user-defined``,
@@ -105,16 +105,30 @@ def _part_text(part: EmailMessage) -> Optional[str]:
 
 
 def _extract_text_body(msg: EmailMessage) -> str:
-    """Return the first text/plain part as a string, falling back to the body."""
-    if msg.is_multipart():
-        for part in msg.walk():
-            if part.get_content_type() == "text/plain" \
-                    and "attachment" not in (part.get("Content-Disposition") or ""):
-                text = _part_text(part)
-                if text is not None:
-                    return text
-        return ""
-    return _part_text(msg) or ""
+    """The message's own text: its first text/plain part, else its first text/html one.
+
+    HTML mail with an attachment has no plain part, and its body came out
+    empty although the same mail without one gave its HTML.
+    """
+    if not msg.is_multipart():
+        return _part_text(msg) or ""
+    for wanted in ("text/plain", "text/html"):
+        for part in _body_parts(msg):
+            text = _part_text(part) if part.get_content_type() == wanted else None
+            if text:
+                return text
+    return ""
+
+
+def _body_parts(msg: MIMEPart) -> Iterator[MIMEPart]:
+    """The leaf parts that are the message itself: not its attachments, nor the parts of an attached mail."""
+    for part in msg.iter_parts():
+        if part.get_content_disposition() == "attachment" or part.get_content_maintype() == "message":
+            continue
+        if part.is_multipart():
+            yield from _body_parts(part)
+        else:
+            yield part
 
 
 def _header(msg: EmailMessage, name: str) -> str:
@@ -175,10 +189,47 @@ def _search_uids(client: imaplib.IMAP4, criteria: str) -> List[str]:
     ASCII either way; the searched-for UIDs arrive as bytes and are decoded
     here so every helper below takes one type.
     """
-    typ, data = client.uid("SEARCH", criteria or "UNSEEN")
+    text = criteria or "UNSEEN"
+    if text.isascii():
+        typ, data = client.uid("SEARCH", text)
+    else:
+        typ, data = _search_utf8(client, text)
     if typ != "OK" or not data or not data[0]:
         return []
     return [chunk.decode("ascii", "replace") for chunk in data[0].split()]
+
+
+#: Criteria whose only non-ASCII text is a quoted string at the end.
+_LAST_QUOTED = re.compile(r'([\x00-\x7f]*)"([^"\\]*)"\s*')
+
+
+def _search_utf8(client: imaplib.IMAP4, criteria: str) -> Any:
+    """SEARCH for text outside ASCII, which imaplib cannot encode by itself.
+
+    A final quoted string goes as a literal, the form RFC 3501 has for it;
+    anywhere else the UTF-8 bytes stay in the quotes, which most servers read.
+    """
+    match = _LAST_QUOTED.fullmatch(criteria)
+    if match is None:
+        # imaplib passes bytes through untouched, though its stub only lists str.
+        return client.uid("SEARCH", "CHARSET", "UTF-8", criteria.encode("utf-8"))  # type: ignore[arg-type]  # reason: see above
+    client.literal = match.group(2).encode("utf-8")  # type: ignore[assignment]  # reason: imaplib sends bytes here, its stub says str
+    keys = match.group(1).strip()
+    return client.uid("SEARCH", "CHARSET", "UTF-8", *([keys] if keys else []))
+
+
+def _message_bytes(data: Sequence[Any], uid: str) -> Any:
+    """The message out of a FETCH reply, or ``None``.
+
+    A server may send a FETCH of its own in between (RFC 3501 7.4.2), such as
+    another client's flag change; taken as the message, it fired the script
+    with nothing in it and marked the real mail read.
+    """
+    bodies = [item for item in data if isinstance(item, tuple) and len(item) > 1]
+    if not bodies:
+        return None
+    ours = re.compile(rb"\bUID " + re.escape(uid.encode("ascii", "replace")) + rb"\b", re.IGNORECASE)
+    return next((item[1] for item in bodies if isinstance(item[0], bytes) and ours.search(item[0])), bodies[0][1])
 
 
 def _fetch_message(client: imaplib.IMAP4, uid: str) -> Optional[EmailMessage]:
@@ -186,9 +237,9 @@ def _fetch_message(client: imaplib.IMAP4, uid: str) -> Optional[EmailMessage]:
     # so messages were marked read with mark_seen=False, and before the
     # script had run -- one lost for good if the process died mid-run.
     typ, data = client.uid("FETCH", uid, "(BODY.PEEK[])")
-    if typ != "OK" or not data or data[0] is None:
+    if typ != "OK" or not data:
         return None
-    raw = data[0][1] if isinstance(data[0], tuple) else data[0]
+    raw = _message_bytes(data, uid)
     if not isinstance(raw, (bytes, bytearray)):
         return None
     return email.message_from_bytes(bytes(raw), policy=email.policy.default)

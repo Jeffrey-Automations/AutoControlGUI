@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,680 |
-| 程式碼總行數 | 265,337 |
+| 程式碼總行數 | 265,785 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -352,7 +352,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.3 排程、觸發與背景監看
 
-> 11 個套件、約 4,583 行。
+> 11 個套件、約 4,634 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -363,7 +363,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/recurrence/` | 482 | RFC 5545 重複規則解析與發生時間展開 |
 | `utils/scheduler/` | 512 | 間隔式與 cron 式的 action JSON 排程器 |
 | `utils/session_guard/` | 62 | 驅動輸入前先偵測工作階段是否已鎖定／非互動 |
-| `utils/triggers/` | 1,450 | 事件驅動觸發引擎：影像／視窗／像素／檔案／webhook／IMAP 郵件 |
+| `utils/triggers/` | 1,501 | 事件驅動觸發引擎：影像／視窗／像素／檔案／webhook／IMAP 郵件 |
 | `utils/voice/` | 109 | 語音指令路由：把辨識到的語句對應到 `AC_*` action list |
 | `utils/watchdog/` | 232 | 背景彈窗／中斷看門狗；每條規則涵蓋 matcher／action 與錯誤日誌的秘密遮罩 |
 | `utils/watcher/` | 90 | 無頭輪詢原語：滑鼠位置、像素顏色、log tail |
@@ -399,12 +399,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.5 影像辨識與畫面分析
 
-> 37 個套件、約 6,813 行。
+> 37 個套件、約 6,855 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/annotate/` | 192 | 截圖標註：畫框、highlight、箭頭、標籤；`fonts.py` 為非 ASCII 文字挑選已安裝字型（影片字幕共用） |
-| `utils/barcode/` | 59 | 一維條碼（EAN／UPC）解碼，解碼器可注入 |
+| `utils/barcode/` | 75 | 一維條碼（EAN／UPC）解碼，解碼器可注入 |
 | `utils/color_match/` | 152 | 在 HSV 通道上做顏色感知的樣板比對 |
 | `utils/color_region/` | 106 | 以顏色定位畫面區域（遮罩 + 連通元件） |
 | `utils/color_stats/` | 103 | 區域顏色統計：平均色與主色 |
@@ -427,7 +427,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/motion_regions/` | 77 | 兩影格間的局部變化／活動偵測（absdiff） |
 | `utils/perceptual_diff/` | 203 | 感知式（YIQ）影像差異，抑制反鋸齒邊緣誤報 |
 | `utils/preprocess/` | 276 | OCR／比對前的影像前處理（灰階、二值化、去傾斜…） |
-| `utils/qr/` | 59 | 從影像或螢幕區域解碼 QR code（OpenCV） |
+| `utils/qr/` | 85 | 從影像或螢幕區域解碼 QR code（OpenCV） |
 | `utils/rotated_match/` | 203 | 容忍旋轉與縮放的樣板比對（尺度空間 × 角度掃描） |
 | `utils/saliency/` | 113 | 頻譜殘差視覺顯著性：顯著圖與排序後的顯著區域 |
 | `utils/scale_detect/` | 105 | 偵測樣板實際渲染的顯示縮放／視覺 DPI |
@@ -443,7 +443,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.6 OCR 與文字理解
 
-> 19 個套件、約 3,928 行。
+> 19 個套件、約 3,961 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -457,7 +457,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/heading_segment/` | 71 | 判定 OCR 行是標題或內文，建出文件大綱 |
 | `utils/near_dup/` | 108 | 近似重複文字偵測（SimHash／MinHash） |
 | `utils/ocr/` | 1,450 | OCR 引擎門面 + 三個後端（Tesseract／EasyOCR／PaddleOCR）、版面結構化與跨詞比對（`text_span`）、Tesseract 的尋找／設定／健康檢查（`tesseract_setup`） |
-| `utils/pii_text/` | 141 | 自由文字中的 PII 偵測與遮蔽（email／電話／SSN／卡號／IP／IBAN） |
+| `utils/pii_text/` | 174 | 自由文字中的 PII 偵測與遮蔽（email／電話／SSN／卡號／IP／IBAN） |
 | `utils/readability/` | 140 | 可讀性評分（Flesch、Flesch-Kincaid、Gunning Fog、SMOG、ARI） |
 | `utils/reading_flow/` | 165 | 以遞迴 XY-cut 推導欄位感知的閱讀順序 |
 | `utils/search_index/` | 183 | 記憶體內 BM25／TF-IDF 全文檢索 |
@@ -568,17 +568,17 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.11 伺服器、網路協定與外部整合
 
-> 24 個套件、約 8,715 行。
+> 24 個套件、約 8,817 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `utils/acme_v2/` | 630 | 完整 ACME v2 用戶端（RFC 8555），不依賴 certbot |
+| `utils/acme_v2/` | 634 | 完整 ACME v2 用戶端（RFC 8555），不依賴 certbot |
 | `utils/chatops/` | 1,127 | Chat-ops bot：接收 Slack／Discord／webhook 的 slash 指令並路由到動作 |
 | `utils/cookie_jar/` | 203 | RFC 6265 cookie jar |
-| `utils/email_send/` | 124 | SMTP 寄信（email 觸發器的發送端搭檔） |
+| `utils/email_send/` | 138 | SMTP 寄信（email 觸發器的發送端搭檔） |
 | `utils/events/` | 106 | 對外 CloudEvents 發送（執行生命週期事件） |
-| `utils/http_cassette/` | 246 | 錄製／重播 HTTP 互動，做離線決定性 API 測試 |
-| `utils/http_client/` | 471 | 零依賴 HTTP(S) 用戶端，供 action 步驟呼叫 API |
+| `utils/http_cassette/` | 258 | 錄製／重播 HTTP 互動，做離線決定性 API 測試 |
+| `utils/http_client/` | 543 | 零依賴 HTTP(S) 用戶端，供 action 步驟呼叫 API |
 | `utils/http_conditional/` | 150 | 條件式 HTTP 請求與快取驗證器 |
 | `utils/http_content/` | 158 | HTTP 內容協商與回應解壓縮 |
 | `utils/http_problem/` | 122 | RFC 9457 problem+json 解析 |
@@ -599,7 +599,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.12 報表、可觀測性與測試治理
 
-> 34 個套件、約 8,074 行。
+> 34 個套件、約 8,078 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -629,56 +629,56 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/slo/` | 115 | SLO 評估：SLI、錯誤預算與多視窗燃燒率告警 |
 | `utils/smoothing/` | 67 | 數列移動平均平滑 |
 | `utils/soft_assert/` | 81 | 軟斷言：累積檢查並在區塊結束時一次拋出 |
-| `utils/stats/` | 236 | 描述統計與 A/B 顯著性檢定（純標準庫） |
+| `utils/stats/` | 238 | 描述統計與 A/B 顯著性檢定（純標準庫） |
 | `utils/step_timeline/` | 87 | 每次執行的步驟瀑布圖與瓶頸（關鍵路徑）步驟排名 |
 | `utils/test_select/` | 134 | 以執行歷史做風險導向的測試選取 |
 | `utils/test_shard/` | 106 | 以耗時為權重的套件切分與分片結果合併 |
 | `utils/test_suite/` | 560 | QA 套件編排：把扁平 action list 評分為測試案例 + CI 報表 |
 | `utils/time_travel/` | 398 | 錄製 session 的時光回溯除錯（控制器 + 播放器） |
-| `utils/timeseries/` | 175 | 時間序列轉換（rate／降採樣／重採樣） |
+| `utils/timeseries/` | 177 | 時間序列轉換（rate／降採樣／重採樣） |
 | `utils/trace_context/` | 224 | W3C Trace Context 傳遞 |
 
 ### 5.4.13 資料來源、結構驗證與 i18n
 
-> 24 個套件、約 5,239 行。
+> 24 個套件、約 5,316 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/checksum/` | 160 | 檢查碼演算法：Luhn、Verhoeff、Damm、ISO 7064 MOD 97-10 |
 | `utils/config_schema/` | 144 | 型別化設定結構驗證 |
-| `utils/data_drift/` | 143 | 分布漂移偵測 |
+| `utils/data_drift/` | 151 | 分布漂移偵測 |
 | `utils/data_profile/` | 169 | 資料剖析與結構推斷 |
 | `utils/data_quality/` | 232 | 資料品質：列結構驗證、欄位擷取、遮蔽 |
-| `utils/data_source/` | 245 | 資料驅動執行：從 CSV／JSON／SQLite／Excel 載入資料列 |
+| `utils/data_source/` | 241 | 資料驅動執行：從 CSV／JSON／SQLite／Excel 載入資料列 |
 | `utils/dataset_diff/` | 116 | 表格資料列差異比對（CDC 風格） |
 | `utils/gettext_catalog/` | 376 | GNU gettext 目錄 I/O（解析 .po、編譯／讀取 .mo、訊息查詢） |
-| `utils/i18n_test/` | 228 | 國際化／在地化測試輔助 |
+| `utils/i18n_test/` | 235 | 國際化／在地化測試輔助 |
 | `utils/json_contract/` | 158 | JSON 契約／快照比對：`match_json`、`diff_json`、`snapshot_json` |
 | `utils/json_patch/` | 352 | JSON Pointer（6901）、JSON Patch（6902）與 Merge Patch（7386） |
 | `utils/json_schema/` | 666 | JSON Schema（Draft 2020-12 子集）驗證 |
 | `utils/jsonpath/` | 361 | 精簡 JSONPath 查詢 |
 | `utils/list_format/` | 82 | 地區感知清單格式化（CLDR 風格的「A、B 和 C」） |
 | `utils/locale_collation/` | 139 | 地區感知字串排序（決定性多層排序鍵） |
-| `utils/locale_parse/` | 80 | 地區感知數字／貨幣／日期解析與格式化（選用 babel） |
+| `utils/locale_parse/` | 99 | 地區感知數字／貨幣／日期解析與格式化（選用 babel） |
 | `utils/message_format/` | 389 | ICU-lite MessageFormat（plural／select／selectordinal） |
-| `utils/office/` | 221 | Office 文件無頭讀寫（Excel／Word／PowerPoint） |
-| `utils/pdf/` | 120 | PDF 讀取與斷言（選用 pypdf 後端） |
+| `utils/office/` | 233 | Office 文件無頭讀寫（Excel／Word／PowerPoint） |
+| `utils/pdf/` | 125 | PDF 讀取與斷言（選用 pypdf 後端） |
 | `utils/referential/` | 83 | 跨資料集的參照完整性檢查 |
-| `utils/schema_compat/` | 177 | JSON Schema 相容性分級 |
+| `utils/schema_compat/` | 207 | JSON Schema 相容性分級 |
 | `utils/sql/` | 88 | 對 SQLite 的臨時唯讀 SQL 查詢 |
 | `utils/test_data/` | 211 | 帶種子的合成測試資料產生（純標準庫） |
 | `utils/xml/` | 299 | XML 檔讀寫與結構變更（`defusedxml`） |
 
 ### 5.4.14 安全、機密與合規
 
-> 13 個套件、約 4,918 行。
+> 13 個套件、約 4,997 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/config_redaction/` | 86 | 設定結構與 log 字串的機密遮蔽 |
 | `utils/egress/` | 173 | 無頭 HTTP 用戶端的網路外連允許清單守衛 |
 | `utils/governance/` | 263 | 治理：maker-checker 核准閘門與即時憑證租約 |
-| `utils/license_policy/` | 240 | 以 SBOM 元件評估 SPDX 授權允許／拒絕政策 |
+| `utils/license_policy/` | 287 | 以 SBOM 元件評估 SPDX 授權允許／拒絕政策 |
 | `utils/provenance/` | 126 | SLSA 建置來源證明（in-toto v1） |
 | `utils/rbac/` | 2,070 | 角色型存取控制：使用者與權杖驗證、REST／MCP／executor 的能力政策，`deferred.py` 將背景工作綁定註冊者並在觸發時重新驗證來源 store；不保存 bearer token。；MCP 的 tool_classification.py 擁有明確畫面／呼叫者資料清單、標準別名與混合參數權限；未知唯讀提示要求 read_data；command_review.py 記錄 `COMMAND_CAPABILITIES` 以外每個 `AC_*` 指令的審查（只需提交入口的 drive_input），新指令未分類時 CI 失敗 |
 | `utils/redaction/` | 573 | 截圖遮蔽層：規則偵測 + 政策 + 協調器（上傳 VLM 前先遮） |
@@ -687,11 +687,11 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/secrets/` | 383 | 加密機密儲存庫，供 `${secrets.NAME}` 解析 |
 | `utils/secrets_scan/` | 138 | 掃描 action JSON／資料中應入庫卻硬編碼的機密 |
 | `utils/vex/` | 178 | OpenVEX 陳述撰寫與漏洞分類處置 |
-| `utils/vuln_scan/` | 276 | 以 OSV 比對 SBOM 元件的漏洞（純標準庫） |
+| `utils/vuln_scan/` | 308 | 以 OSV 比對 SBOM 元件的漏洞（純標準庫） |
 
 ### 5.4.15 韌性、流量控制與設定
 
-> 14 個套件、約 2,209 行。
+> 14 個套件、約 2,213 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -704,15 +704,15 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/feature_flags/` | 191 | 功能旗標評估，含目標規則與決定性灰度 |
 | `utils/idempotency/` | 158 | 冪等鍵儲存與已存回應重放 |
 | `utils/layered_config/` | 114 | 分層設定解析 |
-| `utils/optimistic/` | 135 | 樂觀併發的版本化儲存 |
+| `utils/optimistic/` | 137 | 樂觀併發的版本化儲存 |
 | `utils/rate_limit/` | 234 | 用戶端限流：token bucket、滑動視窗、throttle |
-| `utils/resilience/` | 164 | 韌性原語：退避重試與斷路器 |
+| `utils/resilience/` | 166 | 韌性原語：退避重試與斷路器 |
 | `utils/retry_budget/` | 175 | 重試預算：以牆鐘期限與 full jitter 約束重試 |
 | `utils/sequence_gap/` | 94 | 逐串流的序號缺口偵測 |
 
 ### 5.4.16 系統、視窗與剪貼簿
 
-> 18 個套件、約 8,910 行。
+> 18 個套件、約 8,966 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -722,7 +722,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/clipboard_files/` | 118 | 剪貼簿檔案清單（CF_HDROP）：純 DROPFILES 封裝 + Win32 存取 |
 | `utils/clipboard_formats/` | 156 | 檢視與分類剪貼簿可用格式（純分類／差異 + Win32 列舉） |
 | `utils/clipboard_history/` | 114 | 剪貼簿歷史：環形緩衝 + 背景輪詢器 |
-| `utils/clipboard_rich_formats/` | 328 | 豐富剪貼簿格式 — RTF 與 CSV/TSV 編解碼 + Windows 存取 |
+| `utils/clipboard_rich_formats/` | 384 | 豐富剪貼簿格式 — RTF 與 CSV/TSV 編解碼 + Windows 存取 |
 | `utils/file_assoc/` | 98 | 解析哪個應用程式被註冊來開啟某副檔名 |
 | `utils/file_dialog/` | 94 | 驅動原生檔案 開啟／儲存／資料夾選擇 對話框 |
 | `utils/file_drop/` | 124 | 以 WM_DROPFILES 把檔案拖放到視窗 |
@@ -1684,15 +1684,15 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `utils/agent/` | 15 | 2,864 |
 | `linux_with_x11/` | 21 | 1,561 |
 | `linux_wayland/` | 25 | 4,520 |
-| `utils/triggers/` | 4 | 1,450 |
+| `utils/triggers/` | 4 | 1,501 |
 | `utils/ocr/` | 10 | 1,450 |
 | `utils/usbip/` | 5 | 1,016 |
 | `utils/assertion/` | 3 | 914 |
 | `osx/` | 17 | 1,011 |
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 122,870 |
-| **總計** | **1,666** | **264,434** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,267 |
+| **總計** | **1,666** | **264,882** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

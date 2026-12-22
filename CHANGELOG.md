@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- `scan_components` matches packages by the name OSV gives them (`group:artifact`, `@scope/name`,
+  `vendor/name`), which findings now show, and skips withdrawn advisories.
+- `send_email` returns `refused`, and `sent` is `False` when the server turned any recipient down.
+- `http_request` carries out a redirected PUT, PATCH, DELETE and 307/308 POST; a redirect it cannot
+  follow is `ok: False`. Bodies are decoded by the charset they declare, and URLs may hold any text.
+- The email trigger gives the HTML text of a mail that has no plain one, also with attachments, and
+  `search_criteria` may hold non-ASCII text.
+- `evaluate_license` reads names such as "GPL v3" and "AGPLv3". With only a deny list, a name it cannot
+  compare (plain "GPL") is `unknown` instead of `allowed`.
+- `redact_pii_text` masks an IBAN or card number whatever follows it.
+- `check_compatibility` compares nested objects and array items; `psi` sees drift away from constant
+  data; `Cassette.replay` plays repeated calls in the order they were recorded.
+- `read_workbook` and Excel data sources read sheets whose declared size is wrong. `write_workbook` no
+  longer slows down with the square of the row count.
+- `rtf_to_text` reads TextEdit paragraphs, tables and fonts with another character set; `read_qr_codes`
+  reads Shift-JIS; `read_barcodes` reads large codes. Code-128 was never supported by OpenCV and is no
+  longer listed.
 - A template image saved from the screen is found again at the default threshold. The file and the
   screen were turned grey by two libraries that round differently, so an identical button could score
   just under 1.0 and be reported missing, and `wait_until_image_gone` could succeed while it was there.

@@ -65,7 +65,7 @@ class LatencyDigest:
         """Return the estimated ``q``-th percentile (0-100)."""
         if self._count == 0:
             return 0.0
-        rank = (max(0.0, min(100.0, q)) / 100.0) * self._count
+        rank = max(0.0, min(100.0, q)) * self._count / 100.0
         cumulative = 0
         for bucket in sorted(self._counts):
             cumulative += self._counts[bucket]

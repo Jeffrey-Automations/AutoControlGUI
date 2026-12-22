@@ -24,34 +24,6 @@ from je_auto_control.utils.xml.change_xml_structure.change_xml_structure import 
 )
 
 
-class _Cell:
-    def __init__(self, value):
-        self.value = value
-        # What openpyxl does: a string starting with "=" is a formula.
-        self.data_type = "f" if isinstance(value, str) and value.startswith("=") else "s"
-
-
-class _Sheet:
-    def __init__(self):
-        self.rows = []
-
-    def append(self, values):
-        self.rows.append([_Cell(value) for value in values])
-
-    @property
-    def max_row(self):
-        return len(self.rows)
-
-    def __getitem__(self, row):
-        return self.rows[row - 1]
-
-
-def test_exported_formula_looking_strings_stay_text():
-    sheet = _Sheet()
-    office._append_as_data(sheet, ["=HYPERLINK(\"http://x\")", "plain"])
-    assert [cell.data_type for cell in sheet.rows[0]] == ["s", "s"]
-
-
 def test_a_real_workbook_keeps_formula_text_and_every_column(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     path = office.write_workbook(str(tmp_path / "w.xlsx"),

@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-08 | 2026-12-22 | Mail, spreadsheets, web calls and text formats read what other programs write | #done #email #http #office #security #text #fix | [2026-12](2026-12.md) |
 | U-20261222-07 | 2026-12-22 | Image matching, window layouts and waits hold up on real pictures and windows | #done #vision #windows-management #x11 #performance #fix | [2026-12](2026-12.md) |
 | U-20261222-06 | 2026-12-22 | GUI pages keep their fields and hints whole in a low window | #done #gui | [2026-12](2026-12.md) |
 | U-20261222-05 | 2026-12-22 | The ARM64 frame hook no longer crashes the program it is in | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
