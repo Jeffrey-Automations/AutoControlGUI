@@ -782,6 +782,16 @@ def AC_background_desktop_set_text(session: str, x: Any, y: Any, text: str, wind
 def AC_background_desktop_type(session: str, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_type``: type text into a window's focused control."""
 
+def AC_background_desktop_wait(
+    session: str,
+    window: Any = ...,
+    gone: Any = ...,
+    control_text: str | None = ...,
+    timeout: Any = ...,
+    poll: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_wait``: wait until a window shows (``gone``: no longer shows), or one of its"""
+
 def AC_background_desktop_windows(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_windows``: its visible windows, front to back."""
 

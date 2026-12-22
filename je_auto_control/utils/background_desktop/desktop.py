@@ -29,9 +29,11 @@ import tempfile
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S, wait_for_window
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -170,11 +172,12 @@ class BackgroundDesktop:
             if self.mode == "offscreen":
                 from je_auto_control.utils.background_desktop._offscreen import WindowParker
                 self._parker = WindowParker(self._job)
-            self._thread = DesktopThread(self._attach, self.name)
+            self._thread = DesktopThread(self._attach, self.name, self._chromium.close)
         except BaseException:
             if self._parker is not None:
                 self._parker.stop()
-            self._release_handles()
+            self._release_programs()
+            self._release_place()
             raise
 
     def _attach(self) -> Optional[str]:
@@ -397,6 +400,18 @@ class BackgroundDesktop:
             return listed
         return [window for window in listed if self._in_job(int(window.get("pid") or 0))]
 
+    def answers(self, window: Any) -> bool:
+        """Whether a window's program handles its messages now (not while it starts up, works or hangs)."""
+        from je_auto_control.utils.background_desktop import _windows
+        return self._thread.call(_windows.answers, self._resolve(window))
+
+    def wait_window(self, window: Any = None, gone: bool = False, control_text: Optional[str] = None,
+                    timeout: float = DEFAULT_WAIT_S, poll: float = 0.1) -> Dict[str, Any]:
+        """Wait until a window shows and answers, or one of its controls holds ``control_text``; with ``gone``
+        until it no longer does (see :func:`~je_auto_control.utils.background_desktop._wait.wait_for_window`).
+        """
+        return wait_for_window(self, window, gone, control_text, timeout, poll)
+
     def _resolve(self, window: Any) -> int:
         from je_auto_control.utils.background_desktop._choose import choose_window
         return choose_window(self.windows(), window)
@@ -424,6 +439,8 @@ class BackgroundDesktop:
         """Whether a process belongs to this session's job (a program it launched, or one of theirs)."""
         from ctypes import wintypes
         from je_auto_control.utils.background_desktop import _win32
+        if not self._job:                               # closed: a null job would mean "any job"
+            return False
         handle = self._api.kernel32.OpenProcess(_win32.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             return False
@@ -482,30 +499,47 @@ class BackgroundDesktop:
         return self._thread.call(_controls.read_controls, hwnd, origin, int(max_depth), int(max_nodes))
 
     def close(self) -> Dict[str, Any]:
-        """Kill everything launched here, stop the desktop's thread and close the desktop. Safe to call twice."""
+        """Kill everything launched here, stop the desktop's thread and close the desktop. Safe to call twice.
+
+        Every step is taken whatever another does. ``released`` is ``False`` when a call still held the
+        desktop's thread, killed programs or not: the desktop itself is then closed once that call returns.
+        """
         with self._lock:
             if self._closed:
-                return {"desktop": self.name, "closed": True, "launched": 0}
+                return {"desktop": self.name, "closed": True, "launched": 0, "released": self._handle is None}
             self._closed = True
             launched = len(self._processes)
         self._api.kernel32.TerminateJobObject(self._job, 1)
+        ended = self._thread.stop()
+        for step in (self._stop_parker, self._inside.close, self._release_layers, self._release_programs,
+                     self._remove_profiles):
+            self._take_step(step)
+        if ended:
+            self._release_place()
+        else:
+            autocontrol_logger.warning("background desktop %s: a call still holds its thread", self.name)
+            threading.Thread(target=self._release_place_later, name=f"background-desktop-release-{self.name}",
+                             daemon=True).start()
+        autocontrol_logger.info("background desktop %s closed", self.name)
+        return {"desktop": self.name, "closed": True, "launched": launched, "released": ended}
+
+    def _take_step(self, step: Callable[[], None]) -> None:
+        """One step of closing: what it fails at is logged, and the steps after it still run."""
         try:
-            self._thread.call(self._chromium.close)
-        except BackgroundDesktopError:
-            pass                                        # the thread is gone: nothing of it to close
-        self._thread.stop()
+            step()
+        except (OSError, AutoControlException) as error:
+            autocontrol_logger.warning("background desktop %s: a step of closing it failed: %r", self.name, error)
+
+    def _stop_parker(self) -> None:
         if self._parker is not None:
             self._parker.stop()
-        self._inside.close()
+
+    def _release_layers(self) -> None:
         if self._held_layers:
             from je_auto_control.utils.background_desktop import _vk_layer
-            for machine in self._held_layers.values():
+            held, self._held_layers = self._held_layers, {}
+            for machine in held.values():
                 _vk_layer.release(machine)
-            self._held_layers = {}
-        self._release_handles()
-        self._remove_profiles()
-        autocontrol_logger.info("background desktop %s closed", self.name)
-        return {"desktop": self.name, "closed": True, "launched": launched}
 
     def _remove_profiles(self) -> None:
         """Delete the Chromium profiles made for this session; a browser just killed may hold a file a moment."""
@@ -519,7 +553,8 @@ class BackgroundDesktop:
                 autocontrol_logger.warning("could not delete the Chromium profile %s", folder)
         self._profiles = []
 
-    def _release_handles(self) -> None:
+    def _release_programs(self) -> None:
+        """Close the launched programs' handles and the job's (which kills what is left of them)."""
         kernel32 = self._api.kernel32
         with self._lock:
             handles, self._processes = list(self._processes.values()), {}
@@ -529,6 +564,13 @@ class BackgroundDesktop:
         if job:
             kernel32.CloseHandle(job)
             self._job = None
+
+    def _release_place_later(self) -> None:
+        """Windows closes no desktop a thread still sits on: wait for the thread, then close it."""
+        self._thread.join()
+        self._release_place()
+
+    def _release_place(self) -> None:
         if self._handle:
             self._api.user32.CloseDesktop(self._handle)
             self._handle = None

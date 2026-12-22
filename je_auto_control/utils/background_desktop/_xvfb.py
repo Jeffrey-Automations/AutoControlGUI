@@ -130,7 +130,7 @@ class XvfbDesktop(BackgroundDesktop):
             self._server, self.number = _start_server(self._authority)
             with open(self._authority, "wb") as handle:
                 handle.write(xauthority_entries(self.number, cookie))
-            self._thread = DesktopThread(self._connect, self.name)
+            self._thread = DesktopThread(self._connect, self.name, self._disconnect)
         except BaseException:
             self._release()
             raise
@@ -155,6 +155,10 @@ class XvfbDesktop(BackgroundDesktop):
             return "the Xvfb display has no XTEST extension to type and click with"
         self._keyboard = Keyboard(self._display)
         return None
+
+    def _disconnect(self) -> None:
+        """On the session's thread, last: close the connection to the display."""
+        self._display.close()
 
     # --- programs --------------------------------------------------------
 
@@ -245,6 +249,11 @@ class XvfbDesktop(BackgroundDesktop):
     def program_windows(self) -> List[Dict[str, Any]]:
         """The windows of the programs launched here: every window of the session's own display."""
         return self.windows()
+
+    def answers(self, window: Any) -> bool:
+        """Whether the window is there: X has no message a program must answer."""
+        self._resolve(window)
+        return True
 
     def _window(self, hwnd: int) -> Any:
         return self._display.create_resource_object("window", hwnd)
@@ -343,19 +352,15 @@ class XvfbDesktop(BackgroundDesktop):
         """End every program launched here (their process groups), then the display. Safe to call twice."""
         with self._lock:
             if self._closed:
-                return {"desktop": self.name, "closed": True, "launched": 0}
+                return {"desktop": self.name, "closed": True, "launched": 0, "released": True}
             self._closed = True
             launched = list(self._processes.values())
         for process in launched:
             _end_group(process)
-        try:
-            self._thread.call(self._display.close)
-        except BackgroundDesktopError:
-            pass                                        # the thread is gone: so is its connection
-        self._thread.stop()
+        self._thread.stop()                             # a call held in the display returns once it is gone
         self._release()
         autocontrol_logger.info("background desktop %s closed", self.name)
-        return {"desktop": self.name, "closed": True, "launched": len(launched)}
+        return {"desktop": self.name, "closed": True, "launched": len(launched), "released": True}
 
     def _release(self) -> None:
         server = getattr(self, "_server", None)

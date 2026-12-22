@@ -297,6 +297,15 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
         CommandSpec("AC_background_desktop_windows", _BACKGROUND_DESKTOP, "Background Desktop Windows",
                     fields=_background_session(),
                     description="Its visible windows, front to back."),
+        CommandSpec("AC_background_desktop_wait", _BACKGROUND_DESKTOP, "Wait for Background Window",
+                    fields=_background_session(
+                        _background_window(),
+                        FieldSpec("gone", FieldType.BOOL, optional=True, default=False),
+                        FieldSpec("control_text", FieldType.STRING, optional=True),
+                        FieldSpec("timeout", FieldType.FLOAT, optional=True, default=10.0, min_value=0.0),
+                        FieldSpec("poll", FieldType.FLOAT, optional=True, default=0.1, min_value=0.05)),
+                    description="Wait until a window shows and answers (gone: no longer shows), or one of its "
+                                "controls holds the text."),
         CommandSpec("AC_background_desktop_capture", _BACKGROUND_DESKTOP, "Capture Background Window",
                     fields=_background_session(
                         _background_window(),

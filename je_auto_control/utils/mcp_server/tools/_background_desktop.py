@@ -45,6 +45,12 @@ def windows(session: str) -> Dict[str, Any]:
     return _commands().ac_windows(session)
 
 
+def wait(session: str, window: Any = None, gone: bool = False, control_text: Any = None,
+         timeout: float = 10.0) -> Dict[str, Any]:
+    """Wait for a window, or for text in one of its controls."""
+    return _commands().ac_wait(session, window, gone, control_text, timeout)
+
+
 def capture(session: str, window: Any = None) -> List[MCPContent]:
     """One window's picture as an image block, and its facts as text."""
     result = _commands().ac_capture(session, window, None, True)
@@ -191,6 +197,20 @@ def background_desktop_tools() -> List[MCPTool]:
                          "title, class, pid and rect."),
             input_schema=schema({"session": _SESSION}, required=["session"]),
             handler=windows, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_wait",
+            description=("Wait until a window of a background desktop shows and its program answers, instead of "
+                         "guessing how long it takes: use it after launching, and after anything that opens or "
+                         "closes a window. gone=true waits until it no longer shows; control_text waits for a "
+                         "control of the window whose name or value contains that text (with gone=true, until "
+                         "none does). Returns {waited, window, control}, or an error after timeout seconds that "
+                         "says what was showing and whether the program still runs."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW, "gone": {"type": "boolean"},
+                                 "control_text": {"type": "string"},
+                                 "timeout": {"type": "number", "minimum": 0, "maximum": 600}},
+                                required=["session"]),
+            handler=wait, annotations=READ_ONLY,
         ),
         MCPTool(
             name="ac_background_desktop_capture",

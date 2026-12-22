@@ -7,6 +7,7 @@ COM apartment for it.
 """
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type
 
+from je_auto_control.utils.background_desktop._worker import check_wanted
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 #: UI Automation control type ids and the names agents read them by.
@@ -156,6 +157,7 @@ def act_on_control(hwnd: int, origin: Tuple[int, int], point: Tuple[int, int], t
         wanted = "takes text" if text is not None else "can be invoked, toggled or selected"
         raise BackgroundDesktopError(f"no control at {point} {wanted}")
     element, pattern, interface = found
+    check_wanted()
     if text is not None:
         pattern.SetValue(text)
     else:

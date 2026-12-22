@@ -104,6 +104,12 @@ def _on_a_screen(rect: wintypes.RECT) -> bool:
     return rect.right > left and rect.left < right and rect.bottom > top and rect.top < bottom
 
 
+def _shown_to_the_user(hwnd: int) -> bool:
+    """Whether some part of a window lies on a screen: a parked one, whoever parked it, does not."""
+    rect = wintypes.RECT()
+    return bool(_win32.api().user32.GetWindowRect(hwnd, ctypes.byref(rect))) and _on_a_screen(rect)
+
+
 class _TaskbarList:
     """``ITaskbarList`` through its vtable: enough to take a window's button off the taskbar."""
 
@@ -129,6 +135,11 @@ class _TaskbarList:
         """Take a window's button off the taskbar (nothing if the taskbar could not be reached)."""
         if self._pointer:
             self._call(_TASKBAR_DELETE_TAB, hwnd)
+
+
+#: Every parker working in this process: no window of any of their programs is ever the user's.
+_open_parkers: List["WindowParker"] = []
+_open_lock = threading.Lock()
 
 
 class WindowParker:
@@ -157,6 +168,8 @@ class WindowParker:
             raise BackgroundDesktopError("the window parker did not start")
         self._mover = threading.Thread(target=self._restore_loop, name="background-desktop-mover", daemon=True)
         self._mover.start()
+        with _open_lock:
+            _open_parkers.append(self)
 
     def forget_processes(self) -> None:
         """Drop the cached answers to "is this process in the job" (a new launch may reuse a pid)."""
@@ -193,7 +206,8 @@ class WindowParker:
         self._taskbar = _TaskbarList()
         from je_auto_control.utils.background_desktop._screen import DisplayWatcher
         self.display = DisplayWatcher()
-        self._user_foreground = api.user32.GetForegroundWindow()
+        foreground = api.user32.GetForegroundWindow()
+        self._user_foreground = foreground if foreground and self._is_the_users(foreground) else None
         self._callback = _win32.WINEVENTPROC(self._on_event)
         # System-wide only what is rare (a window made or shown, the foreground moving); everything a
         # launched process does, its moves included, through a hook on that process alone. A hook on every
@@ -262,9 +276,22 @@ class WindowParker:
         except OSError as error:      # a window that closed under the hook; the next event still comes
             autocontrol_logger.debug("window parker skipped an event: %r", error)
 
+    def _is_the_users(self, hwnd: int) -> bool:
+        """Whether the foreground may be given back to a window: it shows on a screen and belongs to no session.
+
+        Another session's window is one of its programs' (asked of every parker of this process) or, for a
+        session of another process, one parked past the screens.
+        """
+        pid = self._pid_of(hwnd)
+        with _open_lock:                       # a parker leaves the list before its job is closed
+            if any(parker.is_member(pid) for parker in _open_parkers):
+                return False
+        return _shown_to_the_user(hwnd)
+
     def _on_foreground(self, hwnd: int) -> None:
         if not self.is_member(self._pid_of(hwnd)):
-            self._user_foreground = hwnd
+            if self._is_the_users(hwnd):
+                self._user_foreground = hwnd
             return
         self._give_back(hwnd)
         self._reclaim_until = time.monotonic() + RECLAIM_S
@@ -338,6 +365,9 @@ class WindowParker:
 
     def stop(self) -> None:
         """Remove the hooks and end the threads."""
+        with _open_lock:
+            if self in _open_parkers:
+                _open_parkers.remove(self)
         self._restores.put(None)
         if self._thread_id:
             _win32.api().user32.PostThreadMessageW(self._thread_id, _win32.WM_QUIT, 0, 0)

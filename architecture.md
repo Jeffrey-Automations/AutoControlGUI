@@ -867,12 +867,15 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
 
 ```
 AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
-  → utils/background_desktop/sessions (sessions kept open by name; closed at exit)
+  → utils/background_desktop/sessions (sessions kept open by name; closed at exit); _wait waits for a
+    window that answers, or for a control's text
   → BackgroundDesktop(mode): a job object for what it launches, and
       hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
       offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows
                  (park past the screens, hand the focus back, off the taskbar, display kept on)
-  → one thread per session (attached to the hidden desktop; per-monitor DPI aware): window list,
+  → one thread per session (_worker.DesktopThread; a call that outlives its limit does nothing more and
+    the session refuses the next ones until it returns; a run's stop ends the wait), attached to the
+    hidden desktop, per-monitor DPI aware: window list,
     PrintWindow capture, posted mouse / WM_CHAR / key messages, UI Automation controls and actions
     (_windows.py: chords and a click's button held in the program thread's own key state while handled;
     a click hit-tested first, caption buttons sent as WM_SYSCOMMAND; a move with the button held queued

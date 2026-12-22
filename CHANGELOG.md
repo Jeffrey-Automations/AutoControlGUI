@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- `AC_background_desktop_wait`, `background_wait` and `ac_background_desktop_wait` wait for a background desktop's
+  window to show or go, or for text in one of its controls.
+- Background desktops: a call that runs out of time raises `BackgroundDesktopTimeout`, a `BackgroundDesktopError`
+  that is still a `TimeoutError`. It no longer acts later, once the program answers again, and the session refuses
+  other calls at once until then.
+- Background desktops: a program that stops answering, or a session that fails to close, no longer keeps other
+  sessions waiting or open. Closing releases everything even when the session is stuck.
+- Background desktops: two `offscreen` sessions no longer hand the keyboard focus to each other's windows.
+- Stopping a run ends its wait for a background desktop; it used to wait up to 30 seconds.
 - Computer use sends each Claude model the tool version it accepts. Opus 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2,
   Haiku 4.5 and Sonnet 4.5 were refused by the API.
 - `run_computer_use`, `AC_computer_use`, `ac_computer_use` and the Computer Use page use `claude-opus-5` unless told
