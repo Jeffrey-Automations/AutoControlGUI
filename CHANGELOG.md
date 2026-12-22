@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Background desktop: on ARM64 Windows, x64 and x86 programs are pictured without their code being
+  rewritten, which now and then ended a 32-bit one with an illegal instruction.
 - Background desktop: 32-bit programs on ARM64 Windows, and x64 ones started by an ARM64 Python, are
   pictured from inside like native ones.
 - A WebRTC host sends its screen and microphone only after the viewer has been let in.

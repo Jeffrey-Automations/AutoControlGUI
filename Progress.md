@@ -116,6 +116,8 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   `AC_handle_file_dialog`、`AC_wait_until_app_idle`、`AC_wait_for_composition_commit`、`AC_wait_for_unlock` 與行動裝置的 `wait_for_app` 只對假探針測過（桌面與裝置驗收）；
   Slack bot 沒對真的 workspace 跑過（需要 Slack workspace）。
 - **WebRTC**：LAN 廣播的註冊與取消已移出 GUI 執行緒，但真的 zeroconf 的時間與名稱衝突行為只對假物件測過。
+- **背景桌面的按鍵測試偶發失敗一次**（`TODO`，2026-12-22）：`test_background_desktop_input.py::test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed[hidden]`
+  在本機與型別檢查同時執行時，另一個視窗關閉後送出的 F5 在 15 秒內沒有生效；之後單獨或在同樣負載下重跑 18 次都通過，原因未明。
 - 系統匣路徑在 offscreen 下沒有 tray，`_on_tray_open` 是直接呼叫測的。基準（`benchmarks/gui_*.py`）CI 仍不設門檻。
 - **把 Python 建的 widget 放進分頁列在結束時崩潰**：已查明觸發條件——分頁列按鈕上接了 Python callable、又有排隊中的 `deleteLater()`、而行程經 `os._exit` 離開；
   先把 deferred delete 沖掉就不會。機制（Qt 在行程結束時釋放那個 slot）是推論，沒有 C 堆疊可看。`_tab_close_icon.py` 沒有改回自訂按鈕。

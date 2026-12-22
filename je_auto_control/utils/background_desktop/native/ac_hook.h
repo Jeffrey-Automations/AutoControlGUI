@@ -4,7 +4,8 @@
  *   x86, x64  ac_hook_minhook.c: inline hooks (MinHook), so every caller of the function is caught;
  *   ARM64     ac_hook_portable.c: the virtual table slot is replaced, and an export is replaced in the
  *             import table of every module and in what GetProcAddress answers (MinHook has no ARM64).
- *             The x64 frame hook can be built on this backend as well, to test it (AC_HOOK_PORTABLE).
+ *             x86 and x64 programs emulated on ARM64 Windows get it too: rewriting code that is
+ *             running is not safe there (native/emulated/).
  *
  * A hook is live when the call returns TRUE; *original then calls what was there before.
  */

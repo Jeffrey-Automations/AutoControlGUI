@@ -42,6 +42,10 @@ LIBRARY = NATIVE / "ac_frame_hook_x64.dll"
 LIBRARY_32 = NATIVE / "ac_frame_hook_x86.dll"
 #: The frame hook a native ARM64 program gets (hooks by virtual and import tables: ac_hook_portable.c).
 LIBRARY_ARM64 = NATIVE / "ac_frame_hook_arm64.dll"
+#: The same two libraries on the ARM64 backend, for x64 and x86 programs emulated on ARM64 Windows. Inline
+#: hooks rewrite code another thread may be running, and there the emulator then ended a program now and
+#: then with an illegal instruction; this backend changes no code.
+EMULATED = NATIVE / "emulated"
 #: The section's layout, as ``ac_frame_hook.c`` writes it.
 HEADER_BYTES = 64
 MAX_PIXEL_BYTES = 4096 * 4096 * 4
@@ -133,12 +137,13 @@ def available() -> bool:
 
 def library_for(machine: int) -> Path:
     """The frame hook a program of this machine (``_inject.machine_of``) loads. ``AUTOCONTROL_FRAME_HOOK_DIR``
-    names a folder whose libraries are taken first (for tests: the x64 build of the ARM64 backend)."""
+    names a folder whose libraries are taken first (for tests: the ones for emulated programs)."""
     names = {0: LIBRARY.name, _inject.MACHINE_I386: LIBRARY_32.name, _inject.MACHINE_ARM64: LIBRARY_ARM64.name}
     if machine not in names:
         raise BackgroundDesktopError(f"no frame hook for a program of machine {machine:#x}")
     override = os.environ.get("AUTOCONTROL_FRAME_HOOK_DIR", "")
-    for folder in ([Path(override)] if override else []) + [NATIVE]:
+    emulated = machine != _inject.MACHINE_ARM64 and _inject.native_machine() == _inject.MACHINE_ARM64
+    for folder in ([Path(override)] if override else []) + ([EMULATED] if emulated else []) + [NATIVE]:
         if (folder / names[machine]).is_file():
             return folder / names[machine]
     raise BackgroundDesktopError(f"the frame hook library {names[machine]} is not built")

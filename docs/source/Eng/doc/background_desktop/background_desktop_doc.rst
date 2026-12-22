@@ -344,12 +344,12 @@ offers no HDR format otherwise). An elevated session was run as well: the
 layer was listed under HKLM (both views) while it was open and gone after,
 and elevated 64-bit and 32-bit Vulkan programs were pictured through it.
 
-The portable backend was run here too, through an x64 build of it
-(``python scripts/build_frame_hook.py --portable-x64 DIR``, taken first when
-``AUTOCONTROL_FRAME_HOOK_DIR`` names DIR): every 64-bit case above came back in
-its colour in both modes. The ARM64 libraries are that backend compiled for
-ARM64. CI runs them on an ARM64 machine, where every native program is pictured
-in both modes.
+On ARM64 Windows every program gets the portable backend, which changes entries
+in tables and no code: native programs the ARM64 libraries, x64 and x86 programs,
+which Windows emulates there, the ones in ``native/emulated/``. Those two were
+run on x64 as well (``AUTOCONTROL_FRAME_HOOK_DIR`` names a folder whose libraries
+are taken first): every case above came back in its colour in both modes. CI runs
+the native and the 32-bit programs on an ARM64 machine.
 
 The libraries are built with MSVC by ``python scripts/build_frame_hook.py``
 (``native/ac_frame_hook.c``, ``ac_frame_d3d9.c``, ``ac_frame_d3d9ex.c``,

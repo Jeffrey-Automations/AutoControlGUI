@@ -292,6 +292,8 @@ def test_each_library_is_built_for_its_machine(vk_layer):
     from je_auto_control.utils.background_desktop import _framehook, _inject
     expected = {_framehook.LIBRARY: 0, _framehook.LIBRARY_32: _inject.MACHINE_I386,
                 _framehook.LIBRARY_ARM64: _inject.MACHINE_ARM64, vk_layer.LAYER: 0,
+                _framehook.EMULATED / _framehook.LIBRARY.name: 0,
+                _framehook.EMULATED / _framehook.LIBRARY_32.name: _inject.MACHINE_I386,
                 vk_layer.NATIVE / "ac_vk_layer_x86.dll": _inject.MACHINE_I386,
                 vk_layer.ARM64_FOLDER / "ac_vk_layer_arm64.dll": _inject.MACHINE_ARM64}
     built = {library: machine for library, machine in expected.items() if library.is_file()}
@@ -435,31 +437,14 @@ _CANNOT_RUN = {2, 3, 4, 5, 6}
 _MUST_RUN = {"d3d9", "d3d9 multisampled", "d3d9 32-bit", "d3d9 multisampled 32-bit"}
 
 
-@pytest.fixture(scope="module")
-def portable_hook(tmp_path_factory):
-    """The x64 frame hook built on the portable backend ARM64 uses (virtual and import tables)."""
-    if _NATIVE == "arm64":
-        pytest.skip("the shipped ARM64 library is that backend, and is tested as it is here")
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-    try:
-        import build_frame_hook as build
-    finally:
-        sys.path.pop(0)
-    if not build.VSWHERE.exists():
-        pytest.skip("MSVC is not installed")
-    folder = tmp_path_factory.mktemp("portable_hook")
-    try:
-        build.build_portable_x64(folder)
-    except RuntimeError as error:
-        pytest.skip(str(error))
-    return folder
-
-
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
-def test_the_portable_backend_pictures_gpu_programs(gpu_targets, portable_hook, mode, monkeypatch):
-    """What ARM64 relies on, run here on x64: every 64-bit case through virtual and import tables."""
-    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(portable_hook))
-    _picture_cases(gpu_targets, mode, [case for case in _GPU_CASES if case[1] == _NATIVE])
+def test_the_portable_backend_pictures_gpu_programs(gpu_targets, mode, monkeypatch):
+    """What ARM64 Windows uses, run here on x64: every case through virtual and import tables."""
+    if _NATIVE == "arm64":
+        pytest.skip("every program gets that backend here, so the test below is this one")
+    from je_auto_control.utils.background_desktop import _framehook
+    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(_framehook.EMULATED))
+    _picture_cases(gpu_targets, mode, _GPU_CASES)
 
 
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
@@ -541,6 +526,7 @@ def test_each_architecture_gets_its_own_library(framehook, monkeypatch, tmp_path
     from je_auto_control.utils.background_desktop import _inject
     from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
     monkeypatch.delenv("AUTOCONTROL_FRAME_HOOK_DIR", raising=False)
+    monkeypatch.setattr(_inject, "native_machine", lambda: 0x8664)
     assert framehook.library_for(0) == framehook.LIBRARY
     for machine, library in ((_inject.MACHINE_I386, framehook.LIBRARY_32),
                              (_inject.MACHINE_ARM64, framehook.LIBRARY_ARM64)):
@@ -551,3 +537,21 @@ def test_each_architecture_gets_its_own_library(framehook, monkeypatch, tmp_path
     (tmp_path / framehook.LIBRARY.name).write_bytes(b"")
     monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(tmp_path))
     assert framehook.library_for(0) == tmp_path / framehook.LIBRARY.name
+
+
+def test_a_program_emulated_on_arm64_windows_gets_a_library_that_rewrites_no_code(framehook, monkeypatch):
+    from je_auto_control.utils.background_desktop import _inject
+    monkeypatch.delenv("AUTOCONTROL_FRAME_HOOK_DIR", raising=False)
+    monkeypatch.setattr(_inject, "native_machine", lambda: _inject.MACHINE_ARM64)
+    assert framehook.library_for(0) == framehook.EMULATED / framehook.LIBRARY.name
+    assert framehook.library_for(_inject.MACHINE_I386) == framehook.EMULATED / framehook.LIBRARY_32.name
+    if framehook.LIBRARY_ARM64.is_file():
+        assert framehook.library_for(_inject.MACHINE_ARM64) == framehook.LIBRARY_ARM64
+    for library in (framehook.LIBRARY, framehook.LIBRARY_32):
+        assert b"SuspendThread" in library.read_bytes(), "MinHook stops the other threads to rewrite code"
+        assert b"SuspendThread" not in (framehook.EMULATED / library.name).read_bytes()
+
+
+def test_the_machine_windows_runs_on_is_known(framehook):
+    from je_auto_control.utils.background_desktop import _inject
+    assert _inject.native_machine() == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0x8664)

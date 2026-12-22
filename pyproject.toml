@@ -81,6 +81,8 @@ find = { namespaces = false }
     "native/ac_frame_hook_x64.dll",
     "native/ac_frame_hook_x86.dll",
     "native/ac_frame_hook_arm64.dll",
+    "native/emulated/ac_frame_hook_x64.dll",
+    "native/emulated/ac_frame_hook_x86.dll",
     "native/ac_vk_layer_x64.dll",
     "native/ac_vk_layer_x86.dll",
     "native/ac_vk_layer_x64.json",

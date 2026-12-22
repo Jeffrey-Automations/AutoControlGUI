@@ -211,9 +211,10 @@ Vulkan 的 HDR10 與 16 位元浮點 swap chain 是在測試時暫時開啟 Wind
 也以系統管理員身分實際跑過：session 開著時 layer 登錄在 HKLM（兩種檢視），關閉後移除，
 提權的 64 與 32 位元 Vulkan 程式都經由它擷取到畫面。
 
-可攜後端也在這台電腦上實測過，用它的 x64 版本（``python scripts/build_frame_hook.py --portable-x64 DIR``，
-``AUTOCONTROL_FRAME_HOOK_DIR`` 指向 DIR 時優先使用）：上述所有 64 位元情況在兩種模式下都擷取到正確顏色。
-ARM64 程式庫就是這個後端編譯成 ARM64 的版本。CI 在 ARM64 電腦上執行它，原生程式在兩種模式下都能取得畫面。
+在 ARM64 Windows 上，所有程式都使用可攜後端，它只改寫表格中的項目，不改寫程式碼：原生程式使用 ARM64 程式庫，
+由 Windows 模擬執行的 x64 與 x86 程式使用 ``native/emulated/`` 裡的程式庫。後兩者也在 x64 電腦上實測過
+（``AUTOCONTROL_FRAME_HOOK_DIR`` 指定的資料夾裡的程式庫會優先使用）：上述所有情況在兩種模式下都擷取到正確顏色。
+CI 在 ARM64 電腦上執行原生與 32 位元程式。
 
 程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
 ``ac_frame_d3d9ex.c``、``ac_frame_convert.c``、``ac_hook_minhook.c`` 或 ``ac_hook_portable.c`` 與 ``ac_vk_layer.c``；

@@ -96,6 +96,15 @@ class _ProcessMachine(ctypes.Structure):
     _fields_ = [("machine", wintypes.USHORT), ("reserved", wintypes.USHORT), ("attributes", wintypes.DWORD)]
 
 
+def native_machine() -> int:
+    """The machine Windows itself runs on, also when this Python is emulated on it; 0 if unknown."""
+    kernel32 = _kernel32()
+    machine, native = wintypes.USHORT(), wintypes.USHORT()
+    if not kernel32.IsWow64Process2(kernel32.GetCurrentProcess(), ctypes.byref(machine), ctypes.byref(native)):
+        return 0
+    return int(native.value)
+
+
 def machine_of(pid: int) -> int:
     """The program's machine: 0 for a 64-bit x64 program (native, or emulated on ARM64 Windows),
     ``MACHINE_I386`` for a 32-bit x86 one, ``MACHINE_ARM64`` for a native ARM64 one; -1 if unknown."""
