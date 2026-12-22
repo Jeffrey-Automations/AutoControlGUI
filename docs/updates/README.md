@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-08 | 2026-12-23 | Off-screen programs that fight over the foreground always give it back to the user | #done #background-desktop #windows #fix #tests | [2026-12-b](2026-12-b.md) |
 | U-20261223-07 | 2026-12-23 | Opening several Linux background desktops at once leaves the process's X cookie alone | #done #background-desktop #linux #fix | [2026-12-b](2026-12-b.md) |
 | U-20261223-06 | 2026-12-23 | Check many GPU programs and browsers on hidden desktops at once | #background-desktop #tests #done | [2026-12-b](2026-12-b.md) |
 | U-20261223-05 | 2026-12-23 | Read a program that publishes no state with a probe | #feature #background-desktop #memory #done | [2026-12-b](2026-12-b.md) |

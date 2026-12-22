@@ -180,13 +180,14 @@ class BackgroundDesktop:
     def _open_place(self) -> None:
         """Hidden: create the desktop. Both: the job, the parker (off-screen) and the thread that works."""
         from je_auto_control.utils.background_desktop import _win32
+        from je_auto_control.utils.background_desktop._jobs import make_job
         from je_auto_control.utils.background_desktop._worker import DesktopThread
         if self.mode == "hidden":
             self._handle = self._api.user32.CreateDesktopW(self.name, None, None, 0, _win32.GENERIC_ALL, None)
             if not self._handle:
                 raise BackgroundDesktopError(f"CreateDesktopW failed (error {_win32.last_error()})")
         try:
-            self._job = self._make_job()
+            self._job = make_job()
             if self.mode == "offscreen":
                 from je_auto_control.utils.background_desktop._offscreen import WindowParker
                 self._parker = WindowParker(self._job)
@@ -206,19 +207,6 @@ class BackgroundDesktop:
         if self._handle is None or self._api.user32.SetThreadDesktop(self._handle):
             return None
         return f"SetThreadDesktop failed (error {_win32.last_error()})"
-
-    def _make_job(self) -> Any:
-        from je_auto_control.utils.background_desktop import _win32
-        job = self._api.kernel32.CreateJobObjectW(None, None)
-        if not job:
-            raise BackgroundDesktopError(f"CreateJobObjectW failed (error {_win32.last_error()})")
-        limits = _win32.ExtendedLimits()
-        limits.BasicLimitInformation.LimitFlags = _win32.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not self._api.kernel32.SetInformationJobObject(job, _win32.JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
-                                                          ctypes.byref(limits), ctypes.sizeof(limits)):
-            self._api.kernel32.CloseHandle(job)
-            raise BackgroundDesktopError(f"SetInformationJobObject failed (error {_win32.last_error()})")
-        return job
 
     @property
     def closed(self) -> bool:

@@ -22,7 +22,8 @@ _REAL = frozenset({"SendInput", "SetCursorPos", "mouse_event", "keybd_event", "S
                    "SwitchToThisWindow", "AllowSetForegroundWindow"})
 #: The only places that make one, both of the off-screen mode: waking the display when asked, and handing
 #: the foreground back to the window the user had.
-_ALLOWED = {("_screen.py", "wake_display", "SendInput"), ("_offscreen.py", "_give_back", "SetForegroundWindow")}
+_ALLOWED = {("_screen.py", "wake_display", "SendInput"), ("_offscreen.py", "_give_back", "SetForegroundWindow"),
+            ("_offscreen.py", "_give_back", "BringWindowToTop")}
 #: Modules of the library that send real input; nothing that serves a session may import one.
 _INPUT_MODULES = ("auto_control_mouse", "auto_control_keyboard", "win32_ctype_mouse_control",
                   "win32_ctype_keyboard_control", "win32_ctype_input")

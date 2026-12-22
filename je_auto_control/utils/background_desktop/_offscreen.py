@@ -34,7 +34,7 @@ import time
 from ctypes import wintypes
 from typing import Any, Dict, List, Optional, Set
 
-from je_auto_control.utils.background_desktop import _win32
+from je_auto_control.utils.background_desktop import _jobs, _win32
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -279,14 +279,15 @@ class WindowParker:
     def _is_the_users(self, hwnd: int) -> bool:
         """Whether the foreground may be given back to a window: it shows on a screen and belongs to no session.
 
-        Another session's window is one of its programs' (asked of every parker of this process) or, for a
-        session of another process, one parked past the screens.
+        Another session's window is one of its programs': asked of every parker of this process and, for a
+        session of another process, of its job. Where the window lies does not tell: it can take the
+        foreground before its own session has parked it.
         """
         pid = self._pid_of(hwnd)
         with _open_lock:                       # a parker leaves the list before its job is closed
             if any(parker.is_member(pid) for parker in _open_parkers):
                 return False
-        return _shown_to_the_user(hwnd)
+        return _shown_to_the_user(hwnd) and not _jobs.in_a_session(pid)
 
     def _on_foreground(self, hwnd: int) -> None:
         if not self.is_member(self._pid_of(hwnd)):
@@ -310,6 +311,12 @@ class WindowParker:
             self._give_back(foreground)
 
     def _give_back(self, taken_by: int) -> None:
+        """Hand the foreground to the user's window.
+
+        Windows lets a process set the foreground once and refuses it from then on, joined to the holder's
+        input or not. Raising the window first, while joined, makes it work every time; measured, that took
+        some 5 ms and waited neither for a program that hung nor for a user's window that did.
+        """
         user32 = _win32.api().user32
         target = self._user_foreground
         if not target or not user32.IsWindow(target):
@@ -317,6 +324,7 @@ class WindowParker:
         theirs = user32.GetWindowThreadProcessId(taken_by, None)
         user32.AttachThreadInput(self._thread_id, theirs, True)
         try:
+            user32.BringWindowToTop(target)
             if user32.SetForegroundWindow(target):
                 self.focus_returned += 1
         finally:

@@ -197,6 +197,7 @@ def _declare_user32(user32: Any) -> None:
     _declare(user32.GetWindowLongPtrW, ctypes.c_ssize_t, hwnd, ctypes.c_int)
     _declare(user32.GetForegroundWindow, hwnd)
     _declare(user32.SetForegroundWindow, bool_, hwnd)
+    _declare(user32.BringWindowToTop, bool_, hwnd)
     _declare(user32.AttachThreadInput, bool_, wintypes.DWORD, wintypes.DWORD, bool_)
 
 
@@ -218,6 +219,7 @@ def _declare_kernel32(kernel32: Any) -> None:
              bool_, wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(StartupInfo),
              ctypes.POINTER(ProcessInformation))
     _declare(kernel32.CreateJobObjectW, handle, ctypes.c_void_p, wintypes.LPCWSTR)
+    _declare(kernel32.OpenJobObjectW, handle, wintypes.DWORD, bool_, wintypes.LPCWSTR)
     _declare(kernel32.SetInformationJobObject, bool_, handle, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
     _declare(kernel32.AssignProcessToJobObject, bool_, handle, handle)
     _declare(kernel32.TerminateJobObject, bool_, handle, wintypes.UINT)

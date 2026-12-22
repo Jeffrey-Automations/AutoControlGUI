@@ -8,6 +8,9 @@
   `probe` in a `background_desktop` profile. Such fields never prove that a task is done.
 - Linux: opening background desktops from several threads could leave `XAUTHORITY` of the process pointing at a closed
   one, and nothing in it could connect to the user's display any more. Opening one no longer touches the environment.
+- Windows, `offscreen`: a program that took the foreground could keep it when another one had taken it before, and two
+  sessions of different processes could hand it to each other's programs instead of the user's window. It goes back to
+  the user's window every time now.
 - `unmodified` launches a program on a background desktop without the library that pictures GPU-drawn windows.
 - Run one action list for every row of a data file, each row on a background desktop of its own and a few at a time:
   `run_background_batch`, `AC_background_desktop_batch`, `ac_background_desktop_batch`. A failing row stops no other,

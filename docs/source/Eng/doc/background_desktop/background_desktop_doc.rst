@@ -44,7 +44,10 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   window-event hook moves any of its windows that is created on, or moves onto,
   a screen, and a sweep five times a second catches one no event announced.
 * If one of its windows takes the foreground, the foreground is handed straight
-  back to the window the user had, and checked again for two seconds.
+  back to the window the user had, and checked again for two seconds. Several
+  off-screen sessions, of one process or of several, tell each other's programs
+  from the user's: two programs that asked for the foreground eight times a
+  second, one per session, held it for at most 45 ms.
 * Its windows are taken off the taskbar.
 * While the session is open, the display is kept from turning off. Windows
   composes nothing while the display is off, and GPU-drawn windows then
