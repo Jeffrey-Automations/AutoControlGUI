@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
+  with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
+  a hardware codec was switched on. Earlier aiortc releases work as before.
+
 - The `gui` extra and the development and CI pins are a single `PySide6==6.12.1` again, on every
   Python version. Python 3.11 had been kept on 6.11.2 because its CI squares aborted at exit under
   6.12.0 (a `None` refcount underflow); `uv.lock` now records one PySide6 6.12.1.

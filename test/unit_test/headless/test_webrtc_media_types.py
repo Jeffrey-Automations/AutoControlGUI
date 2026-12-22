@@ -1,5 +1,6 @@
 """Exercise PyAV media boundaries and aiortc subclass contracts without devices."""
 import asyncio
+from fractions import Fraction
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 av = pytest.importorskip("av")
 pytest.importorskip("aiortc")
 
+from aiortc.codecs import base as codec_base  # noqa: E402  # reason: optional media dependencies
 from aiortc.codecs.h264 import H264Encoder  # noqa: E402  # reason: optional media dependencies
 from je_auto_control.utils.remote_desktop import (  # noqa: E402  # reason: optional media dependencies
     hw_codec, session_recorder,
@@ -55,22 +57,50 @@ def test_recording_releases_container_when_video_stream_cannot_be_created(monkey
     assert recorder.retirement_status.finalization is Completion.UNCERTAIN
 
 
-def test_h264_patch_encodes_and_restores_the_original_method(monkeypatch):
+def _blank_frame():
+    frame = av.VideoFrame(64, 64, "yuv420p")
+    for plane in frame.planes:
+        plane.update(bytes(plane.buffer_size))
+    frame.pts = 0
+    frame.time_base = Fraction(1, 30)
+    return frame
+
+
+@pytest.fixture
+def patched_encoder(monkeypatch):
+    """An aiortc encoder with the codec replacement installed, on libx264 so that any machine can run it."""
     original = H264Encoder._encode_frame
     monkeypatch.setattr(hw_codec, "_original_encode_frame", None)
     monkeypatch.setattr(hw_codec, "_active_codec", None)
     monkeypatch.setattr(hw_codec, "_can_open", lambda name: True)
     try:
         assert hw_codec.install_hardware_codec("libx264")
-        frame = av.VideoFrame(64, 64, "yuv420p")
-        for plane in frame.planes:
-            plane.update(bytes(plane.buffer_size))
-        encoded = list(H264Encoder()._encode_frame(frame, True))
-        assert encoded
-        assert all(isinstance(packet, bytes) and packet for packet in encoded)
+        yield H264Encoder()
     finally:
         hw_codec.uninstall_hardware_codec()
     assert H264Encoder._encode_frame is original
+
+
+def test_h264_patch_encodes_through_the_installed_aiortc(patched_encoder):
+    # Through `encode`, so aiortc itself decides how `_encode_frame` is called:
+    # 1.18 changed that call, and the replacement has to keep up with it.
+    options = {}
+    if hasattr(codec_base, "EncoderConfig"):
+        options["config"] = codec_base.EncoderConfig(max_payload_size=1200)
+    payloads, _timestamp = patched_encoder.encode(_blank_frame(), force_keyframe=True, **options)
+    assert payloads
+    assert all(isinstance(payload, bytes) and payload for payload in payloads)
+
+
+@pytest.mark.parametrize("per_frame", [False, True], ids=["bitrate-on-encoder", "bitrate-per-frame"])
+def test_h264_patch_takes_the_bitrate_either_way(patched_encoder, per_frame):
+    if per_frame:  # aiortc >= 1.18
+        encoded = list(patched_encoder._encode_frame(_blank_frame(), force_keyframe=True, target_bitrate=800_000))
+    else:
+        patched_encoder.target_bitrate = 800_000
+        encoded = list(patched_encoder._encode_frame(_blank_frame(), True))
+    assert encoded
+    assert patched_encoder.codec.bit_rate == 800_000
 
 
 def test_recording_keeps_video_frames_readable_after_flush(tmp_path):
