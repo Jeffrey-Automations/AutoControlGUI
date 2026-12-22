@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Background desktop: 32-bit programs on ARM64 Windows, and x64 ones started by an ARM64 Python, are
+  pictured from inside like native ones.
 - A WebRTC host sends its screen and microphone only after the viewer has been let in.
 - `RemoteDesktopViewer.send_file` returns `success=False` with the reason when the host did not store the file.
 - `RemoteDesktopViewer.connect` takes `approval_timeout` (65 s) for the host's user, separate from

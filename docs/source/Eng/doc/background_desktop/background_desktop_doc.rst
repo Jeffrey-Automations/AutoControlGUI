@@ -304,9 +304,11 @@ modules load, and in what ``GetProcAddress`` answers. A native ARM64 program
 gets ``ac_frame_hook_arm64.dll`` and, from ``native/arm64/``, the ARM64 Vulkan
 layer (the loaders of x64 and ARM64 programs both read ``library_arch`` "64",
 so the session points each program at the folder for the machine its
-executable is built for). From an x64 Python on ARM64 Windows, the program's
-``LoadLibraryW`` and ``RtlExitUserThread`` are found in System32's kernel32 and
-ntdll the same way as a 32-bit program's in SysWOW64's.
+executable is built for). For a program of another architecture than this
+Python's, ``LoadLibraryW`` and ``RtlExitUserThread`` are read from the export
+tables of the kernel32 and ntdll in the program's own memory: a 32-bit
+program's come from ``SysWOW64`` on x64 Windows and from ``SyChpe32`` on ARM64
+Windows.
 
 **A window started minimized** (off-screen mode starts every program
 minimized, so that nothing flashes on a screen) is restored to its parking
@@ -346,8 +348,8 @@ The portable backend was run here too, through an x64 build of it
 (``python scripts/build_frame_hook.py --portable-x64 DIR``, taken first when
 ``AUTOCONTROL_FRAME_HOOK_DIR`` names DIR): every 64-bit case above came back in
 its colour in both modes. The ARM64 libraries are that backend compiled for
-ARM64; they were built (their images are ARM64) but not run, for want of an
-ARM64 machine.
+ARM64. CI runs them on an ARM64 machine, where every native program is pictured
+in both modes.
 
 The libraries are built with MSVC by ``python scripts/build_frame_hook.py``
 (``native/ac_frame_hook.c``, ``ac_frame_d3d9.c``, ``ac_frame_d3d9ex.c``,
@@ -375,9 +377,7 @@ Limits
   such as a CI runner) draws only the part of a window that is on a screen, so
   an OpenGL window parked off-screen stays black, inside the program too; use
   the hidden mode there, where it is pictured.
-* **ARM64 hardware** was not available: the ARM64 libraries were built and
-  their backend run on x64, but they were not run on an ARM64 machine. On ARM64
-  the portable backend misses a caller that kept a function's address from
+* **On ARM64 Windows** the portable backend misses a caller that kept a function's address from
   before the library loaded; programs the session launches load it before they
   run. An elevated session that runs x64 and ARM64 Vulkan programs at once
   lists both manifests in the same registry view, and a loader may take the

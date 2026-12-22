@@ -273,7 +273,8 @@ def test_the_vulkan_layers_export_what_the_loader_asks_for(vk_layer):
     import json
     if not vk_layer.shipped():
         pytest.skip("the Vulkan layer is not built (scripts/build_frame_hook.py)")
-    layer = ctypes.WinDLL(str(vk_layer.LAYER))
+    layer = ctypes.WinDLL(str(vk_layer.ARM64_FOLDER / "ac_vk_layer_arm64.dll" if _NATIVE == "arm64"
+                              else vk_layer.LAYER))
     for name in ("vkNegotiateLoaderLayerInterfaceVersion", "vkGetInstanceProcAddr", "vkGetDeviceProcAddr"):
         assert getattr(layer, name)
     arches = set()
@@ -315,7 +316,7 @@ def test_an_arm64_program_is_given_the_arm64_layer_folder(vk_layer, monkeypatch)
 
 def test_an_executable_says_its_machine(tmp_path):
     from je_auto_control.utils.background_desktop import _inject
-    assert _inject.image_machine(sys.executable) == 0
+    assert _inject.image_machine(sys.executable) == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0)
     assert _inject.image_machine(str(tmp_path / "missing.exe")) == 0
     not_pe = tmp_path / "text.exe"
     not_pe.write_bytes(b"MZ" + b"\0" * 100)
@@ -335,7 +336,21 @@ def test_load_library_is_found_in_a_kernel32_by_its_export_table():
     wow64 = system / "SysWOW64" / "kernel32.dll"
     if wow64.is_file():
         assert _inject.export_rva(wow64.read_bytes(), "LoadLibraryW") > 0
-    assert _inject.machine_of(os.getpid()) == 0                 # this Python is a 64-bit program
+    assert _inject.machine_of(os.getpid()) == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0)
+
+
+def test_an_export_is_found_in_a_programs_memory_as_in_its_own():
+    from je_auto_control.utils.background_desktop import _inject
+    kernel32 = _inject._kernel32()
+    process = kernel32.OpenProcess(0x0410, False, os.getpid())
+    try:
+        for library, name in (("kernel32.dll", b"LoadLibraryW"), ("ntdll.dll", b"RtlExitUserThread")):
+            base = kernel32.GetModuleHandleW(library)
+            assert _inject._export_in(kernel32, process, base, name.decode()) == kernel32.GetProcAddress(base, name)
+        own = _inject._Foreign(_inject._header_machine(ctypes.string_at(base, 4096)), 3, _inject._NO_LIMIT)
+        assert _inject._ntdll_base(kernel32, process, own) == base
+    finally:
+        kernel32.CloseHandle(process)
 
 
 #: What a program built for this machine is: on ARM64 Windows the ARM64 libraries are what is tested.

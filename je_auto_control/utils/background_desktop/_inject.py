@@ -1,13 +1,12 @@
 """Load a library into a 64-bit or a 32-bit program, from this (64-bit) Python.
 
 A thread of the program's own is started at ``LoadLibraryW`` with the library's path as its argument.
-For a 64-bit program that is the address of this process's ``LoadLibraryW``: system DLLs sit at the same
-address in every process of a boot. A 32-bit program has a kernel32 of its own (``SysWOW64``), so its
-base is looked up among the program's 32-bit modules and ``LoadLibraryW``'s place is read from that
-file's export table.
-
-A native ARM64 program, reached from an x64 Python on ARM64 Windows, is found its ``LoadLibraryW`` the
-same way, in System32's kernel32 (an ARM64X image, whose plain export table is the native one).
+For a program of this Python's own architecture that is the address of this process's ``LoadLibraryW``:
+system DLLs sit at the same address in every process of a boot. A 32-bit program, or on ARM64 Windows
+one of the other architecture, has a kernel32 of its own, so its base is looked up among the program's
+modules and ``LoadLibraryW``'s place is read from the export table in the program's memory. Not from a
+file: a 32-bit program's DLLs come from ``SysWOW64`` on x64 Windows and from ``SyChpe32`` on ARM64
+Windows, and System32's ARM64X images show an emulated x64 program a different table than a native one.
 
 A program of another architecture launched suspended has no kernel32 yet, only its ntdll mapped. To load
 the library before the program runs, :func:`start_process` first runs a thread of the program's own at
@@ -23,7 +22,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
@@ -50,16 +49,17 @@ _LIST_MODULES_ALL = 0x03
 
 @dataclass(frozen=True)
 class _Foreign:
-    """Where a program of another architecture keeps its system DLLs, and how its modules are listed."""
+    """What a program of another architecture calls its machine in memory, and how its modules are listed."""
 
-    folder: str
+    header: int
     module_list: int
     address_limit: int
 
 
-#: The architectures reached through their own system DLLs rather than this Python's.
-_FOREIGN = {MACHINE_I386: _Foreign("SysWOW64", _LIST_MODULES_32BIT, _FOUR_GB),
-            MACHINE_ARM64: _Foreign("System32", _LIST_MODULES_ALL, _NO_LIMIT)}
+#: The architectures reached through their own system DLLs when they are not this Python's own.
+_FOREIGN = {MACHINE_I386: _Foreign(MACHINE_I386, _LIST_MODULES_32BIT, _FOUR_GB),
+            MACHINE_ARM64: _Foreign(MACHINE_ARM64, _LIST_MODULES_ALL, _NO_LIMIT),
+            0: _Foreign(0x8664, _LIST_MODULES_ALL, _NO_LIMIT)}
 
 
 def _kernel32() -> Any:
@@ -72,6 +72,8 @@ def _kernel32() -> Any:
         "VirtualFreeEx": (bool_, [handle, ctypes.c_void_p, ctypes.c_size_t, dword]),
         "WriteProcessMemory": (bool_, [handle, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
                                        ctypes.POINTER(ctypes.c_size_t)]),
+        "ReadProcessMemory": (bool_, [handle, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                      ctypes.POINTER(ctypes.c_size_t)]),
         "GetModuleHandleW": (wintypes.HMODULE, [wintypes.LPCWSTR]),
         "GetProcAddress": (ctypes.c_void_p, [wintypes.HMODULE, ctypes.c_char_p]),
         "CreateRemoteThread": (handle, [handle, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p,
@@ -133,17 +135,25 @@ def image_machine(path: Optional[str]) -> int:
         return 0
 
 
+def _export_directory(head: bytes) -> Tuple[int, int]:
+    """Where an image's export table is, from its first bytes: ``(relative address, size)``."""
+    try:
+        header = struct.unpack_from("<I", head, 0x3C)[0]
+        magic = struct.unpack_from("<H", head, header + 24)[0]
+        if head[header:header + 4] == b"PE\0\0" and magic in (_PE32, _PE32_PLUS):
+            address, size = struct.unpack_from("<II", head, header + 24 + (96 if magic == _PE32 else 112))
+            return int(address), int(size)
+    except struct.error:
+        pass
+    raise BackgroundDesktopError("not a PE image")
+
+
 def export_rva(image: bytes, name: str) -> int:
     """The relative address of an exported function in a PE file's bytes (32-bit or 64-bit)."""
+    exports, exports_size = _export_directory(image)
     header = struct.unpack_from("<I", image, 0x3C)[0]
     sections = struct.unpack_from("<H", image, header + 6)[0]
-    optional_size = struct.unpack_from("<H", image, header + 20)[0]
-    magic = struct.unpack_from("<H", image, header + 24)[0]
-    if magic not in (_PE32, _PE32_PLUS):
-        raise BackgroundDesktopError("not a PE image")
-    directory = header + 24 + (96 if magic == _PE32 else 112)
-    exports, exports_size = struct.unpack_from("<II", image, directory)
-    table = header + 24 + optional_size
+    table = header + 24 + struct.unpack_from("<H", image, header + 20)[0]
 
     def offset(rva: int) -> int:
         for index in range(sections):
@@ -152,20 +162,42 @@ def export_rva(image: bytes, name: str) -> int:
                 return rva - address + raw
         raise BackgroundDesktopError(f"address {rva:#x} is in no section")
 
-    directory_at = offset(exports)
-    count = struct.unpack_from("<I", image, directory_at + 24)[0]
-    functions, names, ordinals = struct.unpack_from("<III", image, directory_at + 28)
+    start = offset(exports)
+    return _find_export(image[start:start + exports_size], exports, name)
+
+
+def _find_export(table: bytes, exports: int, name: str) -> int:
+    """The relative address of ``name`` in an export table that starts at the relative address ``exports``."""
     wanted = name.encode("ascii")
-    for index in range(count):
-        name_at = offset(struct.unpack_from("<I", image, offset(names) + 4 * index)[0])
-        if image[name_at:image.index(b"\0", name_at)] != wanted:
-            continue
-        ordinal = struct.unpack_from("<H", image, offset(ordinals) + 2 * index)[0]
-        rva = struct.unpack_from("<I", image, offset(functions) + 4 * ordinal)[0]
-        if exports <= rva < exports + exports_size:
-            raise BackgroundDesktopError(f"{name} is forwarded elsewhere")
-        return rva
+    try:
+        count = struct.unpack_from("<I", table, 24)[0]
+        functions, names, ordinals = (at - exports for at in struct.unpack_from("<III", table, 28))
+        for index in range(count):
+            name_at = struct.unpack_from("<I", table, names + 4 * index)[0] - exports
+            if table[name_at:table.index(b"\0", name_at)] != wanted:
+                continue
+            ordinal = struct.unpack_from("<H", table, ordinals + 2 * index)[0]
+            rva = int(struct.unpack_from("<I", table, functions + 4 * ordinal)[0])
+            if exports <= rva < exports + len(table):
+                raise BackgroundDesktopError(f"{name} is forwarded elsewhere")
+            return rva
+    except (struct.error, ValueError) as error:
+        raise BackgroundDesktopError(f"the export table cannot be read: {error}") from error
     raise BackgroundDesktopError(f"{name} is not exported")
+
+
+def _read(kernel32: Any, process: Any, address: int, size: int) -> bytes:
+    """``size`` bytes of the program's memory; ``b""`` when they are not all readable."""
+    data, done = ctypes.create_string_buffer(size), ctypes.c_size_t()
+    if not kernel32.ReadProcessMemory(process, address, data, size, ctypes.byref(done)) or done.value != size:
+        return b""
+    return data.raw
+
+
+def _export_in(kernel32: Any, process: Any, base: int, name: str) -> int:
+    """The address of ``name`` in the module the program has at ``base``."""
+    exports, size = _export_directory(_read(kernel32, process, base, 4096))
+    return base + _find_export(_read(kernel32, process, base + exports, size), exports, name)
 
 
 def _module_base(kernel32: Any, process: Any, module_name: str, flags: int) -> Optional[int]:
@@ -187,10 +219,6 @@ def host_machine() -> int:
     return machine_of(os.getpid())
 
 
-def _system_dll(foreign: _Foreign, name: str) -> Path:
-    return Path(os.environ.get("SystemRoot", r"C:\Windows")) / foreign.folder / name
-
-
 def _load_library_address(kernel32: Any, process: Any, machine: int) -> int:
     """Where ``LoadLibraryW`` is in the program."""
     if machine == host_machine():
@@ -201,7 +229,7 @@ def _load_library_address(kernel32: Any, process: Any, machine: int) -> int:
     base = _module_base(kernel32, process, _KERNEL32, foreign.module_list)
     if base is None:
         raise BackgroundDesktopError("the program has no kernel32 loaded yet")
-    return base + export_rva(_system_dll(foreign, _KERNEL32).read_bytes(), "LoadLibraryW")
+    return _export_in(kernel32, process, base, "LoadLibraryW")
 
 
 class _MemoryInfo(ctypes.Structure):
@@ -212,17 +240,24 @@ class _MemoryInfo(ctypes.Structure):
 
 def _ntdll_base(kernel32: Any, process: Any, foreign: _Foreign) -> Optional[int]:
     """Where the program's own ntdll is mapped, found among its image mappings (a process not started yet
-    has no module list to ask)."""
+    has no module list to ask). A 32-bit program has the system's as well, built for another machine."""
     info, name, address = _MemoryInfo(), ctypes.create_unicode_buffer(520), 0
-    suffix = f"\\{foreign.folder.lower()}\\ntdll.dll"
     while address < foreign.address_limit \
             and kernel32.VirtualQueryEx(process, address, ctypes.byref(info), ctypes.sizeof(info)):
         if info.type == _MEM_IMAGE and info.allocation_base == info.base \
                 and kernel32.K32GetMappedFileNameW(process, info.base, name, 520) \
-                and name.value.lower().endswith(suffix):
+                and name.value.lower().endswith("\\ntdll.dll") \
+                and _header_machine(_read(kernel32, process, info.base, 4096)) == foreign.header:
             return int(info.base)
         address = (info.base or 0) + max(int(info.size), 0x1000)
     return None
+
+
+def _header_machine(head: bytes) -> int:
+    try:
+        return int(struct.unpack_from("<H", head, struct.unpack_from("<I", head, 0x3C)[0] + 4)[0])
+    except struct.error:
+        return -1
 
 
 def _run_thread(kernel32: Any, process: Any, start: int, argument: Optional[int], what: str) -> None:
@@ -248,7 +283,7 @@ def start_process(pid: int, machine: int) -> None:
         base = _ntdll_base(kernel32, process, foreign)
         if base is None:
             raise BackgroundDesktopError("the program has no ntdll of its own mapped")
-        start = base + export_rva(_system_dll(foreign, "ntdll.dll").read_bytes(), "RtlExitUserThread")
+        start = _export_in(kernel32, process, base, "RtlExitUserThread")
         _run_thread(kernel32, process, start, 0, f"the process of program {pid}")
     finally:
         kernel32.CloseHandle(process)
