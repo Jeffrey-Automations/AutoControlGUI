@@ -21,14 +21,15 @@ from je_auto_control.utils.state_page import StatePage, StatePageError, StatePub
 _HEADER_FOLDER = Path(publisher.__file__).parent
 _WRITER = Path(__file__).resolve().parents[2] / "fixtures" / "state_page" / "state_writer.c"
 _PYTHON_WRITER = """
-import importlib.util, sys
+import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("publisher", sys.argv[1])
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
-page, count = publisher.StatePublisher("writer", 3), int(sys.argv[2])
-for number in range(1, count + 1):
-    page.publish({"number": number, "twin": number, "filler": chr(97 + number % 26) * (number % 500),
-                  "last": number == count})
+page, number, last = publisher.StatePublisher("writer", 3), 0, False
+while not last:
+    number += 1
+    last = number % 64 == 0 and os.path.exists(sys.argv[2])
+    page.publish({"number": number, "twin": number, "filler": chr(97 + number % 26) * (number % 500), "last": last})
 """
 
 
@@ -200,8 +201,11 @@ def test_a_page_cut_short_underneath_the_reader_is_refused_not_fatal(written):
 
 # --- writers that never pause ------------------------------------------------
 
-def _check_while_written(page, process):
-    """Read until the writer's last state shows; every state read must agree with itself."""
+def _check_while_written(page, process, stop):
+    """Read what a writer publishes until it has shown enough, then its last state: each must agree with itself.
+
+    The writer goes on until the file ``stop`` is there, so a slow reader meets it as often as a fast one.
+    """
     revision, reads, seen, deadline = 0, 0, set(), time.monotonic() + 60
     while time.monotonic() < deadline:
         try:
@@ -219,20 +223,22 @@ def _check_while_written(page, process):
         revision, reads = state.revision, reads + 1
         seen.add(number)
         if state.fields["last"]:
-            return reads, len(seen)
+            return
+        if reads > 20 and len(seen) > 5:
+            stop.touch()
     raise AssertionError("the writer's last state never showed")
 
 
-def test_a_python_writer_is_read_whole_while_it_writes(page):
+def test_a_python_writer_is_read_whole_while_it_writes(page, tmp_path):
+    stop = tmp_path / "stop"
     process = subprocess.Popen(  # nosec B603  # reason: this interpreter on a literal script
-        [sys.executable, "-I", "-c", _PYTHON_WRITER, publisher.__file__, "20000"])
+        [sys.executable, "-I", "-c", _PYTHON_WRITER, publisher.__file__, str(stop)])
     try:
-        reads, states = _check_while_written(page, process)
+        _check_while_written(page, process, stop)
         assert process.wait(30) == 0
     finally:
         process.kill()
         process.wait()
-    assert reads > 20 and states > 5
 
 
 def _windows_compile(target: Path, work: Path) -> None:
@@ -265,15 +271,15 @@ def native_writer(tmp_path_factory):
     return target
 
 
-def test_a_native_writer_is_read_whole_while_it_writes(page, native_writer):
-    process = subprocess.Popen([str(native_writer), "400000"])  # nosec B603  # reason: the writer built above
+def test_a_native_writer_is_read_whole_while_it_writes(page, native_writer, tmp_path):
+    stop = tmp_path / "stop"
+    process = subprocess.Popen([str(native_writer), str(stop)])  # nosec B603  # reason: the writer built above
     try:
-        reads, states = _check_while_written(page, process)
+        _check_while_written(page, process, stop)
         assert process.wait(30) == 0
     finally:
         process.kill()
         process.wait()
-    assert reads > 20 and states > 5
 
 
 def test_a_native_writer_without_a_page_does_nothing(native_writer, monkeypatch):
