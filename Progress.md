@@ -290,7 +290,7 @@ Jeffrey_RPA 的 test_je_facade → 推送 `dev`（會觸發 je_auto_control_dev 
      頁面標 `[data-secret]` 的文字已由 AutoControl 端遮蔽（`browser_secrets.py`，U-20261126-08）；在標記範圍外的 label 不在此列。
      經獨立 helper 程序驗過讀取、取消、helper 崩潰與程序回收；該 helper 用暫存的 venv 加 `.pth`，不是已審閱的固定安裝。
      那次的腳本未收進 repo。原頁面的完成審閱與技能發布已有可重跑的真實 Chromium 測試
-     （`test/integrated_test/agent_browser/`，U-20261222-24），也以只裝 PyPI 套件、雜湊鎖定的 helper 跑過；CI 沒有 WebRunner，會略過。
+     （`test/integrated_test/agent_browser/`，U-20261222-26），也以只裝 PyPI 套件、雜湊鎖定的 helper 跑過；CI 沒有 WebRunner，會略過。
      真實外部頁面（非 loopback）、選定位置的正式 helper 與長時間 session 的證據仍缺。
 
 2. **P4／P2：四條流程的實際應用驗收**
@@ -461,7 +461,7 @@ Jeffrey_RPA 的 test_je_facade → 推送 `dev`（會觸發 je_auto_control_dev 
    - 補實際應用的語義錄製、參數化、候選修復、驗證 trial、人工接受／版本發布及執行中固定版本
      的完整驗收；持續拒絕沒有完整動作確認或獨立完成證據的試跑，不能僅憑舊收據發布。
    - browser 仍須完成實際登入／欄位／視窗狀態重建，以及在真實應用上的完成讀回與技能驗收；
-     原 helper／SDK context 的完成讀回、輸入／網路退休與技能發布已在真實 Chromium 的 loopback 頁面驗過（U-20261222-24）。
+     原 helper／SDK context 的完成讀回、輸入／網路退休與技能發布已在真實 Chromium 的 loopback 頁面驗過（U-20261222-26）。
      remote 完成審閱／驗證／技能發布仍缺真實 SDK／裝置世代、永久唯讀來源、清理確證與
      舊 writer 結束證據；接入既有私有完成預覽／建立／執行與 API／GUI，不以旗標、另開 reader、
      舊動作收據或重播輸入替代。網路結束後的即時 DOM 不能當作新伺服器回應；未知隔離不可解除。

@@ -58,7 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
-| U-20261222-24 | 2026-12-22 | Review the original page of a real Chromium, also with a helper made of released packages | #done #agent #browser #webrunner #test #acceptance | [2026-12-b](2026-12-b.md) |
+| U-20261222-26 | 2026-12-22 | Review the original page of a real Chromium, also with a helper made of released packages | #done #agent #browser #webrunner #test #acceptance | [2026-12-b](2026-12-b.md) |
 | U-20261222-23 | 2026-12-22 | Background work is no longer blamed for what the user does | #done #background-desktop #process-memory #agent #windows #fix | [2026-12-b](2026-12-b.md) |
 | U-20261222-22 | 2026-12-22 | Several background desktops no longer hold each other up | #done #background-desktop #windows #fix | [2026-12-b](2026-12-b.md) |
 | U-20261222-21 | 2026-12-22 | Hidden-desktop input, WaywardCrown and a read-only probe approved | #decision #background-desktop #process-memory #agent | [2026-12-b](2026-12-b.md) |
