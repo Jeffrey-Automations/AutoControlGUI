@@ -131,7 +131,9 @@ Window management
   stored with ``"maximized": true`` and its restored rectangle, and by default
   comes back as a normal window at that rectangle. ``restore_window_layout(path,
   maximize=True)`` maximizes those windows again, which on Windows activates
-  each one; nothing is activated without it.
+  each one; nothing is activated without it. On X11 the same calls go through the
+  window manager, which does not tell a maximized window's restored rectangle, so
+  the layout holds the size it has.
   ``AC_save_window_layout`` / ``AC_restore_window_layout`` (``maximize``).
 * **Snap / tile** — ``snap_window(title, "left")`` moves a window to a
   half (left / right / top / bottom), a quarter (the four corners), or

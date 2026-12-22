@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Sequence, Tuple, cast
+from typing import TYPE_CHECKING, Optional, Sequence, Tuple
 
 if TYPE_CHECKING:  # pragma: no cover - annotations only
     from PIL import Image
@@ -112,7 +112,7 @@ def image_difference(actual: Image.Image, expected: Image.Image,
     the comparison). ``masks`` blacks out those regions on *both* sides
     before comparing.
     """
-    from PIL import ImageChops, ImageDraw
+    from PIL import ImageChops
     if actual.size != expected.size:
         raise ValueError(
             f"image sizes differ: actual={actual.size}, "
@@ -124,27 +124,17 @@ def image_difference(actual: Image.Image, expected: Image.Image,
         expected = expected.convert("RGB")
     a = _apply_masks(actual, masks)
     e = _apply_masks(expected, masks)
-    diff = ImageChops.difference(a, e)
-    overlay = a.copy()
-    overlay_draw = ImageDraw.Draw(overlay)
-    differing = 0
-    diff_data = diff.load()
-    if diff_data is None:
-        raise ValueError("could not read the difference image")
+    red, green, blue = ImageChops.difference(a, e).split()
     threshold = max(0, int(per_pixel_threshold))
-    width, height = diff.size
-    for y in range(height):
-        for x in range(width):
-            # Both images were converted to RGB above, so a pixel is
-            # a three-int tuple rather than the union `load()` promises.
-            pixel = cast(Sequence[int], diff_data[x, y])
-            r, g, b = pixel[0], pixel[1], pixel[2]
-            if max(r, g, b) > threshold:
-                differing += 1
-                overlay_draw.point((x, y), fill=(255, 0, 0))
+    largest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    changed = largest.point([255 if level > threshold else 0 for level in range(256)])
+    differing = changed.histogram()[255]
+    overlay = a.copy()
+    overlay.paste((255, 0, 0), mask=changed)
+    width, height = a.size
     # Masked pixels are excluded from the total as well: counting them made
     # a mask over 90% of the image dilute a 100% change in the rest to 9%.
-    total = width * height - _masked_pixels(diff.size, masks)
+    total = width * height - _masked_pixels(a.size, masks)
     return differing, total, overlay
 
 

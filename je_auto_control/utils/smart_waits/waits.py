@@ -527,19 +527,14 @@ def wait_until_text_gone(text: str, *, timeout_s: float = 10.0,
 def _color_fraction(frame: "Frame", target: Sequence[int],
                     tolerance: int) -> float:
     """Fraction of the frame's pixels within ``tolerance`` of ``target`` RGB."""
-    pixels = frame.pixels
-    total = len(pixels) // 3
+    import numpy as np
+    total = len(frame.pixels) // 3
     if total == 0:
         return 0.0
-    red, green, blue = int(target[0]), int(target[1]), int(target[2])
-    tol = int(tolerance)
-    matched = 0
-    for offset in range(0, total * 3, 3):
-        if (abs(pixels[offset] - red) <= tol
-                and abs(pixels[offset + 1] - green) <= tol
-                and abs(pixels[offset + 2] - blue) <= tol):
-            matched += 1
-    return matched / total
+    pixels = np.frombuffer(bytes(frame.pixels), np.uint8, total * 3).reshape(total, 3).astype(np.int16)
+    wanted = np.array([int(target[0]), int(target[1]), int(target[2])], np.int64)
+    near = np.abs(pixels - wanted) <= int(tolerance)
+    return int(np.count_nonzero(near.all(axis=1))) / total
 
 
 def wait_until_color(*, region: Optional[Sequence[int]] = None,
@@ -592,14 +587,17 @@ def _frame_diff(a: Frame, b: Frame) -> int:
     pixel_count = a.width * a.height
     if pixel_count == 0:
         return 0
-    left, right = a.pixels, b.pixels
+    left, right = bytes(a.pixels), bytes(b.pixels)
+    if left == right:
+        return 0
+    # Whole frames at once: a Python loop over a 4K frame took 1.6 s, longer
+    # than the time a screen has to hold still for.
+    import numpy as np
     limit = min(len(left), len(right))
     channels = max(1, limit // pixel_count)
-    changed = 0
-    for base in range(0, (limit // channels) * channels, channels):
-        if left[base:base + channels] != right[base:base + channels]:
-            changed += 1
-    return changed
+    used = (limit // channels) * channels
+    differs = np.frombuffer(left, np.uint8, used) != np.frombuffer(right, np.uint8, used)
+    return int(np.count_nonzero(differs.reshape(-1, channels).any(axis=1)))
 
 
 def _read_pixel(frame: Frame, x: int, y: int) -> Tuple[int, int, int]:

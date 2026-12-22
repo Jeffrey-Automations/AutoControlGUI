@@ -60,7 +60,8 @@ def _to_gray_f(source: ImageSource) -> Tuple[Any, float]:
             raise ValueError(f"could not read image: {source!r}")
         is_bgr = True
     else:
-        array = np.asarray(source)
+        from je_auto_control.utils.cv2_utils.template_detection import plain_mode
+        array = np.asarray(plain_mode(source))
     data_range = _data_range(array)
     if array.ndim == 3 and array.shape[2] == 1:
         array = array[..., 0]            # cvtColor has no 1-channel-to-gray code

@@ -107,7 +107,8 @@ Builder 項目。視覺與視窗功能的 geometry / IO 操作皆可注入,因�
   取消最大化(不啟用它),因此會停在存下的大小,而不是保留最大化狀態。最大化時存下
   的視窗會記為 ``"maximized": true`` 並存它還原後的矩形,預設以該矩形的一般視窗
   回來;``restore_window_layout(path, maximize=True)`` 會再把它們最大化,在 Windows
-  上會逐一啟用這些視窗,不加這個選項就不會啟用任何視窗。
+  上會逐一啟用這些視窗,不加這個選項就不會啟用任何視窗。在 X11 上這些呼叫透過視窗
+  管理員進行;它不提供最大化視窗還原後的矩形,所以存下的是當時的大小。
   ``AC_save_window_layout`` / ``AC_restore_window_layout``(``maximize``)。
 * **貼齊 / 平鋪** — ``snap_window(title, "left")`` 把視窗移到主螢幕\ *工作區*\
   (螢幕扣掉工作列)的一半(left / right / top / bottom)、四分之一(四個角)

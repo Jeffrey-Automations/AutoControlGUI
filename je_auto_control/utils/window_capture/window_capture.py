@@ -5,8 +5,8 @@ we resolve a window's geometry by title and screenshot exactly its
 bounds, plus save every window's position and move them all back later
 (handy for test setup / teardown).
 
-Window geometry is read per-platform — on Windows via Win32; other
-platforms return ``None`` for now. Two rectangles are in play there and they
+Window geometry comes from Win32 on Windows and from the platform's window
+backend elsewhere; one that cannot manage windows says so. On Windows two rectangles are in play and they
 are not interchangeable: a capture wants the *visible* frame (DWM's extended
 frame bounds), a saved layout wants ``GetWindowRect``, because that is the
 rectangle ``MoveWindow`` positions. It includes the invisible resize borders
@@ -42,14 +42,23 @@ def get_window_geometry(title: str,
                         case_sensitive: bool = False) -> Optional[Rect]:
     """Return ``(x, y, width, height)`` of the first window matching ``title``.
 
-    Windows-only for now (Win32 ``GetWindowRect``); returns ``None`` on
-    other platforms or when no window matches.
+    ``None`` when no window matches, or the one that does is minimized.
     """
     from je_auto_control.wrapper.auto_control_window import find_window
     hit = find_window(title, case_sensitive=case_sensitive)
-    if hit is None or sys.platform != "win32":
+    if hit is None:
         return None
-    return _win32_geometry(int(hit[0]))
+    return _win32_geometry(int(hit[0])) if sys.platform == "win32" else _backend_rect(int(hit[0]))
+
+
+def _backend_rect(window_id: int) -> Optional[Rect]:
+    """The window backend's frame rectangle as ``(x, y, width, height)``; ``None`` when minimized or gone."""
+    from je_auto_control.wrapper.auto_control_window import get_backend
+    backend = get_backend()
+    if backend.is_minimized(window_id):
+        return None
+    rect = backend.window_rect(window_id)
+    return None if rect is None else (rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
 
 
 def _win32_geometry(hwnd: int) -> Optional[Rect]:
@@ -74,6 +83,7 @@ def _win32_geometry(hwnd: int) -> Optional[Rect]:
 
 _DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _SPI_GETWORKAREA = 0x0030
+_SW_MAXIMIZE = 3
 
 
 def _win32_window_rect(hwnd: int) -> Optional[Rect]:
@@ -161,7 +171,8 @@ def save_window_layout(path: Optional[str | Path] = None, *,
     7 px off; save it again.
 
     A maximized window is saved with ``"maximized": true`` and its *restored*
-    rectangle, not the screen-sized one it has while maximized; an entry
+    rectangle, not the screen-sized one it has while maximized (X11 does not
+    tell the restored one, so there it is the size it has); an entry
     without the key (every entry in an older file) is a normal window.
     """
     layout: List[Dict[str, Any]] = []
@@ -189,9 +200,12 @@ def _default_mover(title: str, x: int, y: int,
     Those take titles a user typed, often partial. A saved layout holds exact
     titles and uses :func:`_exact_title_mover` instead.
     """
+    if sys.platform != "win32":
+        from je_auto_control.wrapper.auto_control_window import move_window_by_title
+        return move_window_by_title(title, x, y, width, height)
     from je_auto_control.wrapper.auto_control_window import find_window
     hit = find_window(title)
-    if hit is None or sys.platform != "win32":
+    if hit is None:
         return False
     from je_auto_control.windows.window import windows_window_manage as wm
     return bool(wm.move_window(int(hit[0]), x, y, width, height))
@@ -204,7 +218,8 @@ def _handle_layout(hwnd: int) -> Tuple[Optional[Rect], bool]:
     gives the maximized one, which restored as a screen-sized normal window.
     """
     if sys.platform != "win32":
-        return None, False
+        from je_auto_control.wrapper.auto_control_window import get_backend
+        return _backend_rect(int(hwnd)), get_backend().is_maximized(int(hwnd))
     rect = _win32_window_rect(int(hwnd))
     if rect is None or not _win32_is_maximized(int(hwnd)):
         return rect, False
@@ -214,6 +229,18 @@ def _handle_layout(hwnd: int) -> Tuple[Optional[Rect], bool]:
         return rect, True
     left, top, right, bottom = normal
     return (left, top, right - left, bottom - top), True
+
+
+def _place(hwnd: int, rect: Rect, maximize: bool) -> bool:
+    """Move one window by handle, and maximize it when asked."""
+    if sys.platform == "win32":
+        from je_auto_control.windows.window import windows_window_manage as wm
+        return bool(wm.move_window(hwnd, *rect)) and (not maximize or bool(wm.maximize_window(hwnd)))
+    from je_auto_control.wrapper.auto_control_window import get_backend
+    backend = get_backend()
+    if not backend.move(hwnd, *rect):
+        return False
+    return not maximize or backend.show(hwnd, _SW_MAXIMIZE) is not False
 
 
 def _exact_title_mover() -> LayoutMover:
@@ -226,15 +253,11 @@ def _exact_title_mover() -> LayoutMover:
     used: Set[int] = set()
 
     def move(title: str, x: int, y: int, width: int, height: int, maximize: bool = False) -> bool:
-        if sys.platform != "win32":
-            return False
         from je_auto_control.wrapper.auto_control_window import list_windows
-        from je_auto_control.windows.window import windows_window_manage as wm
         for hwnd, name in list_windows(titled_only=True):
             if name == title and hwnd not in used:
                 used.add(hwnd)
-                moved = bool(wm.move_window(int(hwnd), x, y, width, height))
-                return moved and (not maximize or wm.maximize_window(int(hwnd)))
+                return _place(int(hwnd), (x, y, width, height), maximize)
         return False
 
     return move

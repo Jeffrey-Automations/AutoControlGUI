@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- A template image saved from the screen is found again at the default threshold. The file and the
+  screen were turned grey by two libraries that round differently, so an identical button could score
+  just under 1.0 and be reported missing, and `wait_until_image_gone` could succeed while it was there.
+- `match_template(method="sqdiff_normed")` returns the best place, not the worst. `match_masked` finds a
+  one-colour icon on transparency by its shape; it matched any flat area. Palette and grey-with-alpha
+  PIL images are matched by their colours.
+- `checkbox_state` reads the inside of the box against its own background, so empty boxes no longer
+  read as checked because of their outline, and dark themes work. `fill_threshold` is now the share of
+  the inside that stands out, not of dark pixels.
+- On X11, windows can be moved to negative positions, `show_window_by_title` with `SW_RESTORE` un-maximizes,
+  and `save_window_layout`, `restore_window_layout`, `snap_window` and `capture_window` work; they
+  silently did nothing outside Windows. macOS and Wayland do what their window backend can, or say so.
+- Waiting for a still screen, comparing with a golden image, `match_auto` and `ac_diff_screenshots` are
+  4 to 500 times faster at 4K. `wait_until_screen_stable` used to time out on a 4K screen that was still.
+- Captions of step videos and labels of annotated screenshots show Chinese, Japanese and Korean text.
 - Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
   with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
   a hardware codec was switched on. Earlier aiortc releases work as before.

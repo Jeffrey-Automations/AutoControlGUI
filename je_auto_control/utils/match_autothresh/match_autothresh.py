@@ -73,13 +73,14 @@ def _blob_peaks(score_map: Any, mask: Any) -> List[Tuple[int, int, float]]:
     """
     import cv2
     import numpy as np
-    count, labels = cv2.connectedComponents(mask, connectivity=8)
-    peaks = []
-    for label in range(1, count):
-        blob = np.where(labels == label, score_map, -np.inf)
-        iy, ix = np.unravel_index(int(np.argmax(blob)), blob.shape)
-        peaks.append((int(ix), int(iy), float(score_map[iy, ix])))
-    return peaks
+    _count, labels = cv2.connectedComponents(mask, connectivity=8)
+    rows, cols = np.nonzero(labels)
+    of, scores = labels[rows, cols], score_map[rows, cols]
+    # By blob, then best score, then scan order: the first of each blob is its
+    # peak. One masked pass over the whole map per blob took 18 s at 4K.
+    order = np.lexsort((np.arange(len(of)), -scores, of))
+    firsts = order[np.r_[True, np.diff(of[order]) != 0]] if len(order) else order
+    return [(int(cols[at]), int(rows[at]), float(scores[at])) for at in firsts]
 
 
 def match_auto(template: ImageSource, *, haystack: Optional[ImageSource] = None,

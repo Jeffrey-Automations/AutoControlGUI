@@ -60,7 +60,7 @@ def _draw_box(draw: ImageDraw.ImageDraw, ann: Dict[str, Any]) -> None:
     draw.rectangle(rect, outline=color, width=int(ann.get("width", 3)))
     label = ann.get("label")
     if label:
-        draw.text((rect[0] + 2, max(0, rect[1] - 12)), str(label), fill=color)
+        draw.text((rect[0] + 2, max(0, rect[1] - 12)), str(label), fill=color, font=_font(str(label)))
 
 
 def _draw_highlight(overlay: ImageDraw.ImageDraw, ann: Dict[str, Any]) -> None:
@@ -84,10 +84,17 @@ def _draw_arrow(draw: ImageDraw.ImageDraw, ann: Dict[str, Any]) -> None:
         draw.line([end, wing], fill=color, width=width)
 
 
+def _font(text: str) -> Any:
+    """Pillow's default font for ASCII, else an installed one that has the characters."""
+    from je_auto_control.utils.annotate.fonts import font_for
+    return None if text.isascii() else font_for(text, 12)
+
+
 def _draw_text(draw: ImageDraw.ImageDraw, ann: Dict[str, Any]) -> None:
     raw = ann["position"]
     pos = (float(raw[0]), float(raw[1]))
-    draw.text(pos, str(ann.get("text", "")), fill=_color(ann.get("color")))
+    text = str(ann.get("text", ""))
+    draw.text(pos, text, fill=_color(ann.get("color")), font=_font(text))
 
 
 def annotate_screenshot(source: ImageSource,

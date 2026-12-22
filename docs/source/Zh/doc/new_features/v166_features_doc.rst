@@ -29,8 +29,8 @@
 
 ``associate_fields`` 把文字以 ``:`` 結尾的框視為標籤,並在指定方向中(``max_gap`` 內)配到
 最近的值框,回傳 ``{label, value, direction, gap, label_box, value_box}``。
-``match_labels_to_widgets`` 依中心距離把每個 widget 配到最近標籤。``checkbox_state`` 由框內
-暗像素填充比例回傳 ``"checked"`` / ``"unchecked"``\ (image 可注入——路徑 / ndarray / PIL)。
+``match_labels_to_widgets`` 依中心距離把每個 widget 配到最近標籤。``checkbox_state`` 比較框線
+以內的內容與方框自己的底色,回傳 ``"checked"`` / ``"unchecked"``,淺色與深色頁面都適用\ (image 可注入——路徑 / ndarray / PIL)。
 
 執行器指令
 ----------
