@@ -117,7 +117,7 @@ class XvfbDesktop(BackgroundDesktop):
         self._lock = threading.Lock()
         self._processes: Dict[int, Any] = {}
         self._profiles: List[str] = []
-        self._closed = False
+        self._closed = self._woke_display = False
         self._folder = tempfile.mkdtemp(prefix="autocontrol-xvfb-")
         self._authority = os.path.join(self._folder, "Xauthority")
         self._display: Any = None
@@ -290,6 +290,10 @@ class XvfbDesktop(BackgroundDesktop):
     def screen_state(self) -> Dict[str, Any]:
         """An Xvfb display is always drawn: there is no display to turn off and no session to lock."""
         return {"display": "on", "session_locked": False, "composed": True}
+
+    def _in_job(self, _pid: int) -> bool:
+        """No program here can be in the user's foreground: that is another X server's."""
+        return False
 
     def controls(self, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,
                  max_nodes: int = DEFAULT_MAX_NODES) -> List[Dict[str, Any]]:

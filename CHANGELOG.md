@@ -11,6 +11,9 @@
   sessions waiting or open. Closing releases everything even when the session is stuck.
 - Background desktops: two `offscreen` sessions no longer hand the keyboard focus to each other's windows.
 - Stopping a run ends its wait for a background desktop; it used to wait up to 30 seconds.
+- Background work is no longer called interference when the user moved the mouse, typed or changed windows. Its
+  `noninterference.status` is now `undisturbed`, `user_active`, `disturbed` or `not_verified`; it was `passed` or
+  `failed`. Only `disturbed` fails a check. `BackgroundDesktop.watch_noninterference()` gives the same verdict.
 - Computer use sends each Claude model the tool version it accepts. Opus 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2,
   Haiku 4.5 and Sonnet 4.5 were refused by the API.
 - `run_computer_use`, `AC_computer_use`, `ac_computer_use` and the Computer Use page use `claude-opus-5` unless told

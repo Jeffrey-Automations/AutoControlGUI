@@ -124,6 +124,7 @@ class BackgroundDesktop:
     _lock: threading.Lock
     _processes: Dict[int, Any]
     _closed: bool
+    _woke_display: bool
 
     def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
         """On Linux a session is an Xvfb display of its own (``XvfbDesktop``)."""
@@ -152,7 +153,7 @@ class BackgroundDesktop:
         self._held_layers: Dict[bool, int] = {}
         from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
         self._chromium = ChromiumRoutes()
-        self._closed = False
+        self._closed = self._woke_display = False
         self._handle = self._parker = None
         self._open_place()
         autocontrol_logger.info("background desktop %s opened (%s)", self.name, mode)
@@ -323,8 +324,21 @@ class BackgroundDesktop:
         deadline = time.monotonic() + _FIRST_STATE_WAIT_S        # Windows reports the state on registering
         while watcher.state == "unknown" and time.monotonic() < deadline:
             time.sleep(0.05)
-        if watcher.state == "off" and not wake_display(watcher):
-            autocontrol_logger.warning("background desktop %s: the display did not come back on", self.name)
+        if watcher.state == "off":
+            self._woke_display = True
+            if not wake_display(watcher):
+                autocontrol_logger.warning("background desktop %s: the display did not come back on", self.name)
+
+    def watch_noninterference(self, monitor: Any = None) -> Any:
+        """Watch, as a context manager, whether what is done here disturbs the user; ``evidence`` says after it.
+
+        What the user does meanwhile counts as theirs: the verdict is ``disturbed`` only when a program of
+        this session was in the foreground, or the session sent real input (``wake_display`` does; see
+        :mod:`je_auto_control.utils.process_memory.noninterference`).
+        """
+        from je_auto_control.utils.process_memory.noninterference import DesktopNoninterferenceMonitor
+        return (monitor or DesktopNoninterferenceMonitor()).watch(owns=self._in_job,
+                                                                  sent_input=lambda: self._woke_display)
 
     def _chromium_profile(self) -> str:
         """A fresh profile folder, deleted when the session closes.
