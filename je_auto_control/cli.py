@@ -287,6 +287,7 @@ def cmd_start_server(args: argparse.Namespace) -> int:
     if server.token_path is not None:
         # Where clients find the token; the token itself is not printed.
         sys.stdout.write(f"Socket server token file: {server.token_path}\n")
+    sys.stdout.flush()   # a log file or a pipe has to show it now, not when the server ends
     # quit_server closes the server from inside; the command then has nothing left to serve.
     _run_until_signal(server.shutdown, finished=lambda: server.is_closed)
     server.server_close()

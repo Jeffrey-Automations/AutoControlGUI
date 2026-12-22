@@ -144,8 +144,9 @@ def test_many_connections_may_wait_to_be_accepted():
 
 def _start(*args, home):
     env = {**os.environ, "PYTHONPATH": str(REPO), "HOME": str(home), "USERPROFILE": str(home),
-           "JE_AUTOCONTROL_FAKE_BACKEND": "1", "JE_AUTOCONTROL_LOG_FILE": os.devnull, "PYTHONUNBUFFERED": "1"}
+           "JE_AUTOCONTROL_FAKE_BACKEND": "1", "JE_AUTOCONTROL_LOG_FILE": os.devnull}
     env.pop("JE_AUTOCONTROL_RBAC_USERS", None)
+    env.pop("PYTHONUNBUFFERED", None)      # the two lines have to arrive while the server runs
     process = subprocess.Popen(  # nosec B603  # nosemgrep  # reason: this interpreter, literal arguments
         [sys.executable, "-m", "je_auto_control.cli", *args], env=env, stdout=subprocess.PIPE, text=True)
     watchdog = threading.Timer(_WAIT * 2, process.kill)
