@@ -20,10 +20,10 @@ Mouse buttons
      - all
    * - ``mouse_x1``
      - Back
-     - Windows
+     - Windows, X11
    * - ``mouse_x2``
      - Forward
-     - Windows
+     - Windows, X11
 
 ``scroll_up``, ``scroll_down``, ``scroll_left`` and ``scroll_right`` are directions for ``mouse_scroll`` on X11 and
 Wayland.

@@ -16,7 +16,7 @@
 按鍵
 ====
 
-``mouse_left``、``mouse_right`` 與 ``mouse_middle`` 在每個平台都能使用；Windows 另有 ``mouse_x1`` 與 ``mouse_x2``。
+``mouse_left``、``mouse_right`` 與 ``mouse_middle`` 在每個平台都能使用；Windows 與 X11 另有 ``mouse_x1`` 與 ``mouse_x2``。
 ``ac.mouse_keys_table`` 有你這台電腦接受的名稱，:doc:`/API/special/mouse_keys` 列出每個平台。
 
 連點兩下

@@ -10,6 +10,7 @@ from je_auto_control.linux_with_x11.listener import x11_linux_listener
 from je_auto_control.linux_with_x11.mouse import x11_linux_mouse_control
 from je_auto_control.linux_with_x11.mouse.x11_linux_mouse_control import (
     x11_linux_mouse_left, x11_linux_mouse_middle, x11_linux_mouse_right,
+    x11_linux_mouse_x1, x11_linux_mouse_x2,
     x11_linux_scroll_direction_up, x11_linux_scroll_direction_down,
     x11_linux_scroll_direction_left, x11_linux_scroll_direction_right,
 )
@@ -25,6 +26,8 @@ mouse_keys_table = {
     "mouse_left": x11_linux_mouse_left,
     "mouse_middle": x11_linux_mouse_middle,
     "mouse_right": x11_linux_mouse_right,
+    "mouse_x1": x11_linux_mouse_x1,
+    "mouse_x2": x11_linux_mouse_x2,
 }
 
 special_mouse_keys_table = {

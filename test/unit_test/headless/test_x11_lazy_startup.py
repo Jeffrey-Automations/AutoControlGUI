@@ -1,6 +1,7 @@
 """Verify X11 acquisition and recording admission with fake desktop boundaries."""
 import importlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 from queue import Queue
@@ -465,3 +466,122 @@ def test_record_status_is_nonblocking_and_never_acquires_listener(x11, monkeypat
     listener.closed.set()
     assert x11.listener.x11_linux_is_recording() is False
     assert x11.calls == []
+
+
+def _press(kind, detail, x, y, milliseconds):
+    return SimpleNamespace(type=kind, detail=detail, root_x=x, root_y=y, time=milliseconds)
+
+
+#: Shift held over a key, a drag, a notch down and up, a side button, a sideways notch and a move.
+_SESSION = [_press(2, 50, 5, 5, 1000), _press(2, 38, 5, 5, 1040), _press(3, 38, 5, 5, 1100), _press(3, 50, 5, 5, 1130),
+            _press(4, 1, 10, 20, 1500), _press(5, 1, 90, 80, 1900),
+            _press(4, 5, 90, 80, 2000), _press(5, 5, 90, 80, 2000),
+            _press(4, 4, 90, 80, 2050), _press(5, 4, 90, 80, 2050),
+            _press(4, 8, 90, 80, 2100), _press(5, 8, 90, 80, 2110),
+            _press(4, 7, 90, 80, 2200), _press(5, 7, 90, 80, 2200), _press(6, 0, 1, 1, 2300)]
+
+
+@pytest.fixture
+def recording(x11, monkeypatch):
+    """A recorder on a server that answers, and the way to send it input."""
+    connection = _RecordDisplay()
+    monkeypatch.setattr(x11.listener, "Display", lambda: connection)
+    monkeypatch.setattr(x11.listener.XWindowsKeypressListener, "start",
+                        lambda listener: listener.handler.handle_reply(SimpleNamespace(data=b"")))
+
+    class EventField:
+        def __init__(self, _name):
+            """The name is the parser's business."""
+
+        def parse_binary_value(self, data, *_args):
+            return data[0], data[1:]
+
+    monkeypatch.setattr(x11.listener.rq, "EventField", EventField, raising=False)
+
+    def send(events):
+        x11.listener._LISTENER.handler.handle_reply(SimpleNamespace(data=events))
+
+    return SimpleNamespace(recorder=x11.recorder.X11LinuxRecorder(), send=send)
+
+
+def test_a_recording_keeps_releases_the_wheel_and_the_time_between(recording):
+    recording.recorder.record()
+    recording.send(_SESSION)
+    events = recording.recorder.stop_record_timeline()
+    assert events == [
+        {"op": "key_down", "vk": 50, "delta_ms": 0}, {"op": "key_down", "vk": 38, "delta_ms": 40},
+        {"op": "key_up", "vk": 38, "delta_ms": 60}, {"op": "key_up", "vk": 50, "delta_ms": 30},
+        {"op": "mouse_down", "button": "left", "x": 10, "y": 20, "delta_ms": 370},
+        {"op": "mouse_up", "button": "left", "x": 90, "y": 80, "delta_ms": 400},
+        {"op": "scroll", "delta": -1, "x": 90, "y": 80, "delta_ms": 100},
+        {"op": "scroll", "delta": 1, "x": 90, "y": 80, "delta_ms": 50},
+        {"op": "mouse_down", "button": "x1", "x": 90, "y": 80, "delta_ms": 50},
+        {"op": "mouse_up", "button": "x1", "x": 90, "y": 80, "delta_ms": 10},
+    ]
+    assert recording.recorder.stop_record_timeline() == []
+
+
+def test_a_recorded_side_button_has_a_name_the_mouse_functions_take(x11):
+    assert x11.assembly.mouse_keys_table["mouse_x1"] == 8
+    assert x11.assembly.mouse_keys_table["mouse_x2"] == 9
+
+
+def test_the_list_of_steps_has_what_was_pressed_in_that_order(recording):
+    """Releases were recorded instead, so of two overlapping keys the one let go first came first."""
+    recording.recorder.record()
+    recording.send([_press(2, 38, 0, 0, 1), _press(2, 56, 0, 0, 2), _press(3, 56, 0, 0, 3), _press(3, 38, 0, 0, 4)])
+    assert list(recording.recorder.stop_record().queue) == [("AC_type_keyboard", 38), ("AC_type_keyboard", 56)]
+
+
+def test_one_kind_of_input_can_be_recorded_alone(recording):
+    recording.recorder.record_mouse()
+    recording.send(_SESSION)
+    assert list(recording.recorder.stop_record_mouse().queue) == [("AC_mouse_left", 10, 20)]
+
+
+def test_a_recording_is_bounded_and_does_not_outlive_its_stop(recording, x11, monkeypatch):
+    monkeypatch.setattr(x11.listener, "MAX_EVENTS", 3)
+    recording.recorder.record()
+    recording.send(_SESSION)
+    assert len(recording.recorder.stop_record_timeline()) == 3
+    recording.send(_SESSION)
+    assert x11.listener._LISTENER.handler.record_queue is None
+
+
+def test_recording_fails_when_the_server_does_not_report(x11, monkeypatch):
+    """The listener's thread may end at once; record() said it had started and returned nothing later."""
+    monkeypatch.setattr(x11.listener, "Display", _RecordDisplay)
+    monkeypatch.setattr(x11.listener.XWindowsKeypressListener, "start", lambda _: None)
+    monkeypatch.setattr(x11.recorder, "_START_SECONDS", 0.01)
+    with pytest.raises(AutoControlException, match="RECORD"):
+        x11.recorder.X11LinuxRecorder().record()
+    assert x11.listener.x11_linux_is_recording() is False
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux") or not os.environ.get("DISPLAY"),
+                    reason="needs a real X display (CI runs the suite under Xvfb)")
+def test_a_real_x_server_records_a_held_shift_a_drag_and_the_wheel():
+    script = '''
+import json, time
+import je_auto_control as ac
+from je_auto_control.wrapper.platform_wrapper import keyboard, mouse
+keys = ac.get_keyboard_keys_table()
+shift, letter = keys["shift"], keys["a"]
+assert ac.record()
+for step in ((keyboard.press_key, shift), (keyboard.press_key, letter), (keyboard.release_key, letter),
+             (keyboard.release_key, shift), (mouse.set_position, 40, 50), (mouse.press_mouse, 1),
+             (mouse.set_position, 140, 150), (mouse.release_mouse, 1), (mouse.scroll, -2, 4)):
+    step[0](*step[1:])
+time.sleep(0.5)
+print(json.dumps([shift, letter, ac.stop_record_timeline()]))
+'''
+    env = dict(os.environ, JE_AUTOCONTROL_LINUX_BACKEND="x11", JE_AUTOCONTROL_LINUX_DISPLAY_SERVER="x11")
+    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    shift, letter, events = json.loads(result.stdout.strip().splitlines()[-1])
+    fields = ("op", "vk", "button", "delta", "x", "y")
+    assert [tuple(event[key] for key in fields if key in event) for event in events] == [
+        ("key_down", shift), ("key_down", letter), ("key_up", letter), ("key_up", shift),
+        ("mouse_down", "left", 40, 50), ("mouse_up", "left", 140, 150),
+        ("scroll", -1, 140, 150), ("scroll", -1, 140, 150)]
+    assert events[5]["delta_ms"] >= 10      # each mouse call waits 10 ms

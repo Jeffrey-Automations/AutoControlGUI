@@ -25,6 +25,9 @@ x11_linux_scroll_direction_up = 4
 x11_linux_scroll_direction_down = 5
 x11_linux_scroll_direction_left = 6
 x11_linux_scroll_direction_right = 7
+#: Back and forward: the wheel took 4 to 7.
+x11_linux_mouse_x1 = 8
+x11_linux_mouse_x2 = 9
 
 #: Each scroll direction and the one a negative count turns it into.
 #: Windows and macOS have always read the direction off the sign of

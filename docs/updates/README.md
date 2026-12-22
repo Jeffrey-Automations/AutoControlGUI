@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-16 | 2026-12-22 | X11 recordings keep releases, drags, the wheel and the time between | #done #recording #x11 #fix | [2026-12](2026-12.md) |
 | U-20261222-15 | 2026-12-22 | READMEs, guides and manual rewritten and checked against the program | #done #docs #test #image #agent #fix | [2026-12](2026-12.md) |
 | U-20261222-14 | 2026-12-22 | Servers started from the command line can be used and stopped | #done #servers #rest #socket #windows #fix | [2026-12](2026-12.md) |
 | U-20261222-13 | 2026-12-22 | A viewer's stalled TLS write says it timed out on every Python | #done #remote-desktop #tls #windows #fix | [2026-12](2026-12.md) |

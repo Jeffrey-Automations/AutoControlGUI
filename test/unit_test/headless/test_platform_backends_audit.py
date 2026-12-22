@@ -81,14 +81,19 @@ def test_x11_refuses_an_unbound_keycode():
 
 def test_recorded_wheel_events_are_not_none_actions(monkeypatch):
     _needs_x11()
-    from queue import Queue
     from je_auto_control.linux_with_x11.record import x11_linux_record as record
-    raw = Queue()
-    for event in ((5, 4, 10, 20), (5, 5, 10, 20), (5, 1, 30, 40)):
-        raw.put(event)
-    monkeypatch.setattr(record, "x11_linux_stop_record", lambda: raw)
-    actions = list(record.X11LinuxRecorder().stop_record().queue)
-    assert actions == [("AC_mouse_left", 30, 40)]
+
+    def capture(queue):
+        for button, x, y in ((4, 10, 20), (5, 10, 20), (1, 30, 40)):
+            queue.put((4, button, x, y, 1000))
+            queue.put((5, button, x, y, 1001))
+
+    monkeypatch.setattr(record, "x11_linux_record", capture)
+    monkeypatch.setattr(record, "x11_linux_wait_until_observing", lambda _timeout: True)
+    monkeypatch.setattr(record, "x11_linux_stop_record", lambda: None)
+    recorder = record.X11LinuxRecorder()
+    recorder.record()
+    assert list(recorder.stop_record().queue) == [("AC_mouse_left", 30, 40)]
 
 
 def test_uinput_scroll_follows_the_sign(monkeypatch):

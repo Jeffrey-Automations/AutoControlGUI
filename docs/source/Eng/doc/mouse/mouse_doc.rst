@@ -17,7 +17,7 @@ coordinates. A fraction is rounded to the nearest pixel.
 Buttons
 =======
 
-``mouse_left``, ``mouse_right`` and ``mouse_middle`` work everywhere; Windows adds ``mouse_x1`` and ``mouse_x2``.
+``mouse_left``, ``mouse_right`` and ``mouse_middle`` work everywhere; Windows and X11 add ``mouse_x1`` and ``mouse_x2``.
 ``ac.mouse_keys_table`` holds what the computer you are on accepts, and :doc:`/API/special/mouse_keys` lists every
 platform.
 

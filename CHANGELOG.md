@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- X11: `stop_record_timeline()` returns releases, the wheel and times, as on Windows and macOS; it returned an
+  empty list. `stop_record()` lists what was pressed in that order, where it listed releases.
+- X11: `mouse_x1` and `mouse_x2`, the back and forward buttons.
 - `match_auto` and `auto_threshold` find the threshold between the target and what resembles it. It used to be
   near 0, so `match_auto` returned everything above `floor`. `n_above` counts places instead of pixels, and
   `separability` is on a new scale: below 0.25 means the target is probably not there.

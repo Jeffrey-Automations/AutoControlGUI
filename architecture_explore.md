@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,695 |
-| 程式碼總行數 | 268,407 |
+| 程式碼總行數 | 268,446 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -192,7 +192,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `wrapper/capabilities.py` | 317 | 無副作用的 immutable context／input-capture metadata；不載入原生依賴或要求授權，XWayland 範圍明示。 |
 | `wrapper/_platform_windows.py` | 376 | Windows 後端組裝：Win32 ctypes 模組 + 虛擬鍵表（含 OEM 鍵與 `keyboard_key_aliases` 別名表）+ 選用 Interception 驅動。 |
 | `wrapper/_platform_osx.py` | 162 | macOS 後端組裝（Quartz 事件 + osx 虛擬鍵表）。 |
-| `wrapper/_platform_linux.py` | 164 | X11 後端組裝（python-Xlib + 選用 uinput）。鍵盤／滑鼠共用延後選擇的輸入後端；匯入不探測 uinput，鍵碼表只在明確存取時解析成共用 dict。 |
+| `wrapper/_platform_linux.py` | 167 | X11 後端組裝（python-Xlib + 選用 uinput）。鍵盤／滑鼠共用延後選擇的輸入後端；匯入不探測 uinput，鍵碼表只在明確存取時解析成共用 dict。 |
 | `wrapper/_platform_wayland.py` | 63 | Wayland 後端組裝（libei／ydotool／grim）。 |
 | `wrapper/_input_observer.py` | 30 | Optional context-local native input announcements; legacy callers remain unaffected. |
 | `wrapper/auto_control_mouse.py` | 606 | 滑鼠 API：位置讀寫、按下／放開／點擊、捲動、座標前處理、送訊息給指定視窗。 |
@@ -236,7 +236,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `screen/osx_screen.py` | 143 | 螢幕擷取與尺寸（含 Retina 座標處理）。 |
 | `pid/pid_control.py` | 53 | 以 PID 操作應用程式。 |
 
-#### Linux X11（`linux_with_x11/`，22 檔／1,630 行）
+#### Linux X11（`linux_with_x11/`，22 檔／1,666 行）
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -244,11 +244,11 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `core/utils/x11_serialized.py` | 62 | Let several threads share one python-xlib connection. |
 | `core/utils/x11_linux_vk.py` | 231 | Resolve X11 key symbols on explicit table or legacy constant access. |
 | `core/utils/x11_keymap.py` | 58 | Find the key, and the modifiers held with it, that type a character under the server's keymap. |
-| `mouse/x11_linux_mouse_control.py` | 163 | XTest 滑鼠事件。 |
+| `mouse/x11_linux_mouse_control.py` | 166 | XTest 滑鼠事件。 |
 | `keyboard/x11_linux_keyboard_control.py` | 118 | XTest 鍵盤事件。 |
 | `keyboard/x11_spare_keys.py` | 101 | Type characters the X keymap has no key for, by lending them a key the keyboard lacks. |
-| `listener/x11_linux_listener.py` | 250 | Acquire and own an independent X11 RECORD connection on first observation. |
-| `record/x11_linux_record.py` | 84 | 錄製。 |
+| `listener/x11_linux_listener.py` | 269 | Acquire and own an independent X11 RECORD connection on first observation. |
+| `record/x11_linux_record.py` | 98 | X11 錄製：把 RECORD 回報的事件轉成共用的錄製格式。 |
 | `screen/x11_linux_screen.py` | 76 | 螢幕尺寸與擷取。 |
 | `uinput/_device.py` | 246 | `/dev/uinput` 封裝（核心層輸入，選用）。 |
 | `uinput/keyboard.py` | 44 | uinput 鍵盤後端，介面與 X11 版一致。 |
@@ -1693,11 +1693,11 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `utils/usb/` | 22 | 5,558 |
 | `je_auto_control/`（頂層 3 檔） | 5 | 5,292 |
 | `utils/accessibility/` | 17 | 3,686 |
-| `wrapper/` | 25 | 6,269 |
+| `wrapper/` | 25 | 6,272 |
 | `windows/` | 24 | 2,497 |
 | `utils/rest_api/` | 9 | 2,317 |
 | `utils/agent/` | 15 | 2,864 |
-| `linux_with_x11/` | 22 | 1,630 |
+| `linux_with_x11/` | 22 | 1,666 |
 | `linux_wayland/` | 25 | 4,520 |
 | `utils/triggers/` | 4 | 1,501 |
 | `utils/ocr/` | 10 | 1,450 |
@@ -1707,7 +1707,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,370 |
-| **總計** | **1,681** | **267,504** |
+| **總計** | **1,681** | **267,543** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.
