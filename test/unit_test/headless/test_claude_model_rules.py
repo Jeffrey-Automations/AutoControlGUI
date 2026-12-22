@@ -121,8 +121,9 @@ def test_the_locator_reads_an_answer_that_follows_thinking():
 @pytest.mark.parametrize("reason", ["max_tokens", "refusal"])
 def test_the_locator_does_not_call_an_unfinished_reply_not_found(reason):
     backend = _vlm(_Client(SimpleNamespace(type="thinking", thinking=""), stop_reason=reason))
+    picture = _png()
     with pytest.raises(VLMRequestError, match=reason):
-        backend.locate(_png(), "the button")
+        backend.locate(picture, "the button")
 
 
 def test_the_planner_says_why_a_reply_was_not_finished(monkeypatch):
