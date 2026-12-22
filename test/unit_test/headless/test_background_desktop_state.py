@@ -68,7 +68,9 @@ def test_the_command_coerces_its_json_arguments_and_returns_plain_data(session):
     assert commands.ac_state(session) == expected
     assert commands.ac_state(session, {"screen": "map"}, "3", "0.5", "42") == expected
     assert commands.ac_state(session, {}, program="") == expected
-    assert _asked(session) == [(None, 10.0, 0.1, None), ({"screen": "map"}, 3.0, 0.5, 42), (None, 10.0, 0.1, None)]
+    assert commands.ac_state(session, "") == expected
+    assert _asked(session) == [(None, 10.0, 0.1, None), ({"screen": "map"}, 3.0, 0.5, 42), ({}, 10.0, 0.1, None),
+                               (None, 10.0, 0.1, None)]
 
 
 def test_an_expectation_that_is_not_an_object_is_refused(session):
@@ -93,7 +95,7 @@ def test_a_launched_programs_state_is_read_waited_for_and_ends_with_it(tmp_path)
     folder.mkdir()
     with BackgroundDesktop() as desktop:
         started = desktop.launch([sys.executable, str(script), publisher.__file__, str(folder)])
-        first = desktop.state({"ready": True}, timeout=30)
+        first = desktop.state({}, timeout=30)              # the first one, whatever it holds
         assert (first.schema, first.version, first.fields["step"]) == ("live", 2, 0)
         assert first.program == first.fields["pid"]
         with pytest.raises(BackgroundDesktopTimeout, match="'step': 0"):

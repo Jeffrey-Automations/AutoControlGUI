@@ -18,7 +18,7 @@ from je_auto_control.utils.agent_runtime.models import (
     AgentTaskSpec, TERMINAL, freeze, thaw,
 )
 from je_auto_control.utils.agent_runtime.target_dispatch import (
-    fingerprint, grounding_details, observe as observe_target, perform as perform_target,
+    fingerprint, grounding_details, observe as observe_target, perform as perform_target, review,
 )
 from je_auto_control.utils.agent_runtime.ownership import ControlBroker, ControlLease
 from je_auto_control.utils.agent_runtime.policy import (
@@ -434,6 +434,7 @@ class AgentRuntime:
         arguments, grounding = resolve_action(request.tool, request.arguments, request.reference, observation.data)
         TaskPolicy(AgentTaskSpec.from_dict(row["spec"])).check(request.tool, arguments)
         target = self._target(row)
+        review(target, request.tool, arguments, observation.data)
         grounding.update(grounding_details(target, observation.data, observation.observation_id))
         self._observations.pop(task_id, None)
         self._observation_times.pop(task_id, None)

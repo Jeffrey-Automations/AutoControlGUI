@@ -5,6 +5,7 @@ import sys
 from typing import Any
 
 from je_auto_control.utils.agent_runtime.background_desktop_target import BackgroundDesktopTarget
+from je_auto_control.utils.agent_runtime.background_state_target import BackgroundStateTarget
 from je_auto_control.utils.agent_runtime.errors import AgentTaskError
 from je_auto_control.utils.agent_runtime.models import AgentTaskSpec
 from je_auto_control.utils.agent_runtime.native_worker import NativeWorker
@@ -12,6 +13,8 @@ from je_auto_control.utils.agent_runtime.target_config import AgentTargetProfile
 
 #: The only requests this helper serves.
 _OPERATIONS = frozenset({"bootstrap", "configure", "observe", "perform", "cleanup"})
+#: How the host asks for the target that drives by steps.
+STATE_ARGUMENT = "--state"
 _NOTHING_HELD: dict[str, list[Any]] = {"keys": [], "buttons": []}
 
 
@@ -37,7 +40,8 @@ class BackgroundDesktopWorker(NativeWorker):
         super()._configure_scope(payload)
 
     def _dispatch(self, operation: str, payload: dict[str, Any]) -> Any:
-        if operation not in _OPERATIONS:
+        grounded = operation == "perform_grounded" and isinstance(self._program, BackgroundStateTarget)
+        if operation not in _OPERATIONS and not grounded:
             raise AgentTaskError("operation is unavailable on a background desktop")
         return super()._dispatch(operation, payload)
 
@@ -54,10 +58,11 @@ class BackgroundDesktopWorker(NativeWorker):
 
 
 def main() -> None:
-    """Run only when explicitly launched by a host-owned NativeBackgroundDesktopTarget."""
+    """Run only when explicitly launched by its host; ``--state`` serves a program that publishes its state."""
     from je_auto_control.utils.agent_runtime.parent_watch import start_parent_watch
     start_parent_watch()
-    BackgroundDesktopWorker(sys.stdin.buffer, sys.stdout.buffer).run()
+    target = BackgroundStateTarget() if sys.argv[1:] == [STATE_ARGUMENT] else BackgroundDesktopTarget()
+    BackgroundDesktopWorker(sys.stdin.buffer, sys.stdout.buffer, target=target).run()
 
 
 if __name__ == "__main__":

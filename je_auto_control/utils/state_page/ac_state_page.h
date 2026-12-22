@@ -2,7 +2,7 @@
  *
  *     static ac_state_page page;
  *     ac_state_open(&page, "my-game", 1);
- *     ac_state_publish(&page, "{\"screen\":\"map\",\"frame\":120}");
+ *     ac_state_publish(&page, "{\"screen\":\"map\",\"saved\":false}");
  *
  * Without the page's path and token in the environment (the program was started some other way) both calls
  * return 0 and do nothing. The text is one JSON object in UTF-8: at most 64 fields, each a string, a whole

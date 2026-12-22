@@ -93,6 +93,10 @@ def test_background_desktop_example_is_a_profile_the_host_would_accept(tab, monk
     dict(tab.menu_actions())["agent_background_desktop_example"]()
     profile = AgentTargetProfile.from_dict(json.loads(tab._target_request.toPlainText()))
     assert profile.kind == "background_desktop" and "AC_background_desktop_click" in profile.allowed_tools
+    dict(tab.menu_actions())["agent_background_state_example"]()
+    profile = AgentTargetProfile.from_dict(json.loads(tab._target_request.toPlainText()))
+    action = json.loads(tab._action.toPlainText())
+    assert profile.allowed_tools == (action["tool"],) and action["arguments"]["step"] in profile.settings["steps"]
 
 
 def test_browser_completion_example_edits_scope_without_starting_or_dispatching(tab, monkeypatch):

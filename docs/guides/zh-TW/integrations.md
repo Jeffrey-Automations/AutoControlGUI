@@ -106,6 +106,8 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 
 也可以同時執行好幾個程式，每個都是一個受管任務，各自在自己的隱藏桌面上：
 見 [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop)。
+程式會公開狀態時，任務可以執行具名步驟，並以程式自己說的狀態確認完成：
+見 [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state)。
 
 ## 從其他程式控制 AutoControl
 

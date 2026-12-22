@@ -45,6 +45,11 @@ def grounding_details(target: Any, observation: Mapping[str, Any], observation_i
             "service": ServiceObservation.from_dict(observation).to_dict()}
 
 
+def review(target: Any, name: str, arguments: Mapping[str, Any], observation: Mapping[str, Any]) -> None:
+    """Refuse what the observed state rules out before an attempt is recorded."""
+    semantic_target.review(target, name, arguments, observation)
+
+
 def perform(target: Any, name: str, arguments: Mapping[str, Any], *,
             observation: Mapping[str, Any], operation_id: str) -> Any:
     """Validate only service acceptance; completion requires a later independent query."""

@@ -2007,6 +2007,7 @@ japanese_word_dict.update({
     'agent_browser_example': 'ブラウザ対象の例を作成',
     'agent_browser_completion_example': 'ブラウザ完了条件の例を作成',
     'agent_background_desktop_example': 'バックグラウンドデスクトップ対象の例を作成',
+    'agent_background_state_example': '状態を公開するプログラムの対象例を作成',
     'agent_browser_files_example': 'ブラウザファイルの例を作成',
     'agent_target_operation': '対象操作',
     'agent_target_request': '確認済みの対象設定',

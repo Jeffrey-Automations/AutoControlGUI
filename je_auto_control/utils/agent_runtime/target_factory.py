@@ -38,8 +38,10 @@ def build_target(profile: AgentTargetProfile) -> Any:
         return NativeDesktopTarget(profile=profile.to_dict())
     if profile.kind == "background_desktop":
         # pylint: disable-next=import-outside-toplevel  # reason: construct only the selected inert adapter
-        from je_auto_control.utils.agent_runtime.background_desktop_native_target import NativeBackgroundDesktopTarget
-        return NativeBackgroundDesktopTarget(profile)
+        from je_auto_control.utils.agent_runtime.background_desktop_native_target import (
+            NativeBackgroundDesktopTarget, NativeBackgroundStateTarget,
+        )
+        return (NativeBackgroundStateTarget if "state" in profile.settings else NativeBackgroundDesktopTarget)(profile)
     if profile.kind == "browser":
         # pylint: disable-next=import-outside-toplevel  # reason: load interpreter selection for browser profiles only
         from je_auto_control.utils.agent_runtime.helper_environment import browser_helper_argv

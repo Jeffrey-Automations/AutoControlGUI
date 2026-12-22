@@ -114,6 +114,8 @@ A program you can change can say how it is, so a script waits for that and not f
 
 Several programs can run this way at once, each as a managed task on a hidden desktop of its own:
 see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop).
+If the program publishes its state, a task can run named steps and is done when the program says so:
+see [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state).
 
 ## Control AutoControl from another program
 

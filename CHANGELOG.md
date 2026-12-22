@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Managed tasks can run named steps in a program that publishes its state: `state` and `steps` in a
+  `background_desktop` profile, and the tool `AC_background_desktop_step`. A step is sent only at the state the task
+  saw, and the state the program publishes afterwards completes the task.
+- Background regression: `checks.state` holds the state a program publishes to given values at the end of the run.
+- `AC_background_desktop_state` with an empty `expect` object waits for the first state; it used to read at once.
 - A program on a background desktop can say how it is: `publish_state({...})`, or `ac_state_page.h` for C and C++.
   `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` read those fields and wait until
   they hold given values.

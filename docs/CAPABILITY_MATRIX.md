@@ -27,7 +27,7 @@ This matrix records the **stability tier** and **verification level** of every m
 | **Remote desktop / WebRTC** | beta | tests | tests | tests | tests |
 | **Structured action journals** | experimental | controlled tests | controlled tests | platform-neutral | platform-neutral |
 | **Background desktop** *(hidden/offscreen, posted input, UIA, GPU frame hooks; Linux: Xvfb + XTEST + AT-SPI)* | experimental | CI (Tk/Qt + OpenGL/D3D9–12/Vulkan, 32/64-bit, HDR) | CI / Xvfb | Xvfb (X11 clients) | unavailable |
-| **Background regression runs** *(agent-driven, filmed, verdict + baseline + `program_exits`)* | experimental | CI (scripted/replay); manual (`claude`, `codex`, `agy`) | implementation (Xvfb) | implementation (Xvfb) | unavailable |
+| **Background regression runs** *(agent-driven, filmed, verdict + baseline + `program_exits` + `state`)* | experimental | CI (scripted/replay); manual (`claude`, `codex`, `agy`) | implementation (Xvfb) | implementation (Xvfb) | unavailable |
 | **Android & iOS bridges** | experimental | mocked CI | mocked CI | mocked CI | mocked CI |
 | **LLM / VLM agents** | experimental | fake-backend CI | fake-backend CI | fake-backend CI | fake-backend CI |
 | **USB passthrough** | experimental | hardware-unverified | backend tests | backend tests | hardware-unverified |

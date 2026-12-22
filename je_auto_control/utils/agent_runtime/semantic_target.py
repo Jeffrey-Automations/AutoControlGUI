@@ -14,7 +14,7 @@ from .observation_report import ObservationReport
 from .semantic_snapshot import SemanticSnapshot, _identifier, _fields
 
 __all__ = ["SemanticSnapshot", "SemanticReceipt", "SemanticTarget", "fingerprint", "observe",
-           "grounding_details", "perform", "_identifier", "_fields"]
+           "grounding_details", "review", "perform", "_identifier", "_fields"]
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,9 @@ class SemanticTarget(ABC):
         expected = (_report(self, observation).require_grounding() if self.observation_sources
                     else SemanticSnapshot.from_dict(observation))
         return self.perform_grounded(name, arguments, expected=expected, operation_id=operation_id)
+
+    def review(self, name: str, arguments: Mapping[str, Any], expected: SemanticSnapshot) -> None:
+        """Raise for a command the observed state rules out, before the runtime records an attempt."""
 
     @abstractmethod
     def perform_grounded(self, name: str, arguments: Mapping[str, Any], *,
@@ -122,6 +125,12 @@ def grounding_details(target: Any, observation: Mapping[str, Any], observation_i
         else:
             result["semantic"] = SemanticSnapshot.from_dict(observation).to_dict()
     return result
+
+
+def review(target: Any, name: str, arguments: Mapping[str, Any], observation: Mapping[str, Any]) -> None:
+    """Let a single-source semantic adapter refuse a command while nothing has been attempted."""
+    if isinstance(target, SemanticTarget) and not target.observation_sources:
+        target.review(name, arguments, SemanticSnapshot.from_dict(observation))
 
 
 def perform(target: Any, name: str, arguments: Mapping[str, Any], *,

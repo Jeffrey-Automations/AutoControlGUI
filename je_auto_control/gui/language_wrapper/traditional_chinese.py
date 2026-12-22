@@ -1954,6 +1954,7 @@ traditional_chinese_word_dict.update({
     'agent_browser_example': '草擬瀏覽器目標範例',
     'agent_browser_completion_example': '草擬瀏覽器完成條件範例',
     'agent_background_desktop_example': '草擬背景桌面目標範例',
+    'agent_background_state_example': '草擬會公開狀態的程式目標範例',
     'agent_browser_files_example': '草擬瀏覽器檔案範例',
     'agent_target_operation': '目標操作',
     'agent_target_request': '已審閱的目標設定',

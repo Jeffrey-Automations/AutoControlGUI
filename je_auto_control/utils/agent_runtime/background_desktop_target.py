@@ -7,7 +7,7 @@ messages, and an action during which one of its windows was in the user's foregr
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Mapping, NoReturn
+from typing import Any, Callable, ClassVar, Mapping, NoReturn
 
 from je_auto_control.utils.agent_runtime.background_desktop_profile import (
     BACKGROUND_DESKTOP_TOOLS, background_desktop_settings,
@@ -36,6 +36,9 @@ def _hidden_desktop() -> Any:
 class BackgroundDesktopTarget:
     """Drives one program, started here, through the window tools its task was granted."""
 
+    #: What a task on this target may be granted.
+    granted: ClassVar[frozenset[str]] = BACKGROUND_DESKTOP_TOOLS
+
     def __init__(self, *, open_desktop: Callable[[], Any] = _hidden_desktop) -> None:
         self._open_desktop = open_desktop
         self._settings: dict[str, Any] | None = None
@@ -57,7 +60,7 @@ class BackgroundDesktopTarget:
         """Open the desktop and start the program, once; its window must show within the profile's time."""
         if self._settings is None:
             raise AgentTaskError("a background desktop target requires its host profile")
-        if spec.apps or not set(spec.allowed_tools) <= BACKGROUND_DESKTOP_TOOLS:
+        if spec.apps or not set(spec.allowed_tools) <= self.granted:
             return False, "one or more tools or applications are outside the background desktop adapter"
         if self._desktop is not None:
             if spec != self._spec:
