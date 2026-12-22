@@ -20,6 +20,8 @@ from je_auto_control.utils.remote_desktop.input_send_queue import set_send_timeo
 #: whole ``sendall`` on a plain socket as well.
 _SLICE_BYTES = 16 * 1024
 _CHECKS_PER_LIMIT = 4
+#: How much of the limit a failed write must have waited to have failed by it: Windows' timer ticks coarsely.
+_LIMIT_REACHED = 0.9
 
 
 class BoundedWriter:
@@ -59,8 +61,13 @@ class BoundedWriter:
     def _send_slices(self, data: memoryview) -> None:
         try:
             for start in range(0, len(data), _SLICE_BYTES):
-                self._started = time.monotonic()
+                self._started = began = time.monotonic()
                 self._sock.sendall(data[start:start + _SLICE_BYTES])
+        except OSError:
+            # Windows ends the write itself, and Python 3.11's ssl reports that as an unexpected EOF.
+            if time.monotonic() - began >= self._seconds * _LIMIT_REACHED:
+                self._expired = True
+            raise
         finally:
             self._started = None
 

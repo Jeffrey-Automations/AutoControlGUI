@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-13 | 2026-12-22 | A viewer's stalled TLS write says it timed out on every Python | #done #remote-desktop #tls #windows #fix | [2026-12](2026-12.md) |
 | U-20261222-11 | 2026-12-22 | Programs emulated on ARM64 Windows are pictured without rewriting their code | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
 | U-20261222-10 | 2026-12-22 | 32-bit programs on ARM64 Windows can be pictured | #done #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
 | U-20261222-09 | 2026-12-22 | The remote desktop keeps its screen to itself until the viewer is let in, and survives real links | #done #remote-desktop #security #usbip #x11 #fix | [2026-12](2026-12.md) |

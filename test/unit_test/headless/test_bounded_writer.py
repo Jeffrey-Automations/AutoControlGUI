@@ -102,6 +102,29 @@ def test_a_write_nobody_reads_ends_the_connection(pair, make):
     channel.close()
 
 
+class _RefusingSocket:
+    """A socket whose write ends with ``error`` after ``seconds``, as Windows ends one at ``SO_SNDTIMEO``."""
+
+    def __init__(self, error, seconds):
+        self._error, self._seconds = error, seconds
+
+    def sendall(self, _data):
+        time.sleep(self._seconds)
+        raise self._error
+
+
+@pytest.mark.parametrize("waited, expected", [(0.2, TimeoutError), (0.0, ssl.SSLEOFError)], ids=["limit", "at-once"])
+def test_a_write_the_system_ended_at_the_limit_is_a_timeout_whatever_ssl_calls_it(monkeypatch, waited, expected):
+    """Python 3.11.9's ssl says ``EOF occurred in violation of protocol`` where later ones say ``timed out``."""
+    from je_auto_control.utils.remote_desktop import bounded_writer
+    monkeypatch.setattr(bounded_writer, "set_send_timeout", lambda _sock, _seconds: None)
+    writer = BoundedWriter(_RefusingSocket(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"), waited), 0.2)
+    monkeypatch.setattr(writer, "_shut_down", lambda: None)
+    with pytest.raises(OSError) as caught:
+        writer.sendall(b"x")
+    assert type(caught.value) is expected
+
+
 def test_a_slow_reader_is_not_a_stalled_one(pair):
     near, far = pair
     payload = b"y" * (1024 * 1024)

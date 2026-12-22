@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Remote desktop viewer: a write the host does not read is reported as a timeout on Python 3.11 too, instead
+  of as an unexpected end of the connection.
 - Background desktop: on ARM64 Windows, x64 and x86 programs are pictured without their code being
   rewritten, which now and then ended a 32-bit one with an illegal instruction.
 - Background desktop: 32-bit programs on ARM64 Windows, and x64 ones started by an ARM64 Python, are
