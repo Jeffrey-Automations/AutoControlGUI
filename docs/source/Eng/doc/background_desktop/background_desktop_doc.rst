@@ -704,8 +704,10 @@ anywhere.
   an address, so who may add files to the folder decides what can be read. Do not describe passwords or tokens.
 * ``unmodified`` launches the program without the libraries that take pictures from inside it. A program launched
   otherwise, or started by one that was, is refused. A window drawn with the GPU then has no picture on a hidden desktop.
-* **The fields can be from different moments**: the program goes on while they are read. ``revision`` is ``null`` for that
-  reason, and a managed task never takes them as proof that it is done. ``publish_state`` has neither problem.
+* **The fields can be from different moments**: the program goes on while they are read, so one can be new and the next
+  still old. Put every field you go on to use into ``expect``, not only the last one to change. ``revision`` is ``null``
+  for the same reason, and a managed task never takes the fields as proof that it is done. ``publish_state`` has neither
+  problem.
 * At most 32 fields, eight pointers each, 1024 bytes for a text. A ``u64`` is read up to 2\ :sup:`63` - 1. Values in the
   program's DLLs and floating-point numbers cannot be described.
 

@@ -334,13 +334,14 @@ def test_a_program_that_publishes_nothing_is_driven_and_read_on_a_hidden_desktop
     with BackgroundDesktop() as desktop:
         launched = desktop.launch([sys.executable, str(script), str(slot)], unmodified=True)
         desktop.wait_window("Silent", timeout=30)
-        state = desktop.state({"title": "untitled"}, probe=probe, timeout=30)
+        state = desktop.state({"title": "untitled"}, probe=probe, timeout=30)           # set before the window shows
         assert dict(state.fields) == {"number": 7, "saved": False, "title": "untitled", "author": None}
         assert state.program in {window["pid"] for window in desktop.windows()}
         desktop.type_text("Silent", "早安")
         desktop.press_key("Silent", "enter")
-        state = desktop.state({"saved": True}, probe=probe, program=launched["pid"], timeout=30)
-        assert dict(state.fields) == {"number": 8, "saved": True, "title": "早安", "author": "Ann"}
+        saved = {"number": 8, "saved": True, "title": "早安", "author": "Ann"}
+        state = desktop.state(saved, probe=probe, program=launched["pid"], timeout=30)  # all: one read may see half
+        assert dict(state.fields) == saved
         with pytest.raises(ProgramProbeError, match="another version"):
             desktop.state(probe=stale)
         assert set(line_of(state.program)) >= {state.program, launched["pid"]}
