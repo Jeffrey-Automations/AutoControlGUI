@@ -64,7 +64,7 @@ Links
 =====
 
 * `PyPI <https://pypi.org/project/je_auto_control/>`_
-* `GitHub <https://github.com/Integration-Automation/AutoControlGUI>`_
+* `GitHub <https://github.com/Jeffrey-Automations/AutoControlGUI>`_
 * `Project Kanban <https://github.com/orgs/Integration-Automation/projects/2/views/1>`_
 
 Indices and tables

@@ -1,113 +1,133 @@
-# 安裝、平台支援與設定
+# 安裝與設定
 
-[README](../../../README/README_zh-TW.md) · [文件總索引](../../README.md)
+[README](../../../README/README_zh-TW.md) · [文件](../../README.md)
+
+- [安裝](#安裝)
+- [各平台說明](#各平台說明)
+- [選用功能](#選用功能)
+- [OCR、視覺模型與語言模型](#ocr視覺模型與語言模型)
+- [檢查哪些功能可用](#檢查哪些功能可用)
+- [紀錄檔](#紀錄檔)
+- [設定](#設定)
 
 ## 安裝
 
-**系統需求：** Python 3.11 以上版本。
+需要 Python 3.11 或更新版本。
 
 ```bash
-pip install je_auto_control          # 核心無頭函式庫
-pip install "je_auto_control[gui]"   # 核心 + PySide6 桌面應用程式
+python -m pip install je_auto_control            # 除了視窗以外的全部功能
+python -m pip install "je_auto_control[gui]"     # 包含視窗
 ```
 
-在 Linux 上請先安裝編譯前置套件：
+匯入套件時不會載入視窗的函式庫，所以腳本與伺服器不需要 `[gui]`。
+
+## 各平台說明
+
+### Windows
+
+Windows 10 與 11 不需要安裝其他東西。以系統管理員身分執行的程式，只接受同樣以系統管理員身分執行的腳本輸入。
+
+ARM64 版的 Windows 安裝的內容與 x64 相同。`webrtc` 選用功能也能使用，只是校驗碼計算較慢。`pip` 會自動選擇合適的
+OpenCV（5.1.0.95 或更新版本）與 cryptography（51.0.0 或更新版本）。
+
+少數程式（大多是遊戲）會忽略模擬輸入。安裝 [Interception](https://github.com/oblitum/Interception) 驅動程式後，把
+`JE_AUTOCONTROL_WIN32_BACKEND` 設為 `interception`。
+
+### macOS
+
+需要 macOS 10.15 或更新版本。請在「系統設定 → 隱私權與安全性」中，允許執行 Python 的程式（終端機或編輯器）使用「**輔助使用**」
+（輸入與錄製）與「**螢幕錄製**」（擷取畫面），然後重新開啟該程式。
+
+### Linux，X11
 
 ```bash
-sudo apt-get install cmake libssl-dev
+sudo apt-get install cmake libssl-dev            # 在 Debian 與 Ubuntu 上，請於 pip install 之前執行
 ```
 
-### 選配擴充套件
+遇到會忽略模擬輸入的程式時，把 `JE_AUTOCONTROL_LINUX_BACKEND` 設為 `uinput`。你的帳號需要 `/dev/uinput` 的寫入權限。
 
-僅在需要對應功能時安裝：
+### Linux，Wayland
 
-| 擴充名稱 | 啟用功能 |
+Wayland 會限制程式能做的事，所以有些地方和 X11 不同：
+
+- **輸入**經由桌面入口（`libei`），桌面會詢問你一次。如果拒絕，輸入就會停止，也不會改用其他方式送出。改變主意後，呼叫
+  `ac.reset_native_input()` 就會再詢問一次。
+- **沒有 `libei` 時**，AutoControl 使用 `ydotool` 1.0 或更新版本與 `wtype`。請關閉 `ydotool` 的指標加速，否則指標會落在目標旁邊。
+  在 sway 中的設定是 `input type:pointer accel_profile flat; pointer_accel 0`。
+- **擷取畫面**需要 `grim`（sway、Hyprland、river）、`gnome-screenshot`（GNOME）或 `spectacle`（KDE）。沒有這些程式時會使用
+  桌面入口，可能每次都會詢問。
+- **錄製**預設關閉。`JE_AUTOCONTROL_WAYLAND_RECORD_DEVICES` 指定允許讀取的裝置。
+- **其他程式的視窗**無法列出或移動：`list_windows()` 會傳回空的清單。
+
+如果要操作的程式可以在 XWayland 下執行，`JE_AUTOCONTROL_LINUX_DISPLAY_SERVER=x11` 會把它當作 X11 處理。
+
+### FreeBSD、OpenBSD 與 NetBSD
+
+輸入、錄製與視窗管理經由 X11 運作。圖片、OCR 與加密功能需要從 ports 安裝 Pillow、OpenCV 與 cryptography，因為這些系統沒有現成的套件。
+
+### Android 與 iOS
+
+從電腦經由 ADB 與 WebDriverAgent 控制，請看[行動裝置](../../source/Zh/doc/mobile/mobile_doc.rst)。
+
+## 選用功能
+
+`python -m pip install "je_auto_control[gui,webrtc]"` 可以一次加入多項。
+
+| 名稱 | 加入的功能 |
 |---|---|
-| `gui` | PySide6 桌面應用程式（52 個分頁）：啟動時進入可搜尋的**首頁**分頁，有常用的起點、最近的腳本、背景引擎開關與各分類卡片；每頁的指令顯示在頁面上方，執行中的工作有燈號與**停止**（`Ctrl+4`）；在任何頁面都能搜尋指令與功能（`Ctrl+K`）；分頁在第一次打開時才建立，下次啟動會還原開啟的分頁、主題、字級與語言；支援 **View → Theme** 深淺主題與右側可收合**執行詳情**（`Ctrl+Shift+D`），偏好設定於關閉時儲存至 `~/.je_auto_control/gui.ini`。直接使用原生 Qt 樣式，不需安裝 `qt-material`。 |
-| `webrtc` | WebRTC 遠端桌面與 USB 透傳（`aiortc`、`av`）。 |
-| `signaling` | 獨立的信令與設定同步伺服器（`fastapi`、`uvicorn`）。 |
-| `discovery` | mDNS / Zeroconf 區網主機探索。 |
-| `pdf` / `office` | PDF、Excel、Word 與 PowerPoint 文件讀取。 |
-| `fuzzy` / `locale` | `rapidfuzz` 模糊比對與 `babel` 地區格式解析。 |
-| `s3` / `audio` | S3 產物儲存與系統音量控制。 |
-| `accessibility` | 原生 Windows UI Automation（`comtypes`，僅 Windows）。 |
+| `gui` | [桌面視窗](../../source/Zh/doc/gui/gui_doc.rst)（PySide6） |
+| `webrtc` | 經由 WebRTC 的遠端桌面與 USB 分享（aiortc、av） |
+| `signaling` | 為 WebRTC 雙方建立連線並同步設定的伺服器（fastapi、uvicorn） |
+| `discovery` | 在區域網路上尋找遠端桌面主機（zeroconf） |
+| `pdf`、`office` | 讀取 PDF、Excel、Word 與 PowerPoint 檔案 |
+| `fuzzy`、`locale` | 近似文字比對，以及其他語言的日期與數字 |
+| `s3`、`audio` | 把結果存到 S3，以及控制系統音量 |
+| `accessibility` | 在 Windows 上更快讀取控制項名稱（comtypes） |
 
-OCR、VLM 與 LLM 後端（`pytesseract`、`easyocr`、`paddleocr`、`anthropic`、`openai`）皆採按需載入，只安裝你實際會用到的後端即可。使用 Tesseract 時可搭配：
+## OCR、視覺模型與語言模型
 
-- `find_tesseract_cmd()`：依序搜尋 `$TESSERACT_CMD`、`PATH` 與預設安裝目錄。
-- `set_tessdata_dir()`：指定語系資料夾。
-- `ocr_status()` 與 `ocr_languages()`：在第一次呼叫 OCR 前預先檢查缺少的項目。
+這些功能在第一次使用時才會選擇，所以只要安裝你需要的：
 
-### 日誌檔案位置
+| 用途 | 安裝 | 接著 |
+|---|---|---|
+| 辨識畫面文字 | `pytesseract` 與 Tesseract 程式、`easyocr` 或 `paddleocr` | 不需設定，會使用第一個能用的 |
+| 用描述尋找 | `anthropic` 或 `openai` | 設定 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` |
+| 用語言模型規劃步驟 | `anthropic` | 設定 `ANTHROPIC_API_KEY` |
 
-日誌預設於寫入第一筆紀錄時建立於 `~/.je_auto_control/logs/AutoControlGUI.log`（僅 `import je_auto_control` 不會建立任何檔案），超過 10 MB 自動輪替為 `.1`，每行皆標註程序 ID。可透過 `JE_AUTOCONTROL_LOG_FILE` 更改路徑，或設為 `/dev/null`（Windows 為 `NUL`）關閉寫檔。
+EasyOCR 與 PaddleOCR 會在第一次使用時下載模型。Windows 版的 Tesseract 安裝程式不會把自己加入 `PATH`，可以讓 AutoControl 尋找它：
 
----
+```python
+import je_auto_control as ac
 
-## 平台支援
-
-| 平台 | 後端 | 輸入 | 畫面擷取 | 錄製 | 視窗管理 |
-|---|---|:---:|:---:|:---:|:---:|
-| **Windows 10 / 11** | Win32 ctypes（+ 選配 Interception 驅動） | ✅ | ✅ | ✅ | ✅ |
-| **macOS 10.15+** | pyobjc / Quartz | ✅ | ✅ | ✅¹ | ✅ |
-| **Linux (X11)** | python-Xlib（+ 選配 `uinput`） | ✅ | ✅ | ✅ | ✅ |
-| **Linux (Wayland)** | 經桌面 portal 的 `libei`，或 `ydotool` / `wtype` + 截圖工具 | ✅ | ✅ | ❌² | ❌³ |
-| **FreeBSD / OpenBSD / NetBSD** | python-Xlib（與 Linux 相同的 X11 後端） | ✅⁴ | ⚠️⁴ | ✅⁴ | ✅⁴ |
-| **Android** | `adb` + `uiautomator2` | ✅ | ✅ | — | — |
-| **iOS** | WebDriverAgent / `facebook-wda` + `xcrun simctl` | ✅ | ✅ | — | — |
-
-1. **macOS 錄製**採用唯讀的 Quartz `CGEventTap`，需在「系統設定 → 隱私權與安全性 → 輔助使用」授予權限；未授權時會明確拋出權限錯誤。
-2. **Wayland 錄製：** Wayland 協定禁止非特權程式掛載全域輸入監聽。需要錄製時請在 X11 / XWayland 工作階段設定 `JE_AUTOCONTROL_LINUX_DISPLAY_SERVER=x11`，或透過 `JE_AUTOCONTROL_WAYLAND_RECORD_DEVICES` 明確啟用實體裝置錄製。
-3. **Wayland 視窗管理：** Wayland 刻意隱藏其他程式的視窗。`list_windows()` 會回傳空清單，視窗操作指令會拋出 `AutoControlUnsupportedOperationException`。
-4. **BSD 系統：** 輸入、錄製與視窗管理可直接使用 `python-Xlib`（已於 FreeBSD 14 CI 實測）。截圖、影像比對、OCR 與加密功能需自行從 ports 建置 `pillow`、`opencv-python` 與 `cryptography`。
-
-### Windows ARM64
-
-Windows ARM64 安裝的必要相依套件與 x64 相同：滑鼠、鍵盤、螢幕資訊、影像比對、視窗管理、UIA、動作執行器、MCP／REST／TCP 伺服器、桌面 GUI，以及加密相關功能（密碼庫、動作檔加密、Ed25519 簽章、ACME/TLS 與加密錄影）。 `webrtc` extra 也能安裝，只是其中的 CRC32C 以純 Python 執行，速度較慢。
-
-需要的 wheel 是 `opencv-python` 5.1.0.95 以上與 `cryptography` 51.0.0 以上，`pip` 會自動選用。
-
-### Linux Wayland 設定
-
-#### 輸入後端（`libei` 與 `ydotool`）
-- **預設（`auto`）：** 優先透過獨立 helper 程序呼叫 XDG 桌面 portal 與 `libei`；僅在系統未安裝原生函式庫時才改用 `ydotool`。
-- **拒絕授權後絕不靜默切換：** 一旦啟動 portal 請求，若遇拒絕、逾時、裝置暫停或撤銷授權，輸入會直接停止而不會悄悄改走 `ydotool`。重新授權後，請呼叫 `reset_native_input()`（`AC_reset_native_input`／`ac_reset_native_input`／**診斷 → Actions**）釋放快取工作階段，讓下次輸入重新請求同意。
-- **手動指定後端：** 設 `JE_AUTOCONTROL_WAYLAND_INPUT_BACKEND=libei` 強制原生輸入，或設為 `cli` 直接走 `ydotool`。
-- **`ydotool` 需求：** 必須安裝 **ydotool 1.0 以上**（0.1.x 會靜默忽略參數而被拒絕）。由於 `ydotool mousemove --absolute` 以相對移動模擬絕對座標，容易受合成器指標加速影響，建議停用 `ydotoold` 裝置的指標加速（例如 sway：`input type:pointer accel_profile flat; pointer_accel 0`），或安裝 `liboeffis` 使用協定層原生絕對座標。可透過 `JE_AUTOCONTROL_WAYLAND_POINTER_ACCEL` 調整處理方式（`warn`、`flat`、`strict`）。
-- **超出授權區域：** 使用 `libei` 時，落在已授權 EIS 區域外的座標會拋出 `LibeiUnavailable`，不會送出移動事件也不會回退 CLI。
-
-#### 畫面擷取
-依合成器安裝對應工具：`grim`（sway／Hyprland／river）、`gnome-screenshot`（GNOME）或 `spectacle`（KDE）。若皆未安裝，會透過 D-Bus 嘗試 `xdg-desktop-portal`（首次可能彈出同意視窗）。也可以指定自訂截圖指令：
-
-```bash
-export JE_AUTOCONTROL_WAYLAND_CAPTURE_COMMAND="mycapture --png {output}"
+print(ac.ocr_status())                      # 缺少什麼
+command = ac.find_tesseract_cmd()
+if command:
+    ac.set_tesseract_cmd(command)
+print(ac.ocr_languages())                   # 已安裝的語言
 ```
 
-> **軟體游標提醒：** 在沒有硬體游標層（或設了 `WLR_NO_HARDWARE_CURSORS=1`）的 wlroots 合成器上，截圖可能包含滑鼠游標，截圖或影像比對前請將游標移開目標區域。
+辨識中文、日文或韓文時要指定語言，例如 `click_text("登入", lang="chi_tra")`，並安裝該語言的資料。語言代碼請看
+[OCR 後端](../../source/Zh/doc/ocr_backends/ocr_backends_doc.rst)。
 
-#### 驅動層輸入選項
-若目標程式忽略一般合成輸入，可選用 `JE_AUTOCONTROL_WIN32_BACKEND=interception`（Windows）或 `JE_AUTOCONTROL_LINUX_BACKEND=uinput`（Linux）；驅動缺失時皆會發出警告並退回標準後端。
+## 檢查哪些功能可用
 
----
+```bash
+python -m examples.capabilities             # 在原始碼資料夾中執行
+```
 
-## 診斷、能力探測與 GUI 生命週期
+`probe_capabilities` 只查看平台、程式與權限，不會要求權限，也不會擷取畫面，並說明每項功能可以使用（`available`）或缺少什麼。
+`run_diagnostics()` 會進一步實際測試。視窗的「診斷」頁兩者都有。
 
-### 被動能力檢查 vs. 主動診斷
-- **被動探測（不彈窗、不截圖）：** 呼叫 `probe_capabilities(BackendContext.current()).to_dict()`、`AC_probe_capabilities`、`ac_probe_capabilities`，或於 GUI 點選 **診斷 → Actions → 檢查輸入與擷取能力**。僅讀取環境、PATH 與快取狀態，回報 `available`、`unverified`、`needs_permission`、`needs_dependency`、`unsupported`、`paused`、`revoked` 或 `failed`。可執行 `python -m examples.capabilities` 試用。
-- **主動診斷（支援取消）：** 呼叫 `run_diagnostics()`、`AC_diagnose`、`ac_diagnose`，或於 GUI 點選 **診斷 → Actions → 執行診斷**（單純開啟診斷分頁不會自動執行檢查）。可透過 `with cancellation_scope(token):` 協作中斷；中止 Wayland portal 呼叫時會以 0.25 秒預算送出 `Request.Close`。可執行 `python -m examples.cancellable_diagnostics` 試用。
+## 紀錄檔
 
-### GUI 分頁與背景任務
-- **關閉 vs. 隱藏分頁：** 按分頁關閉鈕會釋放該分頁的控制項、計時器與訂閱，重開時建立全新狀態；**View → Tabs**（或 `hide_tab`）僅隱藏並保留狀態。
-- **背景執行與執行詳情：** 診斷、截圖、報告、影像偵測、自動點擊、錄製、腳本執行等分頁皆透過 `TaskController` 在背景執行，並將即時進度與錯誤顯示於 **View → 執行詳情**（`Ctrl+Shift+D`）。關閉分頁會取消本頁工作並丟棄晚到結果；共用錄製器與 Registry TCP／WebSocket 連線則會持續獨立運作。
-- **自適應版面與 RBAC 提示：** 視窗會依寬度自動調整排版、預設遮蔽密鑰欄位，並在執行失敗或 RBAC 角色無權執行該頁指令時於頁面頂部顯示橫幅提示。
+`~/.je_auto_control/logs/AutoControlGUI.log`。有內容要寫入時才會建立，超過 10 MB 會換新檔。`JE_AUTOCONTROL_LOG_FILE`
+可以指定其他檔案；設為 `/dev/null`（Windows 為 `NUL`）則不寫入。
 
----
+## 設定
 
-## 環境變數參考表
+以下都是環境變數，不設定也能使用。每個變數接受的值請看[設定章節](../../source/Zh/doc/configuration/configuration_doc.rst)。
 
-所有環境變數皆為選配。未設定時，AutoControl 會自動偵測平台後端、將所有伺服器綁定於 `127.0.0.1`，並維持選配安全機制關閉。完整有效值請見[設定參考文件](../../source/Zh/doc/configuration/configuration_doc.rst)。
-
-### 平台後端與驅動
+### 輸入
 
 | 變數 | 預設值 | 說明 |
 |---|---|---|
@@ -133,6 +153,7 @@ export JE_AUTOCONTROL_WAYLAND_CAPTURE_COMMAND="mycapture --png {output}"
 |---|---|---|
 | `JE_AUTOCONTROL_MCP_READONLY` | 未設定 | `1`：僅公開並允許呼叫唯讀工具。 |
 | `JE_AUTOCONTROL_MCP_TOOL_PROFILE` | 未設定 | `static` 模式的工具名稱與 `category:<名稱>` 清單（逗號分隔）。 |
+| `JE_AUTOCONTROL_MCP_DISCLOSURE` | `full` | 用戶端一開始能看到多少工具：`full`、`progressive` 或 `static`。 |
 | `JE_AUTOCONTROL_MCP_ALIASES` | `1` | `0`：停用簡短別名（`click`、`screenshot` 等），僅保留標準 `ac_*` 名稱。 |
 | `JE_AUTOCONTROL_MCP_TOKEN` | 未設定 | MCP HTTP 共用 Bearer Token（啟用 RBAC 後不接受此值）。 |
 | `JE_AUTOCONTROL_MCP_ALLOWED_ORIGINS` | 僅限本機迴路 | 額外允許的瀏覽器 Origin（精確匹配，逗號分隔）。 |
@@ -144,17 +165,31 @@ export JE_AUTOCONTROL_WAYLAND_CAPTURE_COMMAND="mycapture --png {output}"
 | `JE_AUTOCONTROL_MCP_ERROR_SHOTS` | 未設定 | 可寫入工具失敗時自動儲存錯誤截圖的目錄。 |
 | `JE_AUTOCONTROL_FAKE_BACKEND` | 未設定 | `1`：將滑鼠、鍵盤與剪貼簿呼叫記錄於記憶體中，供無顯示器 CI 使用。 |
 
-### REST、RBAC 與 Chat-Ops
+### OCR、視覺模型與語言模型的變數
+
+| 變數 | 預設值 | 說明 |
+|---|---|---|
+| `AUTOCONTROL_OCR_BACKEND` | 第一個能用的 | `tesseract`、`easyocr` 或 `paddleocr`。 |
+| `TESSERACT_CMD` | 未設定 | `find_tesseract_cmd()` 最先查看的 Tesseract 程式位置。 |
+| `AUTOCONTROL_VLM_BACKEND` | 有 API 金鑰的那一個 | 用描述尋找時使用 `anthropic` 或 `openai`。 |
+| `AUTOCONTROL_VLM_MODEL` | 後端的預設模型 | 用描述尋找時的模型名稱。 |
+| `AUTOCONTROL_LLM_BACKEND` | `anthropic` | 規劃步驟的後端，目前只有 `anthropic`。 |
+| `AUTOCONTROL_LLM_MODEL` | 後端的預設模型 | 規劃步驟時的模型名稱。 |
+
+### 伺服器、角色與聊天
 
 | 變數 | 預設值 | 說明 |
 |---|---|---|
 | `JE_AUTOCONTROL_RBAC_USERS` | 未設定 | RBAC 使用者儲存檔路徑；設定後對 REST、MCP HTTP 與 TCP Socket 啟用角色驗證。 |
+| `JE_AUTOCONTROL_SOCKET_TOKEN` | 隨機產生 | TCP Socket 伺服器的用戶端必須送出的權杖。 |
+| `AC_TOKEN` | 隨機產生 | `python -m je_auto_control.utils.rest_api.rest_server` 的權杖，容器映像檔以這種方式啟動。 |
 | `JE_AUTOCONTROL_CHATOPS_SCRIPT_ROOT` | 未設定（拒絕 `run`） | Chat-Ops `run` 指令唯一允許載入動作檔的目錄。 |
 
-### 動作執行與簽章驗證
+### 執行流程
 
 | 變數 | 預設值 | 說明 |
 |---|---|---|
+| `AUTOCONTROL_ALLOWED_PATH_ROOTS` | 未設定 | 除了目前、家目錄與暫存資料夾以外，`python -m je_auto_control...` 工具還可以讀寫的資料夾。 |
 | `JE_AUTOCONTROL_ALLOWED_PACKAGES` | 未設定（全拒絕） | 允許 `AC_add_package_to_executor` 載入的 Python 套件清單（逗號分隔，啟動時讀取）。 |
 | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS` | 未設定 | `1`：拒絕未附帶有效簽章側檔的動作檔。 |
 | `JE_AUTOCONTROL_ACTION_SIGNING_PRIVATE_KEY` | 未設定 | Ed25519 私鑰 PEM 路徑（僅設於簽章端機器）。 |
@@ -162,7 +197,22 @@ export JE_AUTOCONTROL_WAYLAND_CAPTURE_COMMAND="mycapture --png {output}"
 | `JE_AUTOCONTROL_ACTION_SIGNING_PASSPHRASE` | 未設定 | 加密私鑰的保護密碼。 |
 | `JE_AUTOCONTROL_ACCEPT_LEGACY_ACTION_SIGNATURES` | 未設定 | `1`：過渡期相容開關，允許舊版 HMAC 側檔與公鑰並存。 |
 
-### 遠端桌面、日誌與測試
+### 背景桌面
+
+| 變數 | 預設值 | 說明 |
+|---|---|---|
+| `AUTOCONTROL_NO_FRAME_HOOK` | 未設定 | `1`：不從使用 GPU 繪圖的程式內部讀取畫面。 |
+
+### 多台電腦共用的設定
+
+| 變數 | 預設值 | 說明 |
+|---|---|---|
+| `AUTOCONTROL_CONFIG_STORE` | `~/.autocontrol/config-sync.sqlite3` | 設定的儲存位置。 |
+| `AUTOCONTROL_SYNC_OUTBOX` | `~/.autocontrol/config-outbox.sqlite3` | 尚未送出的變更。 |
+| `AUTOCONTROL_SYNC_ASSET_STORE` | `~/.autocontrol/sync-assets.sqlite3` | 設定所用到的檔案。 |
+| `AUTOCONTROL_SYNC_ADAPTER_STATE` | `~/.autocontrol/sync-adapters.sqlite3` | 上次在這台電腦上套用的內容。 |
+
+### 遠端桌面、紀錄檔與測試
 
 | 變數 | 預設值 | 說明 |
 |---|---|---|

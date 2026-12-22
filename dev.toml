@@ -54,9 +54,9 @@ je_auto_control_mcp = "je_auto_control.utils.mcp_server.__main__:main"
 je_auto_control = "je_auto_control_pytest"
 
 [project.urls]
-Homepage = "https://github.com/Integration-Automation/AutoControlGUI"
+Homepage = "https://github.com/Jeffrey-Automations/AutoControlGUI"
 Documentation = "https://autocontrol.readthedocs.io/en/latest/"
-Code = "https://github.com/Integration-Automation/AutoControlGUI"
+Code = "https://github.com/Jeffrey-Automations/AutoControlGUI"
 
 [project.readme]
 file = "README.md"

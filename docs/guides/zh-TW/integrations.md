@@ -1,161 +1,213 @@
-# AI Agent、MCP 與伺服器整合
+# 代理程式與整合
 
-[README](../../../README/README_zh-TW.md) · [文件總索引](../../README.md)
+[README](../../../README/README_zh-TW.md) · [文件](../../README.md)
 
-## AI Agent 與 Computer Use
+如何讓 AI 代理程式、其他程式或另一台電腦使用 AutoControl。
 
-**AutoControl** 是一套開源、跨平台的電腦操作（Computer-Use）與 GUI 自動化框架。當 AI Agent 需要操作真實桌面介面——包含原生軟體、瀏覽器視窗、遠端桌面或行動裝置，而不只是單純的網頁 DOM／API——即可使用 AutoControl。
+- [連接 AI 代理程式](#連接-ai-代理程式)
+- [在 Python 中讓模型工作](#在-python-中讓模型工作)
+- [不占用螢幕測試程式](#不占用螢幕測試程式)
+- [從其他程式控制 AutoControl](#從其他程式控制-autocontrol)
+- [決定誰可以做什麼](#決定誰可以做什麼)
+- [設定更多限制](#設定更多限制)
+- [遠端桌面](#遠端桌面)
+- [pytest、BDD 與編輯器](#pytestbdd-與編輯器)
 
-穩健的 Agent 執行迴圈包含六個步驟：
+## 連接 AI 代理程式
 
-**觀察（observe）→ 定位（identify）→ 操作（act）→ 等待（wait）→ 驗證（verify）→ 復原（recover）**
-
-另請參閱 [AI.md](../../../AI.md)，內含 MCP 用戶端設定範本、工具挑選建議與安全指引。
-
-### 快速啟動 MCP 伺服器
+`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 伺服器，提供 836 個工具，用來查看畫面、尋找目標、點擊、輸入與執行流程。
+Claude Desktop、Claude Code、Codex 與其他 MCP 用戶端會自己啟動它：
 
 ```bash
-pip install je_auto_control
-je_auto_control_mcp
+claude mcp add autocontrol -- je_auto_control_mcp       # Claude Code
 ```
 
-常用啟動模式：
+```json
+{"mcpServers": {"autocontrol": {"command": "je_auto_control_mcp", "args": ["--read-only"]}}}
+```
 
-| 模式 | 指令 | 適用情境 |
+第二種寫法適用於有設定檔的用戶端，例如 `claude_desktop_config.json`。建議先加上 `--read-only`，這時代理程式只能查看；
+等到要讓它操作時再拿掉。
+
+| 要做的事 | 啟動方式 |
+|---|---|
+| 不提供任何會造成改變的工具 | `--read-only` |
+| 一開始只送出少量工具，讓代理程式自己搜尋 | `--tool-mode progressive` |
+| 只提供固定的清單 | `--tool-mode static --tool-profile ac_screen_size,ac_list_windows` |
+| 不提供 `click`、`type` 這類簡短名稱 | 在環境變數中設定 `JE_AUTOCONTROL_MCP_ALIASES=0` |
+| 試用而不動到電腦 | `--fake-backend` |
+
+[AI.md](../../../AI.md) 是寫給代理程式看的：優先用哪種方式尋找，以及如何反覆執行與檢查。
+[MCP 章節](../../source/Zh/doc/mcp_server/mcp_server_doc.rst)說明各項工具、HTTP 傳輸、取消與訂閱。
+
+## 在 Python 中讓模型工作
+
+```python
+import je_auto_control as ac
+
+result = ac.run_computer_use("Open the calculator and compute 12 * 7", max_steps=15, wall_seconds=120)
+print(result.succeeded, result.final_message)
+```
+
+需要 `pip install anthropic` 與 `ANTHROPIC_API_KEY`，而且會使用真正的滑鼠與鍵盤。`run_agent` 用你選擇的後端執行相同的迴圈；
+[`05_agent_loop.py`](../../../examples/05_agent_loop.py) 則使用寫好的步驟，不需要模型。
+
+要把部分指令當作工具交給其他框架時，請只匯出需要的。供應商會限制工具數量，而且清單越短越安全：
+
+```python
+from je_auto_control.utils.tool_use_schema import export_openai_tools
+
+tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write", "AC_click_text"])
+```
+
+需要在重新啟動後繼續、等待真人處理，或在多台電腦上執行的工作，請使用代理服務，詳見[受管理的代理工作](../../AGENT_TASKS.md)。
+
+## 不占用螢幕測試程式
+
+在 Windows，以及裝有 Xvfb 的 Linux 上，程式可以在背景桌面執行。它在那裡接收點擊與按鍵，也能擷取畫面，而你的指標、鍵盤與螢幕不受影響：
+
+```json
+[
+  ["AC_background_desktop_open", {"name": "notes-test"}],
+  ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+  ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
+  ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
+  ["AC_background_desktop_close", {"session": "notes-test"}]
+]
+```
+
+`AC_background_regression` 依照一個 JSON 檔執行整個測試。代理程式朝目標操作，所有視窗都會錄影，最後以影片、控制項與先前執行的圖片檢查結果：
+
+```json
+{
+  "name": "editor-typing",
+  "launch": {"argv": ["python", "editor.py"]},
+  "window": "My Editor",
+  "agent": {"goal": "Type hello into the editor and press Enter", "backend": "anthropic", "max_steps": 15},
+  "checks": {"controls_contain": ["hello"]}
+}
+```
+
+| `backend` | 詢問的程式 | 需要 |
 |---|---|---|
-| **標準模式（stdio）** | `je_auto_control_mcp` | Claude Desktop、Claude Code 與本機 MCP 用戶端。包含標準 `ac_*` 工具與簡短別名（`click`、`type`、`screenshot`、`find_text`、`click_text`、`drag`、`focus_window`、`wait_image`）。 |
-| **唯讀模式** | `je_auto_control_mcp --read-only` | 僅供檢視的用戶端；移除所有修改／破壞性工具並封鎖截圖存檔與 VLM 分支。 |
-| **僅標準名稱** | `JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp` | 僅需 `ac_*` 標準名稱、不需別名的用戶端。 |
-| **漸進揭露模式** | `je_auto_control_mcp --tool-mode progressive` | 初始僅提供 5 個探索控制工具（`ac_mcp_tool_search`、`ac_mcp_tool_schema`、`ac_mcp_tools_enable/disable/state`），初始清單體積減少約 99%。 |
-| **靜態工具組** | `je_auto_control_mcp --tool-mode static --tool-profile ac_screen_size,ac_list_windows` | 供不會重新整理工具清單的用戶端使用固定精簡工具組。 |
+| `anthropic` | `claude -p` | 已登入的 Claude Code |
+| `openai` | `codex exec` | 已登入的 Codex |
+| `google` | `agy -p` | 已登入的 Antigravity CLI |
 
-整合 **OpenAI Chat Completions** 時，請使用 `export_openai_tools(only=[...])` 僅匯出必要工具白名單，避免超出供應商工具數量限制並落實最小權限。
+`"via": "api"` 會改用 API 金鑰。得到滿意的執行結果後，可以把它記錄下來，之後不需要模型就能重複執行。
+[背景桌面章節](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)說明做法，以及哪些程式可以擷取畫面。
 
----
+## 從其他程式控制 AutoControl
 
-## 背景桌面與自動化回歸測試
+以下每一種預設都只接受這台電腦的連線，除非你指定其他位址；而且每一種都需要權杖。
 
-Agent 可以在完全不碰你的滑鼠游標、鍵盤焦點與可見螢幕的情況下測試應用程式：
+### REST
 
-- **互動式背景桌面：** `BackgroundDesktop`（`AC_background_desktop_*`、MCP `ac_background_desktop_*`、GUI **背景桌面**分頁）在 Windows 上開啟隱藏桌面或螢幕外停放區，或在 Linux 上啟動持隨機 cookie 的專屬 Xvfb 顯示器。支援 GDI／UIA 擷取、視窗訊息輸入、Chromium（`chromium=True`）與 Electron（`electron=True`）DevTools 操控，以及 OpenGL／Direct3D 9–12／Vulkan（32／64 位元與 HDR）程式內部擷取。
-- **規格驅動回歸測試：** `run_background_regression`（`AC_background_regression`、MCP `ac_background_regression`、GUI **背景桌面 → Actions → 從規格檔執行回歸測試**）可依 JSON 規格完成一整輪回歸測試：
-  1. 在獨立桌面啟動待測程式，將其所有視窗（含對話框與彈出選單）合成為單一畫面並錄成 `recording.mp4`。
-  2. 讓 Agent 僅使用綁定於該桌面的背景視窗工具操作程式，每步皆附上畫面、對應像素座標的控制項清單與前幾步寫下的 `note`。
-  3. 驗證 Agent 明確宣告成功（`{"stop": true, "success": true}`）、影片可正常播放且非空白、控制項包含預期文字、步驟符合 rubric、畫面與 baseline 相符，以及可選的 `program_exits` 檢查。
-  4. 產出 `steps.mp4`、`trajectory.jsonl`、逐步截圖、差異圖與 `report.json`。首次搭配 `update_baseline=true` 錄製基準後，日後可用 `"replay"` 不靠模型確定性重播。
+```bash
+je_auto_control start-rest --port 9939
+```
 
-### 預設 CLI 模型後端
+啟動時會顯示存放權杖的檔案。只有你能讀取這個檔案，伺服器停止後就會刪除。
 
-回歸測試預設透過各模型官方 CLI 的非互動列印模式呼叫（各用其既有登入；設 `"via": "api"` 可改走 Anthropic／OpenAI API，或提供固定 `decisions` 完全不呼叫模型）：
+```bash
+TOKEN=$(cat ~/.je_auto_control/rest_server_9939.token)
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"actions": [["AC_write", {"write_string": "hello"}]]}' http://127.0.0.1:9939/execute
+```
 
-| `backend` | 執行指令 | 畫面傳遞方式 |
-|---|---|---|
-| `anthropic` *（預設）* | `claude -p`（Claude Code） | 透過 stdin 傳送圖片區塊，不開啟外部工具 |
-| `openai` | `codex exec` | 以 `--image` 於唯讀沙盒執行 |
-| `google` | `agy -p`（Antigravity CLI） | 以 plan 模式讀取圖片檔，禁止執行命令與寫檔 |
+也可以用 `--token` 或 `AC_TOKEN` 自己指定權杖。在瀏覽器中，`/dashboard` 顯示伺服器的狀態，`/docs` 列出所有端點。
 
-完整模式比較、限制與規格範例請見[背景桌面文件](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)。
+### TCP
 
----
-
-## 伺服器與生態整合
-
-所有伺服器預設皆綁定 `127.0.0.1`，須明確設定才會對外監聽。
-
-| 介面 | 啟動方式 | 說明 |
-|---|---|---|
-| **MCP 伺服器** | `je_auto_control_mcp`（stdio）／`AC_start_mcp_http_server` | 提供 836 個工具（`ac_*` 標準名稱與簡短別名），相容交握版 MCP（`2024-11-05`–`2025-11-25`）與無狀態 `2026-07-28`，支援 Bearer／RBAC 驗證、TLS、稽核日誌、限流、取消、外掛熱載入與 CI 假後端。 |
-| **REST API** | `je_auto_control start-rest` | Bearer／RBAC 驗證、依 IP 限流與鎖定、SQLite 稽核、`/metrics`、`/openapi.json`、`/docs` Swagger UI 與 `/dashboard`。 |
-| **TCP Socket 伺服器** | `je_auto_control start-server` | 預設埠 `9938`，採換行分隔 JSON 動作清單，連線須先完成 `AUTH <token>` 交握。 |
-| **pytest 外掛** | 安裝即自動註冊 | 提供測試 fixture 與 `pytest-bdd`／`behave` 的 Gherkin 步驟庫。 |
-| **語言伺服器（LSP）** | `python -m autocontrol_lsp.server` | 依即時指令表為動作 JSON 提供 `AC_*` 自動補全、懸停說明與診斷。 |
-| **遠端桌面** | `RemoteDesktopHost`／GUI | 支援 TCP、WebSocket、WebRTC，以及 TOTP、信任清單、TURN 與檔案／剪貼簿／音訊同步。 |
-
-### TCP Socket 伺服器驗證機制
-
-連線至 `je_auto_control start-server` 時，第一行必須送出 `AUTH <token>` 並收到 `AUTH_OK` 後才可執行指令（包含 `quit_server`）：
-
-- **伺服器 Token（關閉 RBAC）：** 依序採用 `--token`、`JE_AUTOCONTROL_SOCKET_TOKEN`，否則自動產生隨機 `secrets.token_urlsafe(32)` 並以僅擁有者可讀權限寫入 `~/.je_auto_control/socket_server_<port>.token`（`--token-file` 可覆寫，關機時刪除）。
-- **啟用 RBAC（`JE_AUTOCONTROL_RBAC_USERS`）：** 僅接受使用者個人 Token；執行動作須具備 `drive_input`，`quit_server` 須具備 `manage_hosts`。
-- **防暴力破解：** 驗證逾時 10 秒、每條連線最多嘗試 3 次、每來源位址每分鐘失敗 8 次即限流（合法 Token 永不被鎖定）。
-- **停用驗證：** `--no-auth`／`require_auth=False` 會記錄警告並回復無驗證模式。
-
-在 Python 中使用 `send_socket_command(...)` 會自動讀取 Token 並完成驗證：
+```bash
+je_auto_control start-server --port 9938
+```
 
 ```python
 import je_auto_control as ac
 
 print(ac.send_socket_command([["AC_screen_size"]], port=9938))
-ac.send_socket_command("quit_server", port=9938, token="<admin-token>")
+ac.send_socket_command("quit_server", port=9938)
 ```
 
-*（獨立 driver 執行檔不再預先提交於 repo；CI 會以 Nuitka 建置並附於 GitHub Release，本機亦可用 `python autocontrol_driver/build_driver.py` 建置。）*
+`send_socket_command` 會自己讀取權杖檔。用其他語言撰寫的用戶端要先送出 `AUTH <token>`，等到 `AUTH_OK` 後，再送出 JSON 流程與換行，
+然後逐行讀取，直到 `Return_Data_Over_JE` 為止。每個步驟回覆一個結果；結果本身含有換行時會占用多行。請看
+[Socket 章節](../../source/Zh/doc/socket_driver/socket_driver_doc.rst)。
 
-### MCP HTTP 行為重點
-
-- **可取消的工具呼叫：** 每次 `tools/call` 皆以 `mcp-…` 可停止執行運作。收到 `notifications/cancelled`（回傳 `-32800`）或 `ac_stop_execution` 時，會中止後續動作清單、喚醒輪詢與手勢延遲、終止 `ac_shell` 行程樹、關閉進行中的 HTTP socket，並停止等待耗時的影像／OCR／VLM／無障礙樹掃描。
-- **HTTP 資源訂閱：** `resources/subscribe` 綁定發起端的 `Mcp-Session-Id`，透過該 session 的常駐 `GET` SSE 串流推送 `notifications/resources/updated`（無串流開啟時丟棄，未帶 session 回傳 `-32600`）。無狀態 `2026-07-28` 用戶端改用 `subscriptions/listen`。
-- **視窗狀態工具：** `ac_window_minimize`、`ac_window_maximize` 與 `ac_window_restore` 成功時回傳視窗控制代碼，後端拒絕時回傳 `isError: true`。
-
----
-
-## 安全與權限強化
-
-| 機制 | 啟用方式 | 保護內容 |
-|---|---|---|
-| **套件載入閘道** | 預設開啟；透過 `JE_AUTOCONTROL_ALLOWED_PACKAGES`、`--allow-package` 或 `executor.allow_packages(...)` 核准 | 阻擋 `AC_add_package_to_executor`／`AC_add_package_to_callback_executor` 任意匯入未核准套件。 |
-| **RBAC 角色控制** | `JE_AUTOCONTROL_RBAC_USERS=<store.json>` | 於 REST、MCP HTTP 與 TCP Socket 以個人 Token 區分 `viewer`／`operator`／`admin`。`viewer` 僅具 `read_screen`；檔案、排程、診斷、USB、剪貼簿、歷史與 VLM 需 `read_data` 或 `drive_input`。 |
-| **路徑與環境變數限制** | `JE_AUTOCONTROL_MCP_PATH_ROOTS`、`JE_AUTOCONTROL_MCP_PATH_ROOTS_FROM_CLIENT=1`、`JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | 將 MCP 檔案路徑參數限制於核准目錄內，並限制 `ac_resolve_ref` 可讀取的 `env://` 變數名稱。 |
-| **動作檔簽章驗證** | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS=1` + `JE_AUTOCONTROL_ACTION_SIGNING_PUBLIC_KEY` | 執行動作檔前驗證 Ed25519 簽章側檔（私鑰僅保留於簽章端）。 |
-| **儲存動作雙重授權** | RBAC／MCP 下自動生效 | 排程、觸發器、Webhook、語音指令（`AC_voice_register`）與巨集（`AC_define_macro`）皆保留註冊者身分；執行時每步必須**註冊者與呼叫端同時具備權限**，且僅擁有者可重定義巨集。 |
-| **遠端下載目錄限制** | 預設開啟（`JE_AUTOCONTROL_REMOTE_DOWNLOAD_DIR`） | 將遠端桌面主機推送的檔案限制儲存於 `~/Downloads/AutoControl`。 |
-
----
-
-## 遠端桌面傳輸協定
-
-預設 TCP 傳輸採長度前綴封包、零額外依賴：
-
-1. **驗證：** 以 **HMAC-SHA256 挑戰／回應**交握開始，並支援 CIDR／IP 白名單。驗證中連線獨立受限（`max_pending_handshakes=8`、`auth_timeout=10 s`），不會占用 `max_clients` 檢視端名額。
-2. **影像串流：** JPEG 影格（或 H.264，落後檢視端每秒最多要求一次新關鍵影格以跳過遺失參考幀）經由共用「最新影格槽」派送，慢速用戶端只會跳格而不拖慢其他連線。
-3. **輸入白名單：** 檢視端 JSON 輸入經嚴格動作白名單驗證後才送入輸入包裝層。
+### 經由 HTTP 的 MCP
 
 ```python
-# 主機端（被控端）
-from je_auto_control import RemoteDesktopHost
+import je_auto_control as ac
 
-host = RemoteDesktopHost(
-    token="hunter2",
-    bind="127.0.0.1",
-    port=0,
-    fps=10,
-    quality=70,
-    ip_allowlist=["10.0.0.0/8", "192.168.1.100"],
-)
+server = ac.start_mcp_http_server(port=9940, auth_token="a long random token")
+```
+
+給無法自己啟動程式的代理程式使用。這個 Python 程式執行期間，伺服器才會運作。
+
+## 決定誰可以做什麼
+
+只有一個權杖時，拿到它的人什麼都能做。可以改為給每個人自己的權杖：
+
+```bash
+je_auto_control users --users users.json add alice --role operator
+JE_AUTOCONTROL_RBAC_USERS=users.json je_auto_control start-rest
+```
+
+| 角色 | 可以 |
+|---|---|
+| `viewer` | 查看畫面 |
+| `operator` | 另外可以讀取資料與操作 |
+| `admin` | 另外可以管理使用者與伺服器、讀取稽核紀錄與簽署流程 |
+
+新使用者的權杖只會顯示一次。這適用於 REST、TCP 與經由 HTTP 的 MCP，啟用後共用的權杖就不能使用。排程、觸發條件與巨集沿用建立者的權限，
+建立者仍具有該權限時才會執行。
+
+## 設定更多限制
+
+| 要做的事 | 使用 |
+|---|---|
+| 允許流程載入某個 Python 套件 | `--allow-package NAME` 或 `JE_AUTOCONTROL_ALLOWED_PACKAGES`；預設全部不允許 |
+| 把代理程式限制在特定資料夾 | `JE_AUTOCONTROL_MCP_PATH_ROOTS` |
+| 代理程式要造成改變前先詢問 | `JE_AUTOCONTROL_MCP_CONFIRM_DESTRUCTIVE=1` |
+| 記錄代理程式做過的事 | `JE_AUTOCONTROL_MCP_AUDIT=calls.jsonl` |
+| 只執行你簽署過的流程 | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS=1`，並提供公開金鑰 |
+
+完整清單請看[設定](setup.md#設定)；回報安全問題的方式請看 [SECURITY.md](../../../SECURITY.md)。
+
+## 遠端桌面
+
+一台電腦分享畫面，另一台查看並控制它：
+
+```python
+# 被控制的電腦
+import je_auto_control as ac
+
+host = ac.RemoteDesktopHost(token="a long random token", bind="0.0.0.0", port=9950)
 host.start()
-print("監聽埠：", host.port, "連線檢視端：", host.connected_clients)
 ```
 
 ```python
-# 檢視端（控制端）
-from je_auto_control import RemoteDesktopViewer
+# 另一台電腦
+from pathlib import Path
+import je_auto_control as ac
 
-viewer = RemoteDesktopViewer(
-    host="10.0.0.5",
-    port=51234,
-    token="hunter2",
-    on_frame=lambda jpeg: ...,
-)
+viewer = ac.RemoteDesktopViewer(host="192.168.1.20", port=9950, token="a long random token",
+                                on_frame=Path("screen.jpg").write_bytes)
 viewer.connect()
 viewer.send_input({"action": "mouse_move", "x": 100, "y": 200})
 viewer.disconnect()
 ```
 
----
+`0.0.0.0` 讓其他電腦可以連線。權杖本身不會送出，但除非傳入 `ssl_context`，畫面與輸入並未加密。`ip_allowlist` 限制誰可以連線，
+`totp_secret` 會另外要求一次性驗證碼。檔案、剪貼簿與聲音也能分享。
 
-## 專案識別資訊
+視窗的「遠端桌面」頁不需要寫程式就能做到同樣的事。安裝 `[webrtc]` 後，也可以跨路由器連線，並分享 USB 裝置。
 
-- **專案名稱：** AutoControl
-- **程式碼庫：** `Integration-Automation/AutoControlGUI`
-- **Python 套件 / PyPI：** `je_auto_control`
-- **MCP 指令：** `je_auto_control_mcp`
+## pytest、BDD 與編輯器
+
+- **pytest** 會自動找到 AutoControl 的外掛。`autocontrol` fixture 就是這個函式庫；標記為 `@pytest.mark.autocontrol` 的測試失敗時，
+  會在 `autocontrol_screenshots` 留下畫面。`pytest-bdd` 與 `behave` 的步驟請看
+  [`26_pytest_plugin_and_bdd.py`](../../../examples/26_pytest_plugin_and_bdd.py)。
+- **編輯器**可以透過[語言伺服器](../../../autocontrol-lsp/README.md)補全與檢查 JSON 檔中的 `AC_*` 指令。
+- **瀏覽器**：只需要操作網頁時，[WebRunner](https://github.com/Jeffrey-Automations/WebRunner) 是更合適的工具。`AC_open_path` 與
+  受管理的瀏覽器都使用它。

@@ -1,46 +1,36 @@
-# Why should we follow this guidelines
-> * Following these guidelines helps to communicate that you respect the time of the developers managing and developing this open source project. 
-> * In return, they should reciprocate that respect in addressing your issue, assessing changes, and helping you finalize your pull requests.
+# Contributing
 
-## Ground Rules
-> * Ensure cross-platform compatibility for every change that's accepted. Windows, Mac, Ubuntu Linux.
-> * Keep feature versions as small as possible, preferably one new feature per version.
-> * Make sure all tests pass and CI/CD pipelines pass.
+Bug reports, translations, corrections, examples and features are all welcome.
 
-## What you can do in this repo
-> * Doc translate, renew, improving,etc.
-> * Feature requests or writing new feature etc.
-> * Submitting the bug reports, bug fix etc.
-> * Sharing this repo like blog or stackoverflow even Facebook and Twitter .
+## Report a bug
 
-## Getting started
-> * Create you own fork repo.
-> * Edit code on you own repo.
-> * Make sure all tests pass and CI/CD pipelines pass.
-> * Open pull request.
+Open an [issue](https://github.com/Jeffrey-Automations/AutoControlGUI/issues) that says:
 
-> * As a rule of thumb, changes are obvious fixes if they do not introduce any new functionality or creative thinking. As long as the change does not affect functionality, some likely examples include the following:
->> * Spelling / grammar fixes
->> * Typo correction, white space and formatting changes
->> * Comment clean up
->> * Bug fixes that change default return values or error codes stored in constants
->> * Adding logging messages or debugging output
->> * Changes to ‘metadata’ files like Gemfile, .gitignore, build scripts, etc.
->> * Moving source files from one directory or package to another
+1. which versions of Python and AutoControl you use,
+2. which operating system and processor,
+3. what you did,
+4. what you expected,
+5. what happened instead.
 
-## How to report a bug
-> * If you find a security vulnerability, do NOT open an issue. Email instead.
+`je_auto_control failure-bundle bug.zip --error "what happened"` collects most of this, with secrets removed. Look
+through the file before you attach it: it contains a picture of your screen unless you add `--no-screenshot`.
 
-> *  When filing an issue, make sure to answer these five questions:
->> * What version of python are you using (python version)?
->> * What operating system and processor architecture are you using?
->> * What did you do?
->> * What did you expect to see?
->> * What did you see instead?
->> * General questions should go to discord instead.
+Do not open an issue for a security problem. Report it privately, as [SECURITY.md](SECURITY.md) describes.
 
-## How to suggest a feature 
-> * Pen an issue on our issues list on GitHub which describes the feature you would like to see, why you need it, and how it should work.
+## Suggest a feature
 
-## Code review process
-> * If all tests pass we will check code on every week Sa and Su day
+Open an issue that says what you would like to do, why, and how it should work.
+
+## Change something
+
+1. Fork the repository and clone your fork.
+2. Set up as in [Development](docs/guides/en/development.md), which also has the rules CI checks.
+3. Keep the change to one thing, and make sure it works on Windows, macOS and Linux.
+4. Add a test for what you changed, and run the tests that belong to it.
+5. Update the documents that describe it: the three READMEs, the guides and the manual say the same.
+6. Open a pull request that says what the change does and why.
+
+A pull request that only corrects spelling, comments, logging or formatting needs no test. Reviews usually happen at
+the weekend, once CI has passed.
+
+Everybody is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).

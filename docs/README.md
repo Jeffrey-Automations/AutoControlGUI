@@ -1,52 +1,45 @@
-# AutoControl Documentation
+# AutoControl documentation
 
-Start with the [project README](../README.md) for a quick overview, installation, and your first example.
+New here? Read the [README](../README.md) first ([繁體中文](../README/README_zh-TW.md) ·
+[简体中文](../README/README_zh-CN.md)).
 
-## Choose your path
+## Guides
 
-- **New to AutoControl?** Start with [Installation & configuration](guides/en/setup.md) and [Automation usage](guides/en/usage.md), then try runnable scripts in [examples/](../examples/README.md).
-- **Connecting AI agents or MCP?** Read [Agents & integrations](guides/en/integrations.md) and the [AI agent guide](../AI.md).
-- **Running managed tasks & verification?** Read [Managed agent tasks](AGENT_TASKS.md) and [Completion evidence & handoffs](guides/en/evidence.md).
-- **Deploying to production or CI?** Check the [Capability matrix](CAPABILITY_MATRIX.md), [API lifecycle](API_LIFECYCLE.md), and [Running in CI](source/getting_started/run_in_ci.rst).
-- **Contributing or reading internals?** See [Development & resources](guides/en/development.md) and the module map in [architecture_explore.md](../architecture_explore.md).
-
----
-
-## User guides (multilingual)
-
-| Topic | English | 繁體中文 | 简体中文 |
+| | English | 繁體中文 | 简体中文 |
 |---|---|---|---|
-| Installation & configuration | [setup.md](guides/en/setup.md) | [setup.md](guides/zh-TW/setup.md) | [setup.md](guides/zh-CN/setup.md) |
-| Automation usage | [usage.md](guides/en/usage.md) | [usage.md](guides/zh-TW/usage.md) | [usage.md](guides/zh-CN/usage.md) |
-| Agents & integrations | [integrations.md](guides/en/integrations.md) | [integrations.md](guides/zh-TW/integrations.md) | [integrations.md](guides/zh-CN/integrations.md) |
-| Completion evidence & handoffs | [evidence.md](guides/en/evidence.md) | [evidence.md](guides/zh-TW/evidence.md) | [evidence.md](guides/zh-CN/evidence.md) |
-| Development & resources | [development.md](guides/en/development.md) | [development.md](guides/zh-TW/development.md) | [development.md](guides/zh-CN/development.md) |
-| Historical implementation notes | [implementation-notes.md](guides/en/implementation-notes.md) | [implementation-notes.md](guides/zh-TW/implementation-notes.md) | [implementation-notes.md](guides/zh-CN/implementation-notes.md) |
+| Installation and configuration | [Read](guides/en/setup.md) | [閱讀](guides/zh-TW/setup.md) | [阅读](guides/zh-CN/setup.md) |
+| Using AutoControl | [Read](guides/en/usage.md) | [閱讀](guides/zh-TW/usage.md) | [阅读](guides/zh-CN/usage.md) |
+| Agents and integrations | [Read](guides/en/integrations.md) | [閱讀](guides/zh-TW/integrations.md) | [阅读](guides/zh-CN/integrations.md) |
+| Development | [Read](guides/en/development.md) | [閱讀](guides/zh-TW/development.md) | [阅读](guides/zh-CN/development.md) |
 
----
+[The manual](https://autocontrol.readthedocs.io/en/latest/) describes every feature in detail, in English and Chinese.
+Its source is in [`docs/source`](source/index.rst). The [examples](../examples/README.md) are scripts to run and
+change.
 
-## Reference & technical contracts
+## Agent tasks
 
-| Document | Purpose |
-|---|---|
-| [Capability matrix](CAPABILITY_MATRIX.md) | Stability tiers and per-platform CI verification status |
-| [API lifecycle](API_LIFECYCLE.md) | Semantic versioning guarantees, wire formats, and compatibility notes |
-| [Managed agent tasks](AGENT_TASKS.md) | Task lifecycle, workflows, skills, triggers, human takeover, and recovery |
-| [Process-memory & observation contract](process_memory_contract.md) | Windows capability routing, attested process-memory/UIA/service observation contracts |
-| [Media retirement contract](media_retirement_contract.md) | Resource ownership and teardown guarantees for audio, recording, LAN, and WebRTC |
-| [Windows automation architecture](windows_automation_architecture.md) | Target design for the consolidated Windows platform layer |
-| [Sphinx manual & API source](source/index.rst) | Full ReadTheDocs documentation source (English & 中文) |
+For tasks that survive a restart, wait for a person or run on several computers.
 
----
+- [Managed agent tasks](AGENT_TASKS.md): tasks, workflows, skills, triggers and recovery
+- Proving that a stopped task was completed: [English](guides/en/evidence.md) ·
+  [繁體中文](guides/zh-TW/evidence.md) · [简体中文](guides/zh-CN/evidence.md)
+- [AutoControl for AI agents](../AI.md): advice for the agent itself
 
-## Project tracking & sub-projects
+## Reference
 
-- [Examples](../examples/README.md) — Self-contained runnable Python examples
-- [Update log](updates/README.md) — Monthly log of completed changes and decisions
-- [Current progress](../Progress.md) — Open tasks and pending native acceptance items
-- [Browser extension](../browser-extension/README.md) — Manifest V3 web action recorder
-- [Language server (LSP)](../autocontrol-lsp/README.md) — Editor completion & diagnostics for `AC_*` JSON files
-- [Self-healing benchmark](../benchmarks/self_healing/README.md) — Fixed-frame locator evaluation dataset & metrics
-- [Android device-side helper](../native/android_helper/README.md) — On-device input fencing and settlement helper
-- [Linux owner service](../native/owner_service/README.md) — Optional root-installed cgroup v2 helper containment
-- [Native memory & UIA fixtures](../test/fixtures/native_memory/README.md) — Diagnostic C fixtures for Windows observation tests
+- [Capability matrix](CAPABILITY_MATRIX.md): how stable each part is and where it is tested
+- [API lifecycle](API_LIFECYCLE.md): what may change between versions
+- [Changelog](../CHANGELOG.md) and [update log](updates/README.md): what changed, and why
+
+## For contributors
+
+- [Contributing](../CONTRIBUTING.md), [architecture](../architecture.md), [module map](../architecture_explore.md) and
+  [open work](../Progress.md)
+- Contracts: [process memory and observation](process_memory_contract.md),
+  [releasing media](media_retirement_contract.md), [Windows automation](windows_automation_architecture.md)
+- Earlier implementation notes: [English](guides/en/implementation-notes.md) ·
+  [繁體中文](guides/zh-TW/implementation-notes.md) · [简体中文](guides/zh-CN/implementation-notes.md)
+- Parts with a README of their own: [browser extension](../browser-extension/README.md),
+  [language server](../autocontrol-lsp/README.md), [self-healing benchmark](../benchmarks/self_healing/README.md),
+  [Android helper](../native/android_helper/README.md), [Linux owner service](../native/owner_service/README.md),
+  [Windows observation fixtures](../test/fixtures/native_memory/README.md)
