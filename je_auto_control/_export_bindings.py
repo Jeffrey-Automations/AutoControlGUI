@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '19a899ac7ebdddf25287dbdcd3a1230089cf420d1b930a25c4a7e1ead9e530d7'
+PUBLIC_ORDER_SHA256 = '6cfa2fb906588f28d1862747c2d2b4640bfdf58717d9e5292cfe29455825c4c9'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -271,6 +271,7 @@ _UTILS_SOFT_ASSERT = 'je_auto_control.utils.soft_assert'
 _UTILS_SSE_CLIENT = 'je_auto_control.utils.sse_client'
 _UTILS_SSIM = 'je_auto_control.utils.ssim'
 _UTILS_STATE_MACHINE = 'je_auto_control.utils.state_machine'
+_UTILS_STATE_PAGE = 'je_auto_control.utils.state_page'
 _UTILS_STATS = 'je_auto_control.utils.stats'
 _UTILS_STEP_REPAIR = 'je_auto_control.utils.step_repair'
 _UTILS_STEP_TIMELINE = 'je_auto_control.utils.step_timeline'
@@ -1461,10 +1462,16 @@ EXPORTS: dict[str, ExportBinding] = {
     'plan_lock_session': AttributeBinding(_UTILS_LOCK_SESSION, 'plan_lock_session'),
     'wait_for_unlock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_unlock'),
     'BackgroundDesktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktop'),
+    'BackgroundDesktopBusy': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopBusy'),
     'BackgroundDesktopError': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopError'),
     'BackgroundDesktopTimeout': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopTimeout'),
     'background_capture': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_capture'),
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
+    'background_state': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_state'),
+    'background_wait': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_wait'),
+    'StatePageError': AttributeBinding(_UTILS_STATE_PAGE, 'StatePageError'),
+    'StatePublisher': AttributeBinding(_UTILS_STATE_PAGE, 'StatePublisher'),
+    'publish_state': AttributeBinding(_UTILS_STATE_PAGE, 'publish_state'),
     'background_controls': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_controls'),
     'background_desktop_support': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_desktop_support'),
     'background_invoke': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_invoke'),
@@ -1472,7 +1479,6 @@ EXPORTS: dict[str, ExportBinding] = {
     'background_press_key': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_press_key'),
     'background_set_text': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_set_text'),
     'background_type': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_type'),
-    'background_wait': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_wait'),
     'background_windows': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_windows'),
     'close_background_desktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'close_background_desktop'),
     'list_background_desktops': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'list_background_desktops'),

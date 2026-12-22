@@ -49,10 +49,14 @@ def _describe(element: Any, depth: int, origin: Tuple[int, int], uia: Any,
     x, y = bounds.left - origin[0], bounds.top - origin[1]
     width, height = bounds.right - bounds.left, bounds.bottom - bounds.top
     control_type = int(element.CurrentControlType or 0)
-    return {"depth": depth, "role": CONTROL_TYPES.get(control_type, f"control_type_{control_type}"),
-            "name": element.CurrentName or "", "value": _value_of(element, uia, errors),
-            "automation_id": element.CurrentAutomationId or "", "enabled": bool(element.CurrentIsEnabled),
-            "rect": [x, y, width, height], "center": [x + width // 2, y + height // 2]}
+    password = bool(element.CurrentIsPassword)
+    described = {"depth": depth, "role": CONTROL_TYPES.get(control_type, f"control_type_{control_type}"),
+                 "name": element.CurrentName or "", "value": None if password else _value_of(element, uia, errors),
+                 "automation_id": element.CurrentAutomationId or "", "enabled": bool(element.CurrentIsEnabled),
+                 "rect": [x, y, width, height], "center": [x + width // 2, y + height // 2]}
+    if password:                                    # said only of the few that are, and never what is in one
+        described["password"] = True
+    return described
 
 
 def _automation() -> Tuple[Any, Any, Tuple[Type[BaseException], ...]]:

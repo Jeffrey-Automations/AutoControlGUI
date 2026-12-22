@@ -25,12 +25,12 @@ import re
 import shutil
 import subprocess  # nosec B404  # reason: list2cmdline only, to quote an argv list for CreateProcessW
 import sys
-import tempfile
 import threading
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from je_auto_control.utils.background_desktop._slots import MachineSlot, require_slot
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S, wait_for_window
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.exception.exceptions import AutoControlException
@@ -66,11 +66,11 @@ def _program_machine(program: str) -> int:
     return _inject.image_machine(program if os.path.dirname(program) else shutil.which(program))
 
 
-def _launch_environment(machine: int) -> Any:
-    """The environment block a launched program gets (the Vulkan layer enabled), or ``None`` to inherit."""
+def _launch_environment(machine: int, extra: Mapping[str, str]) -> Tuple[Any, bool]:
+    """The environment block a launched program gets, ``extra`` in it, and whether it enables the Vulkan layer."""
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer
-    environment = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows(), machine)
-    return None if environment is None else _vk_layer.environment_block(environment)
+    layered = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows(), machine)
+    return _vk_layer.environment_block({**(layered or os.environ), **extra}), layered is not None
 
 
 def _checked_name(name: Optional[str]) -> str:
@@ -125,6 +125,8 @@ class BackgroundDesktop:
     _processes: Dict[int, Any]
     _closed: bool
     _woke_display: bool
+    _slot: MachineSlot
+    _states: Any
 
     def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
         """On Linux a session is an Xvfb display of its own (``XvfbDesktop``)."""
@@ -154,8 +156,15 @@ class BackgroundDesktop:
         from je_auto_control.utils.background_desktop._chromium import ChromiumRoutes
         self._chromium = ChromiumRoutes()
         self._closed = self._woke_display = False
+        from je_auto_control.utils.background_desktop._states import ProgramStates
+        self._states = ProgramStates(self._runs_here)
         self._handle = self._parker = None
-        self._open_place()
+        self._slot = require_slot()
+        try:
+            self._open_place()
+        except BaseException:
+            self._slot.release()
+            raise
         autocontrol_logger.info("background desktop %s opened (%s)", self.name, mode)
         if wake_display and self._parker is not None:
             self._wake_if_dark()
@@ -228,25 +237,31 @@ class BackgroundDesktop:
             cleaned, pages, profile = self._chromium_argv(cleaned)
         elif electron:
             cleaned = self._electron_argv(cleaned)
-        info = self._created(cleaned, cwd)
-        self._start(cleaned[0], info, pictured_inside=not (chromium or electron))
+        page = self._states.new_page()
+        try:
+            info = self._created(cleaned, cwd, page.environment if page is not None else {})
+            self._start(cleaned[0], info, pictured_inside=not (chromium or electron))
+        except BaseException:
+            if page is not None:
+                page.close()
+            raise
         with self._lock:
             self._processes[int(info.dwProcessId)] = info.hProcess
+        self._states.launched(int(info.dwProcessId), page)
         if chromium:
             self._thread.call(self._chromium.open_pages, profile, pages)
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
-    def _created(self, cleaned: List[str], cwd: Optional[str]) -> Any:
+    def _created(self, cleaned: List[str], cwd: Optional[str], extra: Mapping[str, str]) -> Any:
         """The program made, suspended, on this desktop, with the environment launched programs get."""
         from je_auto_control.utils.background_desktop import _win32
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
-        flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW
+        flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW | _win32.CREATE_UNICODE_ENVIRONMENT
         machine = _program_machine(cleaned[0])
-        environment = _launch_environment(machine)
-        if environment is not None:
-            flags |= _win32.CREATE_UNICODE_ENVIRONMENT
+        environment, layered = _launch_environment(machine, extra)
+        if layered:
             family = machine == 0xAA64
             if family not in self._held_layers:
                 from je_auto_control.utils.background_desktop import _vk_layer
@@ -346,7 +361,8 @@ class BackgroundDesktop:
         Without a profile of its own a Chromium browser hands the request to the one the user already
         has open, which then opens it in a window on the user's screen, and the launched process exits.
         """
-        folder = tempfile.mkdtemp(prefix="autocontrol-chromium-")
+        from je_auto_control.utils.background_desktop._folders import new_folder
+        folder = new_folder("chromium")
         with self._lock:
             self._profiles.append(folder)
         return folder
@@ -465,6 +481,22 @@ class BackgroundDesktop:
             self._api.kernel32.CloseHandle(handle)
         return bool(member.value)
 
+    def _runs_here(self, pid: int) -> bool:
+        """Whether a process belongs to this session and still runs."""
+        from je_auto_control.utils.background_desktop._folders import process_running
+        return self._in_job(pid) and process_running(pid)
+
+    def state(self, expect: Optional[Mapping[str, Any]] = None, timeout: float = DEFAULT_WAIT_S, poll: float = 0.1,
+              program: Optional[int] = None) -> Any:
+        """The state a program launched here publishes about itself (``je_auto_control.publish_state``).
+
+        ``expect`` waits until those fields hold those values. ``program`` is the pid a launch returned,
+        for when several programs here publish. Returns a
+        :class:`~je_auto_control.utils.state_page.page.PageState`.
+        """
+        self._check_open()
+        return self._states.wait(expect, program, timeout, poll) if expect else self._states.read(program)
+
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
         return self._thread.call(self._chromium.click, self._resolve(window), int(x), int(y), str(button),
@@ -526,8 +558,9 @@ class BackgroundDesktop:
         self._api.kernel32.TerminateJobObject(self._job, 1)
         ended = self._thread.stop()
         for step in (self._stop_parker, self._inside.close, self._release_layers, self._release_programs,
-                     self._remove_profiles):
+                     self._remove_profiles, self._states.close):
             self._take_step(step)
+        self._slot.release()
         if ended:
             self._release_place()
         else:

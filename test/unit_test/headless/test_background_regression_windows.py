@@ -16,12 +16,12 @@ import pytest
 from PIL import Image
 
 from je_auto_control.utils.agent.agent_loop import AgentBackend, FakeAgentBackend
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.background_regression import (
     BackgroundRegressionError, load_spec, run_background_regression,
 )
-from je_auto_control.utils.background_regression.driver import BackgroundTools
-from je_auto_control.utils.background_regression.program_view import CLOSED_PAPER, ProgramView
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop.program_view import CLOSED_PAPER, ProgramView
+from je_auto_control.utils.background_desktop.window_tools import BackgroundTools
 from je_auto_control.utils.background_regression.recorder import _fitted
 
 _RED, _BLUE, _GREEN = (200, 0, 0), (0, 0, 200), (0, 200, 0)
@@ -175,9 +175,9 @@ def test_input_and_reads_are_refused_outside_the_program():
     program = _Program(_stranger(), _main())
     view, tools = _tools(program)
     view.picture(shown=True)
-    with pytest.raises(BackgroundRegressionError, match="not a window of the program"):
+    with pytest.raises(BackgroundDesktopError, match="not a window of the program"):
         tools("AC_background_desktop_capture", {"window": 9})
-    with pytest.raises(BackgroundRegressionError, match="not a window of the program"):
+    with pytest.raises(BackgroundDesktopError, match="not a window of the program"):
         tools("AC_background_desktop_key", {"key": "a", "window": "Someone"})
     assert program.calls == []
 
@@ -194,7 +194,7 @@ def test_the_main_window_closing_is_followed_and_a_closed_program_says_so():
     assert closed.closed
     assert not closed.blank
     assert closed.image.getpixel((0, 0)) == CLOSED_PAPER
-    with pytest.raises(BackgroundRegressionError, match="windows are closed"):
+    with pytest.raises(BackgroundDesktopError, match="windows are closed"):
         tools("AC_background_desktop_click", {"x": 1, "y": 1})
 
 

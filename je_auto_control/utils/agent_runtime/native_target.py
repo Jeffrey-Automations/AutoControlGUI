@@ -91,7 +91,7 @@ class NativeDesktopTarget:
             kind = self._profile.kind
         else:
             kind = "desktop" if spec.target == "local-desktop" else ""
-        if kind in {"browser", "desktop"}:
+        if kind in {"browser", "desktop", "background_desktop"}:
             connected = self._channel is not None and not self._channel.retired
             require_context_continuity(spec, receipts, connected, kind=kind)
 
@@ -286,7 +286,7 @@ class NativeDesktopTarget:
     def cleanup(self) -> None:
         """Reap native calls and release only host-recorded keys/buttons before input transfer."""
         channel = self._channel
-        self._cleanup_browser(channel)
+        self._settle_helper(channel)
         if not self._ledger.empty:
             if channel is None or channel.retired:
                 channel = self._launch(lambda: None)
@@ -306,7 +306,8 @@ class NativeDesktopTarget:
             self._resource.close()
             self._resource = None
 
-    def _cleanup_browser(self, channel: HelperChannel | None) -> None:
+    def _settle_helper(self, channel: HelperChannel | None) -> None:
+        """Let a live helper put away what it opened before its process ends; only the browser's has any."""
         if (self._profile is not None and self._profile.kind == "browser"
                 and channel is not None and not channel.retired):
             channel.request("cleanup", self._ledger.snapshot(), timeout=3, check=lambda: None,

@@ -47,6 +47,14 @@ def ac_wait(session: str, window: Any = None, gone: Any = False, control_text: O
     return sessions.background_wait(session, window, bool(gone), control_text, float(timeout), float(poll))
 
 
+def ac_state(session: str, expect: Any = None, timeout: Any = DEFAULT_WAIT_S, poll: Any = 0.1,
+             program: Any = None) -> Dict[str, Any]:
+    """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``
+    waits until those fields hold those values."""
+    return sessions.background_state(session, expect or None, float(timeout), float(poll),
+                                     None if program in (None, "") else int(program))
+
+
 def ac_capture(session: str, window: Any = None, file_path: Optional[str] = None,
                include_image: Any = False) -> Dict[str, Any]:
     """``AC_background_desktop_capture``: one window's picture, saved and/or base64-encoded."""
@@ -94,6 +102,7 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_launch": ac_launch,
         "AC_background_desktop_windows": ac_windows,
         "AC_background_desktop_wait": ac_wait,
+        "AC_background_desktop_state": ac_state,
         "AC_background_desktop_capture": ac_capture,
         "AC_background_desktop_click": ac_click,
         "AC_background_desktop_type": ac_type,

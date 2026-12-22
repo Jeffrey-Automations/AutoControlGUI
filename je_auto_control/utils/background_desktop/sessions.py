@@ -11,7 +11,7 @@ import io
 import itertools
 import os
 import threading
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
@@ -20,7 +20,7 @@ from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
-#: How many background desktops may be open at once.
+#: How many background desktops one process may keep open; :mod:`._slots` counts the whole machine's.
 MAX_SESSIONS = 8
 
 _sessions: Dict[str, BackgroundDesktop] = {}
@@ -126,6 +126,19 @@ def background_wait(session: str, window: Any = None, gone: bool = False, contro
     """Wait until a window shows and answers (``gone``: no longer shows), or one of its controls holds
     ``control_text``; what was found, or :class:`BackgroundDesktopTimeout` after ``timeout`` seconds."""
     return _session(session).wait_window(window, gone, control_text, timeout, poll)
+
+
+def background_state(session: str, expect: Optional[Mapping[str, Any]] = None, timeout: float = DEFAULT_WAIT_S,
+                     poll: float = 0.1, program: Optional[int] = None) -> Dict[str, Any]:
+    """The state a launched program publishes about itself (:func:`~je_auto_control.publish_state`).
+
+    ``expect`` (``{"screen": "map"}``) waits until those fields hold exactly those values, for at most
+    ``timeout`` seconds. ``program`` is the pid its launch returned, for when several here publish. Returns
+    ``{"schema", "version", "revision", "program", "fields"}``; ``revision`` grows with every change.
+    """
+    if expect is not None and not isinstance(expect, Mapping):
+        raise BackgroundDesktopError("expect is an object of state fields and the values to wait for")
+    return _session(session).state(expect, timeout, poll, program).to_dict()
 
 
 def background_capture(session: str, window: Any = None, file_path: Optional[str] = None,

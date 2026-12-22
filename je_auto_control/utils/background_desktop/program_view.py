@@ -1,11 +1,11 @@
-"""The program under test as one picture: its windows on the run's desktop, composed, driven where they show.
+"""A program as one picture: its windows on a background desktop, composed, driven where they show.
 
-A program shows more than one window: dialogs, menus, owned windows. A run
-pictures, films and drives them together:
+A program shows more than one window: dialogs, menus, owned windows. A regression
+run and a managed task picture and drive them together:
 
-* **Which windows.** Only those of the program the run launched: on Windows
+* **Which windows.** Only those of the program that was launched: on Windows
   the processes of the desktop's job (``BackgroundDesktop.program_windows``),
-  on Linux the windows of the run's own Xvfb display. A window of any other
+  on Linux the windows of the session's own Xvfb display. A window of any other
   process is never pictured or touched. The input method's own windows and
   minimized ones are left out.
 * **The frame.** The picture's frame is the main window's rectangle, grown to
@@ -33,7 +33,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -189,7 +189,7 @@ class ProgramView:
     def main(self) -> Dict[str, Any]:
         """The window the run follows now (the first one found, until it closes)."""
         if self._main is None:
-            raise BackgroundRegressionError("the program's window has not been found yet")
+            raise BackgroundDesktopError("the program's window has not been found yet")
         return self._main
 
     def _current(self) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -200,7 +200,7 @@ class ProgramView:
             main = next((window for window in listed if window.get("window") == handle), None)
             if main is None and listed and handle is not None:
                 main = title_match(listed, self._wanted) or title_match(listed, None) or listed[0]
-                autocontrol_logger.info(f"background regression: window {handle} closed; following "
+                autocontrol_logger.info(f"background desktop: window {handle} closed; following "
                                         f"{main.get('window')} {main.get('title')!r}")
                 self.followed.append({"window": main.get("window"), "title": main.get("title")})
             if main is not None:
@@ -263,7 +263,7 @@ class ProgramView:
         try:
             return self._desktop.capture(window.get("window"))
         except _WINDOW_ERRORS as error:
-            autocontrol_logger.debug(f"background regression: window {window.get('window')} gave no picture: "
+            autocontrol_logger.debug(f"background desktop: window {window.get('window')} gave no picture: "
                                      f"{error!r}")
             return None
 
@@ -284,7 +284,7 @@ class ProgramView:
             shot = self._shot(window)
             if shot is None:
                 if window is main:
-                    raise BackgroundRegressionError(f"the program's window {main.get('window')} gave no picture")
+                    raise BackgroundDesktopError(f"the program's window {main.get('window')} gave no picture")
                 continue
             rect = rect_of(window)
             canvas.paste(shot.image.convert("RGB"), (rect.left - frame.left, rect.top - frame.top))
@@ -297,7 +297,7 @@ class ProgramView:
     def _open(self) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         main, listed = self._current()
         if main is None:
-            raise BackgroundRegressionError("the program's windows are closed: there is nothing to act on")
+            raise BackgroundDesktopError("the program's windows are closed: there is nothing to act on")
         return main, listed
 
     def _picture_frame(self, main: Dict[str, Any], listed: Sequence[Dict[str, Any]]) -> Frame:
@@ -319,7 +319,7 @@ class ProgramView:
             rect = rect_of(window)
             if _takes_clicks(window) and rect.contains(*point):
                 return int(window["window"]), point[0] - rect.left, point[1] - rect.top
-        raise BackgroundRegressionError(f"({x}, {y}) is on no window of the program in the picture "
+        raise BackgroundDesktopError(f"({x}, {y}) is on no window of the program in the picture "
                                         f"({frame.width}x{frame.height})")
 
     def keyboard(self) -> int:
@@ -343,7 +343,7 @@ class ProgramView:
             for entry in listed:
                 if needle in str(entry.get("title") or "").casefold():
                     return int(entry["window"])
-        raise BackgroundRegressionError(f"{window!r} is not a window of the program under test")
+        raise BackgroundDesktopError(f"{window!r} is not a window of the program")
 
     def act_at(self, act: Callable[..., Dict[str, Any]], x: int, y: int, *rest: Any) -> Dict[str, Any]:
         """Run ``act(window, x, y, *rest)`` on the window shown at ``(x, y)``, at that point of its picture."""

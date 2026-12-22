@@ -8,12 +8,15 @@ from typing import Any, Mapping
 
 from .errors import AgentEffectUnknown, AgentObservationStale
 from . import semantic_target
+from .background_desktop_native_target import NativeBackgroundDesktopTarget
 from .service_observation import SERVICE_TOOLS, ServiceObservation, ServiceReceipt
 from .service_target import ServiceTarget
 
 
 def fingerprint(target: Any, observation: Mapping[str, Any]) -> str:
     """Exclude service capture metadata without weakening semantic source requirements."""
+    if isinstance(target, NativeBackgroundDesktopTarget):
+        return semantic_target.fingerprint(target, target.grounding(observation))
     if not isinstance(target, ServiceTarget):
         return semantic_target.fingerprint(target, observation)
     value = ServiceObservation.from_dict(observation).grounding()
@@ -34,6 +37,8 @@ def observe(target: Any) -> dict[str, Any]:
 
 def grounding_details(target: Any, observation: Mapping[str, Any], observation_id: str) -> dict[str, Any]:
     """Pin service command evidence to the actual host-selected source contract."""
+    if isinstance(target, NativeBackgroundDesktopTarget):
+        return {"observation_id": observation_id, "fingerprint": fingerprint(target, observation)}
     if not isinstance(target, ServiceTarget):
         return semantic_target.grounding_details(target, observation, observation_id)
     return {"observation_id": observation_id, "fingerprint": fingerprint(target, observation),

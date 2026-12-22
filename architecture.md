@@ -869,6 +869,8 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
 AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
   → utils/background_desktop/sessions (sessions kept open by name; closed at exit); _wait waits for a
     window that answers, or for a control's text
+  → launch: a state page of the program's own in its environment (utils/state_page: publisher.py or ac_state_page.h
+    in the program, page.py here; sequence + CRC-32); _states reads it while the process that wrote it runs
   → BackgroundDesktop(mode): a job object for what it launches, and
       hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
       offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows
@@ -895,6 +897,17 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     x86/x64, ac_hook_portable.c's virtual/import tables on ARM64, whose layer is in native/arm64/)
 ```
 
+A managed task on a `background_desktop` profile goes the same way, one process and one desktop each:
+
+```
+AgentRuntime → target_factory → NativeBackgroundDesktopTarget (host: a lock per profile, not the user's input lock)
+  → helper process background_desktop_worker → BackgroundDesktopTarget
+  → BackgroundDesktop("hidden") → the profile's program → ProgramView + BackgroundTools (window_tools)
+  → every action under watch_noninterference(); `disturbed` is an unknown effect
+utils/background_desktop/_slots counts open desktops across processes (lock files the system frees);
+_guardian ends an Xvfb session's processes when its owner is killed (Windows: the job object does)
+```
+
 A regression run goes the same way on a desktop of its own:
 
 ```
@@ -907,7 +920,7 @@ run_background_regression | AC_background_regression | ac_background_regression 
         there, keys to an open dialog; the main window followed when it closes, and a closed
         program's picture says so (actions refused as step errors, the run goes on)
       recorder.WindowRecorder: capture that picture from the desktop, real-time paced → recording.mp4
-      AgentLoop(backend, tool_runner=driver.BackgroundTools)  — the background window tools only;
+      AgentLoop(backend, tool_runner=window_tools.BackgroundTools)  — the window tools only;
         the backend is a model's CLI in print mode by default (agent/backends/cli.CliAgentBackend:
         claude -p | codex exec | agy -p, the picture attached, earlier steps shown in its pixels with the
         model's own notes beside them; the API backends show controls in the picture's pixels too),

@@ -17,8 +17,9 @@ from je_auto_control.utils.agent.agent_loop import FakeAgentBackend
 from je_auto_control.utils.background_regression import (
     AGENT_TOOLS, BackgroundRegressionError, load_spec, run_background_regression,
 )
-from je_auto_control.utils.background_regression.driver import BackgroundTools
-from je_auto_control.utils.background_regression.program_view import ProgramView
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop.program_view import ProgramView
+from je_auto_control.utils.background_desktop.window_tools import BackgroundTools
 from je_auto_control.utils.background_regression.recorder import WindowRecorder
 
 _SIZE = (64, 48)
@@ -188,11 +189,11 @@ def test_the_agent_reaches_only_its_own_desktops_window_tools():
     tools("AC_background_desktop_click", {"x": "3", "y": 4, "window": 7})
     assert desktop.calls == [("type", 7, "a"), ("click", 7, 3, 4, "left", False)]
     assert tools("AC_background_desktop_controls", {})["controls"][0]["value"] == "a"
-    with pytest.raises(BackgroundRegressionError, match="not a tool of this run"):
+    with pytest.raises(BackgroundDesktopError, match="not a tool of this run"):
         tools("AC_execute_process", {"argv": ["calc.exe"]})
     with pytest.raises(TypeError):
         tools("AC_background_desktop_type", {"text": "a", "speed": 3})
-    with pytest.raises(BackgroundRegressionError, match="not a window of the program"):
+    with pytest.raises(BackgroundDesktopError, match="not a window of the program"):
         tools("AC_background_desktop_click", {"x": 1, "y": 1, "window": 9})
     assert "AC_background_desktop_launch" not in AGENT_TOOLS
 

@@ -306,6 +306,14 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                         FieldSpec("poll", FieldType.FLOAT, optional=True, default=0.1, min_value=0.05)),
                     description="Wait until a window shows and answers (gone: no longer shows), or one of its "
                                 "controls holds the text."),
+        CommandSpec("AC_background_desktop_state", _BACKGROUND_DESKTOP, "Read Background Program State",
+                    fields=_background_session(
+                        FieldSpec("expect", FieldType.JSON, optional=True, placeholder='{"screen": "map"}'),
+                        FieldSpec("timeout", FieldType.FLOAT, optional=True, default=10.0, min_value=0.0),
+                        FieldSpec("poll", FieldType.FLOAT, optional=True, default=0.1, min_value=0.05),
+                        FieldSpec("program", FieldType.INT, optional=True)),
+                    description="The fields a program publishes about itself; expect waits until they hold "
+                                "those values."),
         CommandSpec("AC_background_desktop_capture", _BACKGROUND_DESKTOP, "Capture Background Window",
                     fields=_background_session(
                         _background_window(),

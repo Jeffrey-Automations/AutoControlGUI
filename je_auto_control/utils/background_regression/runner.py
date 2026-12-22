@@ -4,7 +4,8 @@ One call does the whole round, and the user's own desktop is never touched:
 
 1. a background desktop is opened (``hidden``, or ``offscreen`` for programs
    that draw through the GPU) and the program under test launched on it;
-2. its windows, composed into one picture (see :mod:`.program_view`), are
+2. its windows, composed into one picture (see
+   :mod:`je_auto_control.utils.background_desktop.program_view`), are
    filmed from that desktop into ``recording.mp4`` for the whole run, each
    step marked at its moment; once the program has closed, the picture says so
    and the run goes on;
@@ -30,9 +31,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from je_auto_control.utils.agent.agent_loop import AgentBackend, AgentBudget, AgentLoop, AgentResult
 from je_auto_control.utils.background_regression import checks as run_checks
 from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
-from je_auto_control.utils.background_regression.driver import BackgroundTools, make_backend
+from je_auto_control.utils.background_desktop.program_view import ProgramView
+from je_auto_control.utils.background_desktop.window_tools import BackgroundTools
+from je_auto_control.utils.background_regression.driver import make_backend
 from je_auto_control.utils.background_regression.errors import BackgroundRegressionError
-from je_auto_control.utils.background_regression.program_view import ProgramView
 from je_auto_control.utils.background_regression.recorder import WindowRecorder, WriterFactory
 from je_auto_control.utils.background_regression.spec import RegressionSpec, load_spec
 from je_auto_control.utils.exception.control_signals import raise_if_run_interrupted

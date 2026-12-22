@@ -211,6 +211,8 @@ All of these are environment variables, and none is needed to start.
 | Variable | Default | Effect |
 |---|---|---|
 | `AUTOCONTROL_NO_FRAME_HOOK` | unset | `1`: do not read pictures from inside programs that draw with the GPU. |
+| `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` | `16` | How many background desktops may be open on this computer at once (`1`–`64`). |
+| `JE_AUTOCONTROL_AGENT_WORKERS` | `4` | How many managed tasks an agent service runs at once (`1`–`32`). |
 
 ### Settings shared between computers
 

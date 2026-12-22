@@ -1953,6 +1953,7 @@ traditional_chinese_word_dict.update({
     'agent_page_targets': '主機目標',
     'agent_browser_example': '草擬瀏覽器目標範例',
     'agent_browser_completion_example': '草擬瀏覽器完成條件範例',
+    'agent_background_desktop_example': '草擬背景桌面目標範例',
     'agent_browser_files_example': '草擬瀏覽器檔案範例',
     'agent_target_operation': '目標操作',
     'agent_target_request': '已審閱的目標設定',
@@ -2248,6 +2249,8 @@ traditional_chinese_word_dict.update({
     "bgd_electron_label": "Electron App（VS Code、Discord 等）",
     "bgd_regression_btn": "從規格檔執行回歸測試…",
     "bgd_regression_pick": "選擇回歸測試規格",
+    "bgd_state_btn": "讀取程式狀態",
+    "bgd_status_state": "狀態 {schema} 版本 {version}，第 {revision} 次變更。",
     "bgd_status_regression_passed": "回歸測試 {name} 通過（{total} 項檢查通過 {passed} 項）。錄影與報告：{folder}",
     "bgd_status_regression_failed": "回歸測試 {name} 失敗（{total} 項檢查只有 {passed} 項通過）。錄影與報告：{folder}",
 })

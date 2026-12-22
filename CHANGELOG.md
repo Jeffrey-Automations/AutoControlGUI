@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- A program on a background desktop can say how it is: `publish_state({...})`, or `ac_state_page.h` for C and C++.
+  `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` read those fields and wait until
+  they hold given values.
+- Managed tasks can drive a program on a hidden desktop of its own: target profiles of kind `background_desktop`.
+  Such tasks run side by side and beside your own work. A program that hangs stops only its own task.
+- At most 16 background desktops are open on a computer at once, counted over all processes;
+  `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` changes that. One more raises `BackgroundDesktopBusy`. The limit of 8 in one
+  process stays.
+- `JE_AUTOCONTROL_AGENT_WORKERS` sets how many managed tasks an agent service runs at once (still 4 by default).
+- `AC_background_desktop_controls` never reads a password field: its `value` is empty and it says `password`.
+- Linux: programs and displays of a background desktop end when the process that opened it is killed. Chromium
+  profiles such a process left behind are deleted on both systems.
 - `AC_background_desktop_wait`, `background_wait` and `ac_background_desktop_wait` wait for a background desktop's
   window to show or go, or for text in one of its controls.
 - Background desktops: a call that runs out of time raises `BackgroundDesktopTimeout`, a `BackgroundDesktopError`

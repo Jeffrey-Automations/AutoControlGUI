@@ -9,7 +9,9 @@ from je_auto_control.utils.agent_runtime.errors import AgentTaskError
 from je_auto_control.utils.agent_runtime.models import detached
 from je_auto_control.utils.agent_runtime.browser_commands import BROWSER_ELEMENT_TOOLS
 
-POINT_TOOLS = frozenset({"AC_click_mouse", "AC_set_mouse_position", "AC_press_mouse", "AC_android_tap"})
+POINT_TOOLS = frozenset({"AC_click_mouse", "AC_set_mouse_position", "AC_press_mouse", "AC_android_tap",
+                         "AC_background_desktop_click", "AC_background_desktop_invoke",
+                         "AC_background_desktop_set_text"})
 IMAGE_FIELDS = ("origin", "original_size", "image_size", "format", "redacted_by", "coordinate_space")
 
 

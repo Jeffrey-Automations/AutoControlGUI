@@ -15,7 +15,7 @@
 
 ## 连接 AI 代理
 
-`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 服务器，提供 837 个工具，用来查看屏幕、查找目标、点击、输入与运行流程。
+`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 服务器，提供 838 个工具，用来查看屏幕、查找目标、点击、输入与运行流程。
 Claude Desktop、Claude Code、Codex 与其他 MCP 客户端会自己启动它：
 
 ```bash
@@ -96,6 +96,16 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 
 `"via": "api"` 会改用 API 密钥。得到满意的运行结果后，可以把它记录下来，之后不需要模型就能重复运行。
 [后台桌面章节](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)说明做法，以及哪些程序可以截图。
+
+能修改的程序可以自己说出状态，脚本就等这个状态，不必看画面。在程序里调用 `publish_state({"saved": True})`，
+再等待它：
+
+```json
+["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
+```
+
+也可以同时运行好几个程序，每个都是一个受管任务，各自在自己的隐藏桌面上：
+见 [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop)。
 
 ## 从其他程序控制 AutoControl
 

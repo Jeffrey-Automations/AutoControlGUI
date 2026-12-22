@@ -198,6 +198,7 @@ if _TYPE_CHECKING:
     from je_auto_control.utils.background_desktop import (
         BackgroundDesktop,
         BackgroundDesktopError,
+        BackgroundDesktopBusy,
         BackgroundDesktopTimeout,
         background_capture,
         background_click,
@@ -207,12 +208,18 @@ if _TYPE_CHECKING:
         background_launch,
         background_press_key,
         background_set_text,
+        background_state,
         background_type,
         background_wait,
         background_windows,
         close_background_desktop,
         list_background_desktops,
         open_background_desktop,
+    )
+    from je_auto_control.utils.state_page import (
+        StatePageError,
+        StatePublisher,
+        publish_state,
     )
     from je_auto_control.utils.background_regression import (
         BackgroundRegressionError,
@@ -2585,8 +2592,10 @@ __all__ = [
     "is_muted", "set_mute", "mute", "unmute", "toggle_mute",
     "lock_session", "plan_lock_session", "wait_for_unlock",
     # Hidden Windows desktops agents test applications on
-    "BackgroundDesktop", "BackgroundDesktopError", "BackgroundDesktopTimeout", "background_capture",
-    "background_click", "background_wait",
+    "BackgroundDesktop", "BackgroundDesktopBusy", "BackgroundDesktopError", "BackgroundDesktopTimeout",
+    "background_capture",
+    "background_click", "background_state", "background_wait",
+    "StatePageError", "StatePublisher", "publish_state",
     "background_controls", "background_desktop_support", "background_invoke", "background_launch",
     "background_press_key", "background_set_text", "background_type", "background_windows",
     "close_background_desktop", "list_background_desktops", "open_background_desktop",

@@ -15,7 +15,7 @@ How to let an AI agent, another program or another computer use AutoControl.
 
 ## Connect an AI agent
 
-`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 837 tools for looking at the screen,
+`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 838 tools for looking at the screen,
 finding things, clicking, typing and running flows. Claude Desktop, Claude Code, Codex and other MCP clients start it
 themselves:
 
@@ -104,6 +104,16 @@ filmed, and the run is checked against the film, the controls and pictures of an
 `"via": "api"` uses an API key instead. Once a run is good, record it and repeat it without a model.
 [The background desktop chapter](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) explains that and
 which programs can be pictured.
+
+A program you can change can say how it is, so a script waits for that and not for a picture. Call
+`publish_state({"saved": True})` in the program, then wait for it:
+
+```json
+["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
+```
+
+Several programs can run this way at once, each as a managed task on a hidden desktop of its own:
+see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop).
 
 ## Control AutoControl from another program
 

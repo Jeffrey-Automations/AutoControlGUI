@@ -1945,6 +1945,7 @@ simplified_chinese_word_dict.update({
     'agent_page_targets': '主机目标',
     'agent_browser_example': '起草浏览器目标示例',
     'agent_browser_completion_example': '起草浏览器完成条件示例',
+    'agent_background_desktop_example': '起草后台桌面目标示例',
     'agent_browser_files_example': '起草浏览器文件示例',
     'agent_target_operation': '目标操作',
     'agent_target_request': '已审核的目标设置',
@@ -2239,6 +2240,8 @@ simplified_chinese_word_dict.update({
     "bgd_electron_label": "Electron 应用（VS Code、Discord 等）",
     "bgd_regression_btn": "从规格文件运行回归测试…",
     "bgd_regression_pick": "选择回归测试规格",
+    "bgd_state_btn": "读取程序状态",
+    "bgd_status_state": "状态 {schema} 版本 {version}，第 {revision} 次变更。",
     "bgd_status_regression_passed": "回归测试 {name} 通过（{total} 项检查通过 {passed} 项）。录像与报告：{folder}",
     "bgd_status_regression_failed": "回归测试 {name} 失败（{total} 项检查只有 {passed} 项通过）。录像与报告：{folder}",
 })

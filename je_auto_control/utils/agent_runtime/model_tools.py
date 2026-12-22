@@ -21,6 +21,8 @@ def offered_tools(names: Sequence[str]) -> list[dict[str, Any]]:
     """Clone offered schemas and add a host-resolved target option only to reviewed point tools."""
     from je_auto_control.utils.tool_use_schema import export_openai_tools
     from je_auto_control.utils.agent_runtime.commands import CATALOG
+    from je_auto_control.utils.agent_runtime.background_desktop_profile import BACKGROUND_DESKTOP_TOOLS
+    from je_auto_control.utils.background_desktop.window_tools import bound_schema
     tools = detached(export_openai_tools(only=list(names)))
     if len(tools) != len(set(names)) or len(tools) > 32:
         raise AgentTaskError("a local task requires at most 32 known offered tools")
@@ -30,6 +32,8 @@ def offered_tools(names: Sequence[str]) -> list[dict[str, Any]]:
         if entry is not None:
             function["parameters"] = {"type": "object", "properties": detached(entry[1]),
                                       "required": list(entry[2]), "additionalProperties": False}
+        if function["name"] in BACKGROUND_DESKTOP_TOOLS:
+            function["parameters"] = bound_schema(function["parameters"])
         if function["name"] in POINT_TOOLS:
             _point_schema(function)
         if function["name"] in BROWSER_ELEMENT_TOOLS:
