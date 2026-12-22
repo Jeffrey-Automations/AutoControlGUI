@@ -100,11 +100,16 @@ class MemoryRegion:
 
 @dataclass(frozen=True)
 class ReadPlan:
-    """Private locations freshly resolved by a host-reviewed application adapter."""
+    """Private locations freshly resolved by a host-reviewed application adapter.
+
+    ``parts`` are further places, each an address and a size, read in order after the first; the decoder
+    gets the bytes of all of them as one.
+    """
 
     address: int = field(repr=False)
     size: int = field(repr=False)
     sequence_address: int | None = field(default=None, repr=False)
+    parts: tuple[tuple[int, int], ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)

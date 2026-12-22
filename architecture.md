@@ -874,6 +874,9 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     leave out what passed
   → launch: a state page of the program's own in its environment (utils/state_page: publisher.py or ac_state_page.h
     in the program, page.py here; sequence + CRC-32); _states reads it while the process that wrote it runs
+  → state(probe): a program that publishes none, launched `unmodified` (Windows). process_memory/located_probe holds the
+    file (one executable by SHA-256, offsets and pointer steps); _probes finds the one program of the session's job
+    that runs it (_members) and reads through ProcessMemoryReader; best effort, so no proof for a managed task
   → BackgroundDesktop(mode): a job object for what it launches, and
       hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
       offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows

@@ -2275,6 +2275,10 @@ simplified_chinese_word_dict.update({
     "bgd_regression_pick": "选择回归测试规格",
     "bgd_state_btn": "读取程序状态",
     "bgd_status_state": "状态 {schema} 版本 {version}，第 {revision} 次变更。",
+    "bgd_unmodified_label": "不在程序里加载任何东西（要用探针读取时）",
+    "bgd_probe_label": "程序探针：",
+    "bgd_probe_placeholder": "留空：读取程序自己公开的状态",
+    "bgd_status_probed": "探针 {schema} 版本 {version}，读自程序的内存。各个值不一定是同一时刻的。",
     "bgd_status_regression_passed": "回归测试 {name} 通过（{total} 项检查通过 {passed} 项）。录像与报告：{folder}",
     "bgd_status_regression_failed": "回归测试 {name} 失败（{total} 项检查只有 {passed} 项通过）。录像与报告：{folder}",
 })

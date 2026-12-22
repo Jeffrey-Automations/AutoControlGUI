@@ -117,6 +117,9 @@ see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-deskto
 If the program publishes its state, a task can run named steps and is done when the program says so:
 see [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state).
 
+A program you cannot change can still be read on Windows, if you know where it keeps a value: describe the place in a
+[program probe](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) and give its name as `probe`.
+
 ## Control AutoControl from another program
 
 Each of these listens on this computer only until you give it another address, and each asks for a token.

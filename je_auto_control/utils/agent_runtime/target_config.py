@@ -251,6 +251,8 @@ def check_host_platform(profile: AgentTargetProfile) -> None:
         support = background_desktop_support()
         if not support["available"]:
             raise AgentTaskError(support["reason"])
+        if "probe" in profile.settings and sys.platform != "win32":
+            raise AgentTaskError("a background desktop probe reads programs on Windows only")
     if profile.kind in {"fixture", "uia_fixture", "service"} and (sys.platform != "win32" or sys.maxsize <= 2**32):
         raise AgentTaskError("pinned target requires 64-bit Windows")
 

@@ -73,9 +73,10 @@ class NativeBackgroundDesktopTarget(_OwnDesktopHost):
     def grounding(self, observation: Mapping[str, Any]) -> dict[str, Any]:
         """What an action is held to: the program's windows and controls, not the pixels of a picture.
 
-        Nobody but this task drives the program, and a blinking caret is not a reason to look again.
+        Nobody but this task drives the program, and a blinking caret is not a reason to look again. Nor are
+        the fields a probe reads: they have no revision that could say what changed.
         """
-        return {key: value for key, value in observation.items() if key != "image"}
+        return {key: value for key, value in observation.items() if key not in {"image", "program_fields"}}
 
 
 class NativeBackgroundStateTarget(_OwnDesktopHost, NativeSemanticTarget):

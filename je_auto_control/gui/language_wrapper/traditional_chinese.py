@@ -2283,6 +2283,10 @@ traditional_chinese_word_dict.update({
     "bgd_regression_pick": "選擇回歸測試規格",
     "bgd_state_btn": "讀取程式狀態",
     "bgd_status_state": "狀態 {schema} 版本 {version}，第 {revision} 次變更。",
+    "bgd_unmodified_label": "不在程式裡載入任何東西（要用探針讀取時）",
+    "bgd_probe_label": "程式探針：",
+    "bgd_probe_placeholder": "留空：讀取程式自己公開的狀態",
+    "bgd_status_probed": "探針 {schema} 版本 {version}，讀自程式的記憶體。各個值不一定是同一時刻的。",
     "bgd_status_regression_passed": "回歸測試 {name} 通過（{total} 項檢查通過 {passed} 項）。錄影與報告：{folder}",
     "bgd_status_regression_failed": "回歸測試 {name} 失敗（{total} 項檢查只有 {passed} 項通過）。錄影與報告：{folder}",
 })

@@ -2339,6 +2339,11 @@ japanese_word_dict.update({
     "bgd_regression_pick": "回帰テストの仕様を選択",
     "bgd_state_btn": "プログラムの状態を読む",
     "bgd_status_state": "状態 {schema} バージョン {version}、リビジョン {revision}。",
+    "bgd_unmodified_label": "プログラムに何も読み込まない（プローブで読む場合）",
+    "bgd_probe_label": "プローブ:",
+    "bgd_probe_placeholder": "空欄: プログラム自身が公開する状態を読む",
+    "bgd_status_probed": "プローブ {schema} バージョン {version}。プログラムのメモリから読んだ値で、"
+                         "同じ時点とは限りません。",
     "bgd_status_regression_passed": "回帰テスト {name} は合格（{total} 件中 {passed} 件）。録画とレポート: {folder}",
     "bgd_status_regression_failed": ("回帰テスト {name} は不合格（{total} 件中 {passed} 件合格）。"
                                      "録画とレポート: {folder}"),

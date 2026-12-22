@@ -43,8 +43,8 @@ def fake_sessions(monkeypatch):
                         lambda name=None, mode="hidden", wake=False:
                         calls.append(("open", mode, wake)) or {"session": "s1", "mode": mode})
     monkeypatch.setattr(sessions, "background_launch",
-                        lambda session, argv, directory=None, chromium=False, electron=False:
-                        calls.append(("launch", argv, chromium, electron)) or {"pid": 5})
+                        lambda session, argv, directory=None, chromium=False, electron=False, unmodified=False:
+                        calls.append(("launch", argv, chromium, electron, unmodified)) or {"pid": 5})
     monkeypatch.setattr(sessions, "background_set_text",
                         lambda session, window, x, y, text: calls.append(("set_text", x, y, text)) or {})
     monkeypatch.setattr(sessions, "background_paste",
@@ -58,8 +58,9 @@ def fake_sessions(monkeypatch):
     monkeypatch.setattr(sessions, "background_controls", lambda session, window=None: [
         {"depth": 0, "role": "window", "name": "Target", "value": None, "center": [30, 20]},
         {"depth": 1, "role": "edit", "name": "", "value": "typed", "center": [10, 10]}])
-    monkeypatch.setattr(sessions, "background_state", lambda session: {
-        "schema": "editor", "version": 2, "revision": 5, "program": 5, "fields": {"screen": "map", "saved": True}})
+    monkeypatch.setattr(sessions, "background_state", lambda session, probe=None: {
+        "schema": probe or "editor", "version": 2, "revision": None if probe else 5, "program": 5,
+        "fields": {"screen": "map", "saved": True}})
     monkeypatch.setattr(sessions, "background_click",
                         lambda session, window, x, y: calls.append(("click", window, x, y)) or {})
     monkeypatch.setattr(sessions, "close_background_desktop",
@@ -84,9 +85,10 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         assert fake_sessions[0] == ("open", "offscreen", True)
         tab._command.setText("notepad.exe notes.txt")
         tab._chromium.setChecked(True)
+        tab._unmodified.setChecked(True)
         _act(tab, "bgd_launch_btn")()
         assert _pump(qapp, lambda: tab._table.rowCount() == 1)
-        assert fake_sessions[1:3] == [("launch", ["notepad.exe", "notes.txt"], True, False), ("wait", "s1")]
+        assert fake_sessions[1:3] == [("launch", ["notepad.exe", "notes.txt"], True, False, True), ("wait", "s1")]
         _act(tab, "bgd_capture_btn")()
         assert _pump(qapp, lambda: tab._controls.count() == 2)               # blank picture -> controls read
         assert "typed" in tab._controls.item(1).text()
@@ -109,6 +111,11 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         _act(tab, "bgd_state_btn")()
         assert _pump(qapp, lambda: tab._controls.count() == 2 and tab._controls.item(0).text() == "screen = 'map'")
         assert "editor" in tab._status.text() and "5" in tab._status.text()
+        _pump(qapp, lambda: not tab._op.busy)
+        tab._probe.setText(" silent ")
+        _act(tab, "bgd_state_btn")()
+        assert _pump(qapp, lambda: "silent" in tab._status.text())           # read by probe: no revision to show
+        assert "None" not in tab._status.text()
         _pump(qapp, lambda: not tab._op.busy)
         _act(tab, "bgd_close_btn")()
         assert _pump(qapp, lambda: ("close", "s1") in fake_sessions and tab._table.rowCount() == 0)

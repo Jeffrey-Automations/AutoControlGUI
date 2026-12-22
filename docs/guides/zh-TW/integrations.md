@@ -109,6 +109,9 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 程式會公開狀態時，任務可以執行具名步驟，並以程式自己說的狀態確認完成：
 見 [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state)。
 
+無法修改的程式，只要知道它把值放在哪裡，在 Windows 上仍然讀得到：把位置寫成一個
+[程式探針](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)，再用 `probe` 給出它的名稱。
+
 ## 從其他程式控制 AutoControl
 
 以下每一種預設都只接受這台電腦的連線，除非你指定其他位址；而且每一種都需要權杖。

@@ -68,10 +68,10 @@ def _program_machine(program: str) -> int:
     return _inject.image_machine(program if os.path.dirname(program) else shutil.which(program))
 
 
-def _launch_environment(machine: int, extra: Mapping[str, str]) -> Tuple[Any, bool]:
+def _launch_environment(machine: int, extra: Mapping[str, str], unmodified: bool) -> Tuple[Any, bool]:
     """The environment block a launched program gets, ``extra`` in it, and whether it enables the Vulkan layer."""
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer
-    layered = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows(), machine)
+    layered = _vk_layer.environment_for_launch(os.environ, _framehook.environment_allows() and not unmodified, machine)
     return _vk_layer.environment_block({**(layered or os.environ), **extra}), layered is not None
 
 
@@ -129,6 +129,7 @@ class BackgroundDesktop:
     _woke_display: bool
     _slot: MachineSlot
     _states: Any
+    _probes: Any = None
 
     def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
         """On Linux a session is an Xvfb display of its own (``XvfbDesktop``)."""
@@ -160,6 +161,9 @@ class BackgroundDesktop:
         self._closed = self._woke_display = False
         from je_auto_control.utils.background_desktop._states import ProgramStates
         self._states = ProgramStates(self._runs_here)
+        from je_auto_control.utils.background_desktop._members import job_members
+        from je_auto_control.utils.background_desktop._probes import ProgramProbes
+        self._probes = ProgramProbes(self.name, lambda: job_members(self._job), self._inside.modified)
         from je_auto_control.utils.background_desktop._clipboard import ClipboardWatch
         self._clipboard: Any = ClipboardWatch(self._in_job)
         self._handle = self._parker = None
@@ -235,25 +239,27 @@ class BackgroundDesktop:
             raise BackgroundDesktopError(f"background desktop {self.name} is closed")
 
     def launch(self, argv: Sequence[Any], working_directory: Optional[str] = None,
-               chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
+               chromium: bool = False, electron: bool = False, unmodified: bool = False) -> Dict[str, Any]:
         """Start a program on this desktop (an argv list, no shell); its windows open here. Returns its pid.
 
         ``chromium`` is for a Chromium browser (Chrome, Edge), ``electron`` for an app built on Electron:
-        either is then driven through DevTools (see ``_chromium``).
+        either is then driven through DevTools (see ``_chromium``). ``unmodified`` loads no library into the
+        program or what it starts, as a program probe requires; windows drawn by the GPU then capture blank
+        on a hidden desktop.
         """
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
+        pages: List[str] = []
         if chromium and electron:
             raise BackgroundDesktopError("a program is a Chromium browser or an Electron app, not both")
-        pages: List[str] = []
         if chromium:
             cleaned, pages, profile = self._chromium_argv(cleaned)
         elif electron:
             cleaned = self._electron_argv(cleaned)
         page = self._states.new_page()
         try:
-            info = self._created(cleaned, cwd, page.environment if page is not None else {})
-            self._start(cleaned[0], info, pictured_inside=not (chromium or electron))
+            info = self._created(cleaned, cwd, page, unmodified)
+            self._start(cleaned[0], info, pictured_inside=not (chromium or electron or unmodified))
         except BaseException:
             if page is not None:
                 page.close()
@@ -265,7 +271,7 @@ class BackgroundDesktop:
             self._thread.call(self._chromium.open_pages, profile, pages)
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
-    def _created(self, cleaned: List[str], cwd: Optional[str], extra: Mapping[str, str]) -> Any:
+    def _created(self, cleaned: List[str], cwd: Optional[str], page: Any, unmodified: bool) -> Any:
         """The program made, suspended, on this desktop, with the environment launched programs get."""
         from je_auto_control.utils.background_desktop import _win32
         startup = self._startup_info()
@@ -273,7 +279,9 @@ class BackgroundDesktop:
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
         flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW | _win32.CREATE_UNICODE_ENVIRONMENT
         machine = _program_machine(cleaned[0])
-        environment, layered = _launch_environment(machine, extra)
+        environment, layered = _launch_environment(machine, page.environment if page is not None else {}, unmodified)
+        if unmodified:
+            self._inside.leave_others_alone()
         if layered:
             family = machine == 0xAA64
             if family not in self._held_layers:
@@ -500,15 +508,20 @@ class BackgroundDesktop:
         return self._in_job(pid) and process_running(pid)
 
     def state(self, expect: Optional[Mapping[str, Any]] = None, timeout: float = DEFAULT_WAIT_S, poll: float = 0.1,
-              program: Optional[int] = None) -> Any:
+              program: Optional[int] = None, probe: Any = None) -> Any:
         """The state a program launched here publishes about itself (``je_auto_control.publish_state``).
 
         ``expect`` waits until those fields hold those values; an empty one waits for the first state.
         ``program`` is the pid a launch returned, for when several programs here publish. Returns a
-        :class:`~je_auto_control.utils.state_page.page.PageState`.
+        :class:`~je_auto_control.utils.state_page.page.PageState`. With ``probe`` (a
+        :class:`~je_auto_control.utils.process_memory.located_probe.ProgramProbe`; Windows) the fields are
+        read from the memory of a program that publishes none, as a ``ProbedState``, without a revision.
         """
         self._check_open()
-        return self._states.read(program) if expect is None else self._states.wait(expect, program, timeout, poll)
+        if probe is not None and self._probes is None:
+            raise BackgroundDesktopError("program probes are read on Windows only")
+        states = self._states if probe is None else self._probes.using(probe)
+        return states.read(program) if expect is None else states.wait(expect, program, timeout, poll)
 
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
@@ -603,7 +616,7 @@ class BackgroundDesktop:
         self._api.kernel32.TerminateJobObject(self._job, 1)
         ended = self._thread.stop()
         for step in (self._stop_parker, self._inside.close, self._release_layers, self._release_programs,
-                     self._remove_profiles, self._states.close):
+                     self._remove_profiles, self._states.close, self._probes.close):
             self._take_step(step)
         self._slot.release()
         if ended:

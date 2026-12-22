@@ -55,9 +55,11 @@ def ac_batch(actions: Any, rows: Any, max_parallel: Any = 4, mode: str = "hidden
 
 
 def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None,
-              chromium: Any = False, electron: Any = False) -> Dict[str, Any]:
-    """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
-    return sessions.background_launch(session, _argv(argv), working_directory, bool(chromium), bool(electron))
+              chromium: Any = False, electron: Any = False, unmodified: Any = False) -> Dict[str, Any]:
+    """``AC_background_desktop_launch``: start a program there (argv list, no shell); ``unmodified`` loads no
+    library into it, as reading it by probe requires."""
+    return sessions.background_launch(session, _argv(argv), working_directory, bool(chromium), bool(electron),
+                                      bool(unmodified))
 
 
 def ac_windows(session: str) -> Dict[str, Any]:
@@ -73,11 +75,13 @@ def ac_wait(session: str, window: Any = None, gone: Any = False, control_text: O
 
 
 def ac_state(session: str, expect: Any = None, timeout: Any = DEFAULT_WAIT_S, poll: Any = 0.1,
-             program: Any = None) -> Dict[str, Any]:
+             program: Any = None, probe: Any = None) -> Dict[str, Any]:
     """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``
-    waits until those fields hold those values, and an empty one for the first state."""
+    waits until those fields hold those values, and an empty one for the first state. ``probe`` names a file
+    of the probe folder that says where a program that publishes none keeps its fields."""
     return sessions.background_state(session, None if expect == "" else expect, float(timeout), float(poll),
-                                     None if program in (None, "") else int(program))
+                                     None if program in (None, "") else int(program),
+                                     None if probe in (None, "") else str(probe))
 
 
 def ac_capture(session: str, window: Any = None, file_path: Optional[str] = None,

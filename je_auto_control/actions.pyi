@@ -783,8 +783,9 @@ def AC_background_desktop_launch(
     working_directory: str | None = ...,
     chromium: Any = ...,
     electron: Any = ...,
+    unmodified: Any = ...,
 ) -> Dict[str, Any]:
-    """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
+    """``AC_background_desktop_launch``: start a program there (argv list, no shell); ``unmodified`` loads no"""
 
 def AC_background_desktop_list() -> Dict[str, Any]:
     """``AC_background_desktop_list``: the open background desktops."""
@@ -810,6 +811,7 @@ def AC_background_desktop_state(
     timeout: Any = ...,
     poll: Any = ...,
     program: Any = ...,
+    probe: Any = ...,
 ) -> Dict[str, Any]:
     """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``"""
 

@@ -53,9 +53,9 @@ def batch(actions: Any, rows: Any, max_parallel: int = 4, mode: str = "hidden",
 
 
 def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False,
-           electron: bool = False) -> Dict[str, Any]:
+           electron: bool = False, unmodified: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop."""
-    return _commands().ac_launch(session, argv, working_directory, chromium, electron)
+    return _commands().ac_launch(session, argv, working_directory, chromium, electron, unmodified)
 
 
 def windows(session: str) -> Dict[str, Any]:
@@ -69,9 +69,10 @@ def wait(session: str, window: Any = None, gone: bool = False, control_text: Any
     return _commands().ac_wait(session, window, gone, control_text, timeout)
 
 
-def state(session: str, expect: Any = None, timeout: float = 10.0, program: Any = None) -> Dict[str, Any]:
-    """The state a launched program publishes about itself."""
-    return _commands().ac_state(session, expect, timeout, 0.1, program)
+def state(session: str, expect: Any = None, timeout: float = 10.0, program: Any = None,
+          probe: Any = None) -> Dict[str, Any]:
+    """The state a launched program publishes about itself, or a probe finds in it."""
+    return _commands().ac_state(session, expect, timeout, 0.1, program, probe)
 
 
 def capture(session: str, window: Any = None) -> List[MCPContent]:
@@ -248,10 +249,12 @@ def background_desktop_tools() -> List[MCPTool]:
                          "browser: it is then driven through DevTools, never takes the focus, and shows its "
                          "pages on a hidden desktop too (no offscreen mode needed). electron=true for an app "
                          "built on Electron (VS Code, Discord ...): driven through DevTools the same way; use "
-                         "the hidden mode for it."),
+                         "the hidden mode for it. unmodified=true loads no library into the program: needed to "
+                         "read it with a probe, but what it draws with the GPU then has no picture when hidden."),
             input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
                                  "working_directory": {"type": "string", "format": "path"},
-                                 "chromium": {"type": "boolean"}, "electron": {"type": "boolean"}},
+                                 "chromium": {"type": "boolean"}, "electron": {"type": "boolean"},
+                                 "unmodified": {"type": "boolean"}},
                                 required=["session", "argv"]),
             handler=launch, annotations=DESTRUCTIVE,
         ),
@@ -281,12 +284,16 @@ def background_desktop_tools() -> List[MCPTool]:
             description=("What a program launched on a background desktop says about itself: named fields and a "
                          "revision that grows with every change. Only programs that publish a state have one "
                          "(je_auto_control.publish_state or ac_state_page.h). expect waits until those fields hold "
-                         "exactly those values; an empty object waits for the first state."),
+                         "exactly those values; an empty object waits for the first state. For a program that "
+                         "publishes none, probe names a description of where it keeps its fields, which whoever "
+                         "manages the computer has put into the probe folder (Windows; launch with "
+                         "unmodified=true). Its revision is null: good for waiting, no proof of being done."),
             input_schema=schema({"session": _SESSION,
                                  "expect": {"type": "object", "description": "Fields and the values to wait for."},
                                  "timeout": {"type": "number", "minimum": 0, "maximum": 600},
                                  "program": {"type": "integer", "description": "The pid ac_background_desktop_launch "
-                                             "returned, when several programs here publish."}},
+                                             "returned, when several programs here publish."},
+                                 "probe": {"type": "string", "description": "A probe's name, not a path."}},
                                 required=["session"]),
             handler=state, annotations=READ_ONLY,
         ),

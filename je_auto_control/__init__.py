@@ -228,6 +228,11 @@ if _TYPE_CHECKING:
         StatePublisher,
         publish_state,
     )
+    from je_auto_control.utils.process_memory.located_probe import (
+        ProgramProbe,
+        ProgramProbeError,
+        load_program_probe,
+    )
     from je_auto_control.utils.background_regression import (
         BackgroundRegressionError,
         run_background_regression,
@@ -2604,6 +2609,7 @@ __all__ = [
     "BackgroundBatchReport", "BackgroundBatchRow", "background_glance", "run_background_batch",
     "background_click", "background_state", "background_wait",
     "StatePageError", "StatePublisher", "publish_state",
+    "ProgramProbe", "ProgramProbeError", "load_program_probe",
     "background_controls", "background_desktop_support", "background_invoke", "background_launch",
     "background_press_key", "background_set_text", "background_type", "background_windows",
     "close_background_desktop", "list_background_desktops", "open_background_desktop",

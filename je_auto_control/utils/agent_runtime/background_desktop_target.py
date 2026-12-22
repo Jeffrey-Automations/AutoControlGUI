@@ -10,7 +10,7 @@ import time
 from typing import Any, Callable, ClassVar, Mapping, NoReturn
 
 from je_auto_control.utils.agent_runtime.background_desktop_profile import (
-    BACKGROUND_DESKTOP_TOOLS, background_desktop_settings,
+    BACKGROUND_DESKTOP_TOOLS, background_desktop_settings, profile_probe,
 )
 from je_auto_control.utils.agent_runtime.errors import AgentControlBusy, AgentEffectUnknown, AgentTaskError
 from je_auto_control.utils.agent_runtime.models import AgentTaskSpec
@@ -19,6 +19,7 @@ from je_auto_control.utils.background_desktop.errors import BackgroundDesktopBus
 from je_auto_control.utils.background_desktop.program_view import ProgramView, rect_of
 from je_auto_control.utils.background_desktop.window_tools import WAIT_TOOL, BackgroundTools
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
+from je_auto_control.utils.process_memory.located_probe import ProgramProbe, ProgramProbeError
 
 #: How long a program that is busy is given to answer again before it is called stuck.
 ANSWER_S = 5.0
@@ -42,6 +43,7 @@ class BackgroundDesktopTarget:
     def __init__(self, *, open_desktop: Callable[[], Any] = _hidden_desktop) -> None:
         self._open_desktop = open_desktop
         self._settings: dict[str, Any] | None = None
+        self._probe: ProgramProbe | None = None
         self._spec: AgentTaskSpec | None = None
         self._desktop: Any = None
         self._view: ProgramView | None = None
@@ -52,7 +54,7 @@ class BackgroundDesktopTarget:
         checked = background_desktop_settings(dict(settings))
         if self._desktop is not None and checked != self._settings:
             raise AgentTaskError("an open background desktop cannot change its program")
-        self._settings = checked
+        self._settings, self._probe = checked, profile_probe(checked)
 
     # --- opening ----------------------------------------------------------
 
@@ -79,7 +81,7 @@ class BackgroundDesktopTarget:
 
     def _start(self, settings: dict[str, Any], spec: AgentTaskSpec) -> None:
         self._desktop.launch(settings["program"], settings.get("working_directory"),
-                             settings["chromium"], settings["electron"])
+                             settings["chromium"], settings["electron"], unmodified=self._probe is not None)
         self._desktop.wait_window(settings.get("window"), timeout=min(settings["start_seconds"], _within(spec)))
         view = ProgramView(self._desktop, settings.get("window"))
         if view.find_main() is None:
@@ -117,6 +119,8 @@ class BackgroundDesktopTarget:
         """The program's windows and controls, in the pixels of the picture its points refer to.
 
         Text in edit fields is left out; a task that needs it is granted ``AC_background_desktop_controls``.
+        With a probe, ``program_fields`` holds what it finds in the program, or why it could not: help for
+        choosing the next step, and no evidence that anything is done.
         """
         spec, view, _tools = self._opened()
         listed = self._require_answer(view, _within(spec))
@@ -127,9 +131,17 @@ class BackgroundDesktopTarget:
             "windows": [{"window": window.get("window"), "title": window.get("title"),
                          "rect": rect_of(window).as_list()} for window in listed],
             "closed": not listed, "elements": elements, "semantic_observation": readable, "text_redacted": True}
+        if self._probe is not None:
+            result["program_fields"] = self._program_fields(self._probe)
         if spec.options.get("vision"):
             result["image"] = _picture(view, elements)
         return result
+
+    def _program_fields(self, probe: ProgramProbe) -> dict[str, Any]:
+        try:
+            return {"values": dict(self._desktop.state(probe=probe).fields), "proves_completion": False}
+        except (BackgroundDesktopError, ProgramProbeError) as error:
+            return {"unavailable": str(error), "proves_completion": False}
 
     def _programs(self) -> list[int]:
         return sorted(int(entry["pid"]) for entry in self._desktop.processes())

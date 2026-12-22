@@ -73,7 +73,7 @@ class _Editor:
         return PageState(schema=self.schema, version=self.version, revision=self.revision, program=self.program,
                          fields=dict(self.fields))
 
-    def launch(self, argv, working_directory=None, chromium=False, electron=False):
+    def launch(self, argv, working_directory=None, chromium=False, electron=False, unmodified=False):
         return {"pid": 41}
 
     def wait_window(self, window=None, gone=False, control_text=None, timeout=10.0, _poll=0.1):

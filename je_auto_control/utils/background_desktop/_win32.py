@@ -227,6 +227,13 @@ def _declare_kernel32(kernel32: Any) -> None:
     _declare(kernel32.CloseHandle, bool_, handle)
     _declare(kernel32.OpenProcess, handle, wintypes.DWORD, bool_, wintypes.DWORD)
     _declare(kernel32.IsProcessInJob, bool_, handle, handle, ctypes.POINTER(bool_))
+    _declare(kernel32.QueryInformationJobObject, bool_, handle, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+             ctypes.c_void_p)
+    _declare(kernel32.QueryFullProcessImageNameW, bool_, handle, wintypes.DWORD, wintypes.LPWSTR,
+             ctypes.POINTER(wintypes.DWORD))
+    _declare(kernel32.CreateToolhelp32Snapshot, handle, wintypes.DWORD, wintypes.DWORD)
+    _declare(kernel32.Process32FirstW, bool_, handle, ctypes.c_void_p)
+    _declare(kernel32.Process32NextW, bool_, handle, ctypes.c_void_p)
     _declare(kernel32.GetCurrentThreadId, wintypes.DWORD)
     _declare(kernel32.SetThreadExecutionState, wintypes.DWORD, wintypes.DWORD)
 

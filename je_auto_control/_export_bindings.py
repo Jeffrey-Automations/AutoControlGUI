@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '42f997f699a35be300f778d20289f7d36fed17de316403a91f489cb350a8adc7'
+PUBLIC_ORDER_SHA256 = '66768755d14755120ddc0421832946b033e64b2314e20d9b1bd2652def85eb81'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -216,6 +216,7 @@ _UTILS_PLUGIN_SDK = 'je_auto_control.utils.plugin_sdk'
 _UTILS_POSTCONDITION = 'je_auto_control.utils.postcondition'
 _UTILS_PREPROCESS = 'je_auto_control.utils.preprocess'
 _UTILS_PROCESS_DOC = 'je_auto_control.utils.process_doc'
+_UTILS_PROCESS_MEMORY_LOCATED_PROBE = 'je_auto_control.utils.process_memory.located_probe'
 _UTILS_PROCESS_MINING = 'je_auto_control.utils.process_mining'
 _UTILS_PROFILER = 'je_auto_control.utils.profiler'
 _UTILS_PROVENANCE = 'je_auto_control.utils.provenance'
@@ -1479,6 +1480,9 @@ EXPORTS: dict[str, ExportBinding] = {
     'StatePageError': AttributeBinding(_UTILS_STATE_PAGE, 'StatePageError'),
     'StatePublisher': AttributeBinding(_UTILS_STATE_PAGE, 'StatePublisher'),
     'publish_state': AttributeBinding(_UTILS_STATE_PAGE, 'publish_state'),
+    'ProgramProbe': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'ProgramProbe'),
+    'ProgramProbeError': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'ProgramProbeError'),
+    'load_program_probe': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'load_program_probe'),
     'background_controls': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_controls'),
     'background_desktop_support': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_desktop_support'),
     'background_invoke': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_invoke'),

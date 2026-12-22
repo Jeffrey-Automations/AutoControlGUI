@@ -3,6 +3,7 @@
 The live program publishes with the one file a program would copy, answers a change of a
 file it watches, and ends: what it said last is then no longer its state.
 """
+import json
 import os
 import sys
 
@@ -11,6 +12,7 @@ import pytest
 from je_auto_control.utils.background_desktop import commands, sessions
 from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop, background_desktop_support
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
+from je_auto_control.utils.process_memory.located_probe import ProgramProbeError
 from je_auto_control.utils.process_memory.models import FailureReason
 from je_auto_control.utils.state_page import StatePageError, publisher
 from je_auto_control.utils.state_page.page import PageState
@@ -39,8 +41,8 @@ class _Desktop:
     def __init__(self, *_arguments) -> None:
         self.asked = []
 
-    def state(self, expect, timeout, poll, program):
-        self.asked.append((expect, timeout, poll, program))
+    def state(self, expect, timeout, poll, program, probe):
+        self.asked.append((expect, timeout, poll, program) if probe is None else (expect, probe.name, probe.fields))
         return PageState("editor", 2, 5, 42, {"screen": "map"})
 
     def processes(self):
@@ -71,6 +73,19 @@ def test_the_command_coerces_its_json_arguments_and_returns_plain_data(session):
     assert commands.ac_state(session, "") == expected
     assert _asked(session) == [(None, 10.0, 0.1, None), ({"screen": "map"}, 3.0, 0.5, 42), ({}, 10.0, 0.1, None),
                                (None, 10.0, 0.1, None)]
+
+
+def test_the_command_takes_a_probe_by_the_name_of_its_file_only(session, tmp_path, monkeypatch):
+    described = {"program_probe": 1, "version": 1, "executable": {"name": "editor.exe", "sha256": "0" * 64},
+                 "fields": {"screen": {"offset": 8, "type": "u32"}}}
+    (tmp_path / "editor.json").write_text(json.dumps(described), encoding="utf-8")
+    monkeypatch.setenv("JE_AUTOCONTROL_PROGRAM_PROBES", str(tmp_path))
+    commands.ac_state(session, {"screen": 2}, probe="editor")
+    commands.ac_state(session, probe="")
+    assert _asked(session) == [({"screen": 2}, "editor", ("screen",)), (None, 10.0, 0.1, None)]
+    for probe in (str(tmp_path / "editor.json"), described):
+        with pytest.raises(ProgramProbeError, match="is not a program probe's name"):
+            commands.ac_state(session, probe=probe)
 
 
 def test_an_expectation_that_is_not_an_object_is_refused(session):

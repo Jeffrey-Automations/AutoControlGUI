@@ -57,6 +57,7 @@ def test_unknown_and_desktop_operations_are_unsupported_not_a_fallback():
     assert route(WINDOWS_PROFILE, "task.completion").channel is Channel.STATE_READBACK
     assert route(WINDOWS_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
     assert route(WINDOWS_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
+    assert route(WINDOWS_PROFILE, "program.fields").channel is Channel.MEMORY_READ
 
 
 def test_a_hidden_desktop_is_offered_where_the_package_can_open_one():
@@ -81,7 +82,7 @@ def test_profile_for_platform_returns_honest_cross_platform_profiles(platform_na
 def test_non_windows_profiles_refuse_unverified_os_native_routes(profile):
     assert route(profile, "browser.state").channel is Channel.MANAGED_DOM
     assert route(profile, "application.command").channel is Channel.APPLICATION_API
-    for unsupported_op in ("process.identity", "ui.state", "fixture.state", "os.service"):
+    for unsupported_op in ("process.identity", "ui.state", "fixture.state", "program.fields", "os.service"):
         with pytest.raises(MemoryObservationError, match="unsupported"):
             route(profile, unsupported_op)
 

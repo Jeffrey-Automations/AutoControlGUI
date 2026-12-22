@@ -7,16 +7,24 @@ says nothing about now.
 """
 import threading
 import time
-from typing import Any, Callable, Dict, Mapping, Optional
+from typing import Any, Callable, Dict, Mapping, Optional, Protocol, TypeVar
 
 from je_auto_control.utils.background_desktop._folders import new_folder
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.executor.run_control import pause
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
-from je_auto_control.utils.process_memory.models import FailureReason
+from je_auto_control.utils.process_memory.models import FailureReason, MemoryObservationError
 from je_auto_control.utils.state_page.page import PageState, StatePage, StatePageError
 from je_auto_control.utils.timeouts import clamp_poll_interval, deadline_after
+
+
+class _WithFields(Protocol):
+    @property
+    def fields(self) -> Mapping[str, Any]: ...
+
+
+_State = TypeVar("_State", bound=_WithFields)
 
 
 class ProgramStates:
@@ -77,25 +85,7 @@ class ProgramStates:
     def wait(self, expect: Mapping[str, Any], program: Optional[int] = None, timeout: float = DEFAULT_WAIT_S,
              poll: float = 0.1) -> PageState:
         """The first state whose fields hold every expected value, type included (``True`` is not ``1``)."""
-        poll = clamp_poll_interval(poll)
-        deadline = deadline_after(time.monotonic(), timeout)
-        while True:
-            state, trouble = None, ""
-            try:
-                state = self.read(program)
-            except StatePageError as error:
-                if error.reason is FailureReason.TARGET_CHANGED and not self._any_runs(program):
-                    raise                               # nothing here can publish any more
-                trouble = str(error)
-            if state is not None and holds(state.fields, expect):
-                return state
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                if state is not None:
-                    trouble = f"it holds { {name: state.fields.get(name) for name in expect} }"
-                raise BackgroundDesktopTimeout(f"the program's state did not become {dict(expect)} within "
-                                               f"{float(timeout):g} s; {trouble}")
-            pause(min(poll, remaining), time.sleep)
+        return wait_for_fields(lambda: self.read(program), lambda: self._any_runs(program), expect, timeout, poll)
 
     def close(self) -> None:
         """Delete every page."""
@@ -103,6 +93,31 @@ class ProgramStates:
             pages, self._pages = list(self._pages.values()), {}
         for page in pages:
             page.close()
+
+
+def wait_for_fields(read: Callable[[], _State], any_runs: Callable[[], bool], expect: Mapping[str, Any],
+                    timeout: float, poll: float) -> _State:
+    """The first state ``read`` returns whose fields hold every expected value; a read that fails is tried
+    again, unless no program is left (``any_runs``) that could still get there."""
+    poll = clamp_poll_interval(poll)
+    deadline = deadline_after(time.monotonic(), timeout)
+    while True:
+        state, trouble = None, ""
+        try:
+            state = read()
+        except MemoryObservationError as error:
+            if error.reason is FailureReason.TARGET_CHANGED and not any_runs():
+                raise
+            trouble = str(error)
+        if state is not None and holds(state.fields, expect):
+            return state
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if state is not None:
+                trouble = f"it holds { {name: state.fields.get(name) for name in expect} }"
+            raise BackgroundDesktopTimeout(f"the program's state did not become {dict(expect)} within "
+                                           f"{float(timeout):g} s; {trouble}")
+        pause(min(poll, remaining), time.sleep)
 
 
 def holds(fields: Mapping[str, Any], expect: Mapping[str, Any]) -> bool:

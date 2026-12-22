@@ -20,7 +20,8 @@ from .windows_native import U32
 _QUERY_ACCESS = 0x00100000 | 0x1000
 _PATH_CHARACTERS = 32768
 _CHUNK_BYTES = 65536
-_MAX_IMAGE_BYTES = 64 * 1024 * 1024
+#: The most any caller may ask for; each names its own limit within it.
+_MAX_IMAGE_BYTES = 1 << 30
 
 
 @dataclass(frozen=True)

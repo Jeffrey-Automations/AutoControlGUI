@@ -657,6 +657,58 @@ exactly those values, type included, and raises ``BackgroundDesktopTimeout`` aft
   tokens: any program of the same user can read the page.
 * The page is a file in a temporary folder only that user can open. Closing the session deletes it.
 
+Reading a program that says nothing
+-----------------------------------
+
+A program you cannot change publishes no state. When you know where it keeps a value, from its map file or its debug
+symbols for example, a *program probe* can read it on Windows. A probe is a JSON file that says for exactly one build of
+one program where a few named fields are:
+
+.. code-block:: json
+
+    {
+      "program_probe": 1,
+      "version": 1,
+      "executable": {
+        "name": "editor.exe",
+        "sha256": "5f0c6a1e9b7d4c3288e1f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6"
+      },
+      "fields": {
+        "document": {"offset": "0x3000", "type": "u32"},
+        "title": {"offset": "0x3008", "pointers": [16, 8], "type": "utf8", "size": 64}
+      }
+    }
+
+``offset`` counts from the start of the program's executable in memory. With ``pointers`` a pointer is read there, the
+first number is added to it, and so on; the last sum is where the value is. The types are ``bool``, ``i8`` to ``i64``,
+``u8`` to ``u64``, ``utf8`` and ``utf16``; a text also has a ``size`` in bytes and ends at its first zero. A pointer that
+is zero makes the field ``null``. ``certutil -hashfile editor.exe SHA256`` prints the hash.
+
+Save it as ``editor.json`` in ``~/.je_auto_control/program_probes`` (``JE_AUTOCONTROL_PROGRAM_PROBES`` names another
+folder), launch the program with ``unmodified`` and give the probe's name to the command that reads a state:
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["editor.exe"], "unmodified": true}],
+      ["AC_background_desktop_state", {"session": "notes-test", "probe": "editor", "expect": {"document": 7}}]
+    ]
+
+In Python, ``background_state(session, probe="editor")`` does the same, and ``load_program_probe(path)`` reads a probe from
+anywhere.
+
+* **Only programs this session launched are read**, and only when their executable has the probe's name and SHA-256.
+  After an update the program is refused until the probe is made for the new build. The program that is read may be one
+  the launched program started; name one with ``program`` when several fit.
+* **Nothing is written, and nothing is searched for.** Commands choose a probe by its file name only, never by a path or
+  an address, so who may add files to the folder decides what can be read. Do not describe passwords or tokens.
+* ``unmodified`` launches the program without the library that takes pictures from inside it. A program that has the
+  library is refused. A window drawn with the GPU then has no picture on a hidden desktop.
+* **The fields can be from different moments**: the program goes on while they are read. ``revision`` is ``null`` for that
+  reason, and a managed task never takes them as proof that it is done. ``publish_state`` has neither problem.
+* At most 32 fields, eight pointers each, 1024 bytes for a text. Values in the program's DLLs and floating-point numbers
+  cannot be described.
+
 Pasting and copying
 -------------------
 
@@ -821,7 +873,8 @@ The commands act on the desktop chosen there. The Actions menu opens another in
 the mode chosen in the tab, closes the chosen one, launches
 the command line typed in the tab (with the Chromium switches when that box is
 checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
-controls or the state its program publishes, types or pastes the text or presses the key typed in the tab,
+controls or the state its program publishes (or the fields the probe named in the tab finds, for a program launched
+with *Load nothing into the program* checked), types or pastes the text or presses the key typed in the tab,
 puts what the program copies into the tab's text field, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a

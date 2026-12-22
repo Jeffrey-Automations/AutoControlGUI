@@ -307,8 +307,9 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                         FieldSpec("argv", FieldType.JSON, placeholder='["notepad.exe"]'),
                         FieldSpec("working_directory", FieldType.FILE_PATH, optional=True),
                         FieldSpec("chromium", FieldType.BOOL, optional=True, default=False),
-                        FieldSpec("electron", FieldType.BOOL, optional=True, default=False)),
-                    description="Start a program there from an argv list (no shell)."),
+                        FieldSpec("electron", FieldType.BOOL, optional=True, default=False),
+                        FieldSpec("unmodified", FieldType.BOOL, optional=True, default=False)),
+                    description="Start a program there from an argv list (no shell); unmodified: to read it by probe."),
         CommandSpec("AC_background_desktop_windows", _BACKGROUND_DESKTOP, "Background Desktop Windows",
                     fields=_background_session(),
                     description="Its visible windows, front to back."),
@@ -326,9 +327,10 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                         FieldSpec("expect", FieldType.JSON, optional=True, placeholder='{"screen": "map"}'),
                         FieldSpec("timeout", FieldType.FLOAT, optional=True, default=10.0, min_value=0.0),
                         FieldSpec("poll", FieldType.FLOAT, optional=True, default=0.1, min_value=0.05),
-                        FieldSpec("program", FieldType.INT, optional=True)),
-                    description="The fields a program publishes about itself; expect waits until they hold "
-                                "those values."),
+                        FieldSpec("program", FieldType.INT, optional=True),
+                        FieldSpec("probe", FieldType.STRING, optional=True, placeholder="name of a probe file")),
+                    description="The fields a program publishes about itself, or a probe finds in it; expect "
+                                "waits until they hold those values."),
         CommandSpec("AC_background_desktop_capture", _BACKGROUND_DESKTOP, "Capture Background Window",
                     fields=_background_session(
                         _background_window(),

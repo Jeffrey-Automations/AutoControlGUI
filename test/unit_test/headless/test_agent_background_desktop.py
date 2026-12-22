@@ -28,9 +28,13 @@ from je_auto_control.utils.agent_runtime.target_config import AgentTargetProfile
 from je_auto_control.utils.agent_runtime.target_dispatch import fingerprint
 from je_auto_control.utils.agent_runtime.target_factory import build_target
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopBusy, BackgroundDesktopTimeout
+from je_auto_control.utils.process_memory.located_probe import ProgramProbeError
+from je_auto_control.utils.process_memory.models import FailureReason
 
 _PROGRAM = "C:\\tools\\editor.exe" if sys.platform == "win32" else "/opt/editor"
 _ALL = tuple(sorted(BACKGROUND_DESKTOP_TOOLS))
+_PROBE = {"program_probe": 1, "version": 1, "executable": {"name": "editor.exe", "sha256": "0" * 64},
+          "fields": {"page": {"offset": "0x40", "type": "u32"}}}
 
 
 def _profile(tools=_ALL, **settings):
@@ -54,8 +58,8 @@ class _Desktop:
         self.shown, self.answering, self.disturbed, self.waited = True, True, False, []
         self.program = ()
 
-    def launch(self, argv, working_directory=None, chromium=False, electron=False):
-        self.program = (list(argv), working_directory, chromium, electron)
+    def launch(self, argv, working_directory=None, chromium=False, electron=False, unmodified=False):
+        self.program, self.unmodified = (list(argv), working_directory, chromium, electron), unmodified
         return {"pid": 41}
 
     def wait_window(self, window=None, gone=False, control_text=None, timeout=10.0, _poll=0.1):
@@ -136,7 +140,11 @@ def test_a_profile_fills_in_what_it_leaves_out():
     {"program": "editor"}, {"program": []}, {"program": ["editor"]}, {"program": [_PROGRAM, 5]},
     {"program": [_PROGRAM, "a\x00b"]}, {"start_seconds": 0}, {"start_seconds": 301}, {"start_seconds": True},
     {"window": ""}, {"working_directory": "somewhere"}, {"chromium": 1}, {"chromium": True, "electron": True},
-    {"mode": "offscreen"}, {"wake_display": True},
+    {"mode": "offscreen"}, {"wake_display": True}, {"probe": "editor"}, {"probe": {**_PROBE, "program_probe": 2}},
+    {"probe": {**_PROBE, "fields": {"page": {"address": 64, "type": "u32"}}}},
+    {"probe": _PROBE, "state": {"schema": "editor", "version": 1, "fields": ["page"]},
+     "steps": {"next": {"do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "f5"}}],
+                        "until": {"page": 2}}}},
 ])
 def test_settings_that_could_mean_something_else_are_refused(settings):
     with pytest.raises(AgentTaskError):
@@ -205,6 +213,23 @@ def test_an_observation_says_where_things_are_and_never_what_is_in_a_field(deskt
     assert arguments == {"x": 30, "y": 25}
     arguments, _evidence = resolve_action("AC_background_desktop_click", {}, {"image_point": [30, 25]}, seen)
     assert arguments == {"x": 30, "y": 25}
+
+
+def test_a_probes_fields_are_shown_as_help_and_never_as_proof(desktop):
+    assert not _opened(desktop).observe().keys() & {"program_fields"} and desktop.unmodified is False
+    target = _opened(desktop, probe=_PROBE)
+    assert desktop.unmodified is True
+    asked = []
+    desktop.state = lambda probe: asked.append((probe.executable, probe.fields)) or SimpleNamespace(fields={"page": 3})
+    assert target.observe()["program_fields"] == {"values": {"page": 3}, "proves_completion": False}
+    assert asked == [("editor.exe", ("page",))]
+
+    def refuse(probe):
+        raise ProgramProbeError(FailureReason.UNSUPPORTED, f"another version than {probe.name!r}")
+    desktop.state = refuse
+    seen = target.observe()                             # the program can still be driven by what it shows
+    assert seen["program_fields"] == {"unavailable": "another version than 'program'", "proves_completion": False}
+    assert seen["windows"]
 
 
 def test_a_closed_program_is_an_observation_not_an_error(desktop):
@@ -337,6 +362,8 @@ def test_a_picture_that_changes_does_not_make_an_action_stale_and_a_window_does(
     seen = {"windows": [{"window": 7}], "elements": [], "image": {"data": "caret on"}}
     assert fingerprint(target, seen) == fingerprint(target, {**seen, "image": {"data": "caret off"}})
     assert fingerprint(target, seen) != fingerprint(target, {**seen, "windows": [{"window": 8}]})
+    fields = {"program_fields": {"values": {"frame": 7}, "proves_completion": False}}
+    assert fingerprint(target, seen) == fingerprint(target, {**seen, **fields})    # no revision: grounds nothing
 
 
 def test_a_model_is_offered_the_tools_without_the_session_they_are_bound_to():

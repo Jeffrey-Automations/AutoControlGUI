@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-05 | 2026-12-23 | Read a program that publishes no state with a probe | #feature #background-desktop #memory #done | [2026-12-b](2026-12-b.md) |
 | U-20261223-04 | 2026-12-23 | A batch over a data file, and an overview of every background desktop | #done #background-desktop #gui #windows #linux | [2026-12-b](2026-12-b.md) |
 | U-20261223-03 | 2026-12-23 | WaywardCrown is the first real program that managed tasks drive by its own state | #done #background-desktop #agent-runtime #process-memory #windows | [2026-12-b](2026-12-b.md) |
 | U-20261223-02 | 2026-12-23 | Programs on background desktops paste and copy without taking the user's clipboard | #done #background-desktop #clipboard #windows #linux | [2026-12-b](2026-12-b.md) |

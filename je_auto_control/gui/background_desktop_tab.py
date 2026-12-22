@@ -54,9 +54,9 @@ def split_command_line(text: str) -> List[str]:
 
 
 def launched_windows(session: str, argv: List[str], directory: Optional[str], chromium: bool,
-                     electron: bool) -> List[Dict[str, Any]]:
+                     electron: bool, unmodified: bool) -> List[Dict[str, Any]]:
     """Launch a program, give its first window time to show, and list what shows."""
-    sessions.background_launch(session, argv, directory, chromium, electron)
+    sessions.background_launch(session, argv, directory, chromium, electron, unmodified)
     try:
         sessions.background_wait(session)
     except sessions.BackgroundDesktopTimeout as error:      # a program without a window: the list says so
@@ -128,7 +128,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._picture = _Picture()
         self._controls = QListWidget()
         self._mode, self._chromium, self._wake = QComboBox(), QCheckBox(), QCheckBox()
-        self._electron = QCheckBox()
+        self._electron, self._unmodified, self._probe = QCheckBox(), QCheckBox(), QLineEdit()
         for mode in _MODES:
             self._mode.addItem(mode, mode)
         self._status, self._batch_label = QLabel(), QLabel()
@@ -156,9 +156,11 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         form.addRow(self._tr(QLabel(), "bgd_command_label"), self._command)
         form.addRow("", self._tr(self._chromium, "bgd_chromium_label"))
         form.addRow("", self._tr(self._electron, "bgd_electron_label"))
+        form.addRow("", self._tr(self._unmodified, "bgd_unmodified_label"))
         form.addRow(self._tr(QLabel(), "bgd_directory_label"), self._directory)
         form.addRow(self._tr(QLabel(), "bgd_text_label"), self._text)
         form.addRow(self._tr(QLabel(), "bgd_key_label"), self._key)
+        form.addRow(self._tr(QLabel(), "bgd_probe_label"), self._probe)
         root.addLayout(form)
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -179,6 +181,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
 
     def _apply_translations(self) -> None:
         self._table.setHorizontalHeaderLabels([_t(f"bgd_col_{column}") for column in _COLUMNS])
+        self._probe.setPlaceholderText(_t("bgd_probe_placeholder"))
         for index, mode in enumerate(_MODES):
             self._mode.setItemText(index, _t(f"bgd_mode_{mode}"))
 
@@ -286,7 +289,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             return
         directory = self._directory.text().strip() or None
         self._run(functools.partial(launched_windows, session, argv, directory, self._chromium.isChecked(),
-                                    self._electron.isChecked()), self._show_windows)
+                                    self._electron.isChecked(), self._unmodified.isChecked()), self._show_windows)
 
     def _refresh(self) -> None:
         session = self._needs_session()
@@ -335,14 +338,15 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
     def _read_state(self) -> None:
         session = self._needs_session()
         if session is not None:
-            self._run(functools.partial(sessions.background_state, session), self._show_state)
+            self._run(functools.partial(sessions.background_state, session, probe=self._probe.text().strip() or None),
+                      self._show_state)
 
     def _show_state(self, state: Dict[str, Any]) -> None:
         self._controls.clear()
         for name, value in state["fields"].items():
             self._controls.addItem(QListWidgetItem(f"{name} = {value!r}"))
-        self._status_text.show("bgd_status_state", schema=state["schema"], version=state["version"],
-                               revision=state["revision"])
+        read = "bgd_status_state" if state["revision"] is not None else "bgd_status_probed"
+        self._status_text.show(read, schema=state["schema"], version=state["version"], revision=state["revision"])
 
     def _selected_control(self) -> Optional[List[int]]:
         item = self._controls.currentItem()

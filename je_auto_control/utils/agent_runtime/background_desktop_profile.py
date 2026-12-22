@@ -3,7 +3,7 @@
 A profile is written by whoever manages the host. A task on it opens a hidden desktop of its own, where
 this program and nothing else is started, and drives it with the window tools below, or, if the program
 publishes its state, with the steps the profile names (:mod:`.background_desktop_steps`). Neither the task nor
-a model can name another program, desktop or process.
+a model can name another program, desktop or process, nor what of its memory is read: a ``probe`` says that.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from typing import Any, Iterable, Mapping
 from je_auto_control.utils.agent_runtime.background_desktop_steps import STEP_TOOL, state_settings
 from je_auto_control.utils.agent_runtime.errors import AgentTaskError
 from je_auto_control.utils.background_desktop.window_tools import WAIT_TOOL, WINDOW_TOOLS
+from je_auto_control.utils.process_memory.located_probe import ProgramProbe, ProgramProbeError, parse_program_probe
 
 #: What a managed task may do to the program on its background desktop.
 BACKGROUND_DESKTOP_TOOLS = frozenset((*WINDOW_TOOLS, WAIT_TOOL))
@@ -23,7 +24,9 @@ MAX_START_S = 300.0
 _MAX_ARGUMENTS = 64
 _MAX_TEXT = 4096
 _FIELDS = frozenset({"program", "working_directory", "window", "start_seconds", "chromium", "electron",
-                     "state", "steps"})
+                     "state", "steps", "probe"})
+#: What the fields a profile's probe finds are called.
+_PROBE_NAME = "program"
 
 
 def _text(value: Any, name: str) -> str:
@@ -59,14 +62,34 @@ def _drivers(data: dict[str, Any]) -> dict[str, bool]:
     return chosen
 
 
+def profile_probe(settings: Mapping[str, Any]) -> ProgramProbe | None:
+    """The probe a profile describes, if it does."""
+    if "probe" not in settings:
+        return None
+    try:
+        return parse_program_probe(_PROBE_NAME, settings["probe"])
+    except ProgramProbeError as error:
+        raise AgentTaskError(f"background desktop probe: {error}") from error
+
+
+def _probed(data: dict[str, Any]) -> dict[str, Any]:
+    """The probe as the profile gives it, checked: for a program that publishes no state."""
+    if profile_probe(data) is None:
+        return {}
+    if "state" in data:
+        raise AgentTaskError("a background desktop program publishes its state or is read by a probe, not both")
+    return {"probe": data["probe"]}
+
+
 def background_desktop_settings(data: dict[str, Any]) -> dict[str, Any]:
     """Check a profile's settings and fill in what it leaves out; nothing is looked up or started."""
     if set(data) - _FIELDS or "program" not in data:
         raise AgentTaskError("background desktop settings hold a program and optional "
-                             "working_directory, window, start_seconds, chromium, electron, or state with steps")
+                             "working_directory, window, start_seconds, chromium, electron, probe, "
+                             "or state with steps")
     settings: dict[str, Any] = {"program": _program(data["program"]),
                                 "start_seconds": _seconds(data.get("start_seconds", DEFAULT_START_S)),
-                                **_drivers(data), **state_settings(data)}
+                                **_drivers(data), **state_settings(data), **_probed(data)}
     if "window" in data:
         settings["window"] = _text(data["window"], "window")
     if "working_directory" in data:
@@ -87,4 +110,4 @@ def check_granted_tools(tools: Iterable[str], settings: Mapping[str, Any]) -> No
 
 
 __all__ = ["BACKGROUND_DESKTOP_TOOLS", "DEFAULT_START_S", "MAX_START_S", "background_desktop_settings",
-           "check_granted_tools"]
+           "check_granted_tools", "profile_probe"]

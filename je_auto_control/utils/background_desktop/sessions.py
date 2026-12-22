@@ -11,7 +11,7 @@ import io
 import itertools
 import os
 import threading
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 from je_auto_control.utils.background_desktop.desktop import (
     CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
@@ -22,6 +22,7 @@ from je_auto_control.utils.background_desktop.errors import (
     BackgroundDesktopBusy, BackgroundDesktopError, BackgroundDesktopTimeout,
 )
 from je_auto_control.utils.exception.exceptions import AutoControlException
+from je_auto_control.utils.process_memory.located_probe import ProgramProbe, named_program_probe
 
 #: How many background desktops one process may keep open; :mod:`._slots` counts the whole machine's.
 MAX_SESSIONS = 8
@@ -162,10 +163,11 @@ def _png_base64(image: Any) -> str:
 
 
 def background_launch(session: str, argv: Sequence[Any], working_directory: Optional[str] = None,
-                      chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
+                      chromium: bool = False, electron: bool = False, unmodified: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop (argv list, no shell); ``chromium`` (a Chromium browser) or
-    ``electron`` (an Electron app) drives it through DevTools."""
-    return _session(session).launch(argv, working_directory, chromium, electron)
+    ``electron`` (an Electron app) drives it through DevTools. ``unmodified`` loads no library into it, which
+    a program probe requires; what it draws with the GPU then has no picture on a hidden desktop."""
+    return _session(session).launch(argv, working_directory, chromium, electron, unmodified)
 
 
 def background_windows(session: str) -> List[Dict[str, Any]]:
@@ -181,17 +183,24 @@ def background_wait(session: str, window: Any = None, gone: bool = False, contro
 
 
 def background_state(session: str, expect: Optional[Mapping[str, Any]] = None, timeout: float = DEFAULT_WAIT_S,
-                     poll: float = 0.1, program: Optional[int] = None) -> Dict[str, Any]:
+                     poll: float = 0.1, program: Optional[int] = None,
+                     probe: Optional[Union[str, ProgramProbe]] = None) -> Dict[str, Any]:
     """The state a launched program publishes about itself (:func:`~je_auto_control.publish_state`).
 
     ``expect`` (``{"screen": "map"}``) waits until those fields hold exactly those values, for at most
     ``timeout`` seconds; an empty one waits for the first state. ``program`` is the pid its launch
     returned, for when several here publish. Returns ``{"schema", "version", "revision", "program", "fields"}``;
     ``revision`` grows with every change.
+
+    ``probe`` (Windows) reads the fields from the memory of a program that publishes none and was launched
+    with ``unmodified``: a :class:`~je_auto_control.ProgramProbe`, or the name of a file in the probe folder.
+    ``revision`` is then ``None``: the fields may be of different moments, so they are no proof that
+    something is done.
     """
     if expect is not None and not isinstance(expect, Mapping):
         raise BackgroundDesktopError("expect is an object of state fields and the values to wait for")
-    return _session(session).state(expect, timeout, poll, program).to_dict()
+    described = named_program_probe(probe) if isinstance(probe, str) else probe
+    return _session(session).state(expect, timeout, poll, program, described).to_dict()
 
 
 def background_capture(session: str, window: Any = None, file_path: Optional[str] = None,

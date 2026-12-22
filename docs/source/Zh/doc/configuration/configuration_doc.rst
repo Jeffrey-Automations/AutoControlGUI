@@ -318,6 +318,9 @@ OCR 與模型
    * - ``JE_AUTOCONTROL_BACKGROUND_DESKTOPS``
      - ``16`` / ``1``-``64``
      - 這台電腦同時最多開幾個背景桌面，所有程式合計。
+   * - ``JE_AUTOCONTROL_PROGRAM_PROBES``
+     - ``~/.je_auto_control/program_probes`` / 資料夾
+     - ``AC_background_desktop_state`` 可以使用的程式探針放在哪裡。能寫入這個資料夾的人，就能決定讀取什麼。
    * - ``JE_AUTOCONTROL_AGENT_WORKERS``
      - ``4`` / ``1``-``32``
      - 受管任務服務同時執行幾個任務。

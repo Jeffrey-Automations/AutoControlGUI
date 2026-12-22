@@ -47,7 +47,7 @@ class _FakeDesktop:
         self.calls = []
         self.closed = False
 
-    def launch(self, argv, working_directory=None, chromium=False, electron=False):
+    def launch(self, argv, working_directory=None, chromium=False, electron=False, unmodified=False):
         self.calls.append(("launch", list(argv), working_directory, chromium, electron))
         return {"pid": 42, "argv": list(argv), "desktop": self.name}
 

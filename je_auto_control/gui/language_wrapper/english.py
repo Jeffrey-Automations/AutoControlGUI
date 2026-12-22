@@ -2346,6 +2346,11 @@ english_word_dict.update({
     "bgd_regression_pick": "Choose a regression spec",
     "bgd_state_btn": "Read program state",
     "bgd_status_state": "State {schema} version {version}, revision {revision}.",
+    "bgd_unmodified_label": "Load nothing into the program (to read it with a probe)",
+    "bgd_probe_label": "Program probe:",
+    "bgd_probe_placeholder": "Empty: read what the program publishes itself",
+    "bgd_status_probed": "Probe {schema} version {version}, read from the program's memory. "
+                         "The values may be of different moments.",
     "bgd_status_regression_passed": "Regression {name} passed ({passed} of {total} checks). Film and report: {folder}",
     "bgd_status_regression_failed": ("Regression {name} FAILED ({passed} of {total} checks passed). "
                                      "Film and report: {folder}"),

@@ -109,6 +109,9 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 程序会公开状态时，任务可以执行具名步骤，并以程序自己说的状态确认完成：
 见 [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state)。
 
+无法修改的程序，只要知道它把值放在哪里，在 Windows 上仍然读得到：把位置写成一个
+[程序探针](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)，再用 `probe` 给出它的名称。
+
 ## 从其他程序控制 AutoControl
 
 以下每一种默认都只接受这台电脑的连接，除非你指定其他地址；而且每一种都需要令牌。
