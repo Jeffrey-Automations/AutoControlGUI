@@ -7,7 +7,7 @@ import os
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterator, List
+from typing import Any, Iterator, List, Sequence
 
 # In order of preference; the first installed one that has every character is used.
 _WINDOWS = ("msjh.ttc", "msyh.ttc", "YuGothM.ttc", "malgun.ttf", "segoeui.ttf", "seguisym.ttf")
@@ -25,15 +25,17 @@ def _installed() -> List[str]:
 
 def _candidates() -> Iterator[str]:
     if sys.platform == "win32":
-        folders, names = [Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"], _WINDOWS
+        yield from _named([Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"], _WINDOWS)
     elif sys.platform == "darwin":
-        folders, names = [Path("/System/Library/Fonts"), Path("/Library/Fonts")], _MACOS
+        yield from _named([Path("/System/Library/Fonts"), Path("/Library/Fonts")], _MACOS)
     else:
         folders = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path.home() / ".local/share/fonts"]
         for name in _LINUX:
             for folder in folders:
                 yield from sorted(str(path) for path in folder.rglob(name) if path.suffix in (".ttc", ".ttf", ".otf"))
-        return
+
+
+def _named(folders: Sequence[Path], names: Sequence[str]) -> Iterator[str]:
     yield from (str(folder / name) for name in names for folder in folders if (folder / name).is_file())
 
 

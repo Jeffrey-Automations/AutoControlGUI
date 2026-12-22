@@ -5,64 +5,56 @@ variant fails it must roll back the ones that already succeeded, otherwise the
 grab leaks (and _registered is never updated, so every poll re-grabs and spams
 BadAccess).
 
-Xlib is not installed on the test host, so a minimal fake module is injected.
+The Xlib stub stands in for python-Xlib everywhere, so an installed one is not
+mixed into the test: with the real ``Xlib.error`` the grab takes the path a
+fake window without ``get_geometry`` cannot follow, and only Linux saw it.
 """
-import sys
 import types
 
-from je_auto_control.utils.hotkey.backends.linux_backend import (
-    LinuxHotkeyBackend,
-)
+import pytest
+
+from headless import _xlib_stub
+from je_auto_control.utils.hotkey.backends.linux_backend import LinuxHotkeyBackend
+
+_BINDING = types.SimpleNamespace(combo="ctrl+a", binding_id="b1")
 
 
-def _install_fake_xlib(monkeypatch) -> None:
-    fake_x = types.SimpleNamespace(
-        GrabModeAsync=1, Mod2Mask=0x10, LockMask=0x02,
-    )
-    fake_xlib = types.ModuleType("Xlib")
-    fake_xlib.X = fake_x
-    monkeypatch.setitem(sys.modules, "Xlib", fake_xlib)
+class _Root:
+    """A window whose server refuses the ``refuse``-th grab, reported with the next reply as X does."""
+
+    def __init__(self, refuse=0):
+        self.grabbed, self.ungrabbed = [], []
+        self._refuse, self._pending = refuse, None
+
+    def grab_key(self, _keycode, mask, _owner_events, _pointer_mode, _key_mode, onerror=None):
+        self.grabbed.append(mask)
+        if len(self.grabbed) == self._refuse:
+            self._pending = onerror
+
+    def get_geometry(self):
+        if self._pending is not None:
+            onerror, self._pending = self._pending, None
+            onerror(RuntimeError("BadAccess"), None)
+
+    def ungrab_key(self, _keycode, mask):
+        self.ungrabbed.append(mask)
 
 
-def test_grab_masked_rolls_back_on_partial_failure(monkeypatch):
-    _install_fake_xlib(monkeypatch)
-    binding = types.SimpleNamespace(combo="ctrl+a", binding_id="b1")
-    grab_masks = []
-    ungrab_masks = []
+@pytest.fixture(autouse=True)
+def _xlib(monkeypatch):
+    _xlib_stub.install(monkeypatch)
 
-    class _Root:
-        def grab_key(self, keycode, mask, *_args):
-            grab_masks.append(mask)
-            if len(grab_masks) == 3:  # variants: 0, Mod2, Lock, Mod2|Lock
-                raise RuntimeError("BadAccess")
 
-        def ungrab_key(self, keycode, mask):
-            ungrab_masks.append(mask)
-
-    ok = LinuxHotkeyBackend._grab_masked(
-        _Root(), binding, mask=0x04, keycode=38,
-    )
-
-    assert ok is False
-    assert grab_masks == [0x04, 0x14, 0x06]  # base | {0, Mod2, Lock}
+def test_grab_masked_rolls_back_on_partial_failure():
+    root = _Root(refuse=3)                          # variants: 0, Mod2, Lock, Mod2|Lock
+    assert LinuxHotkeyBackend._grab_masked(root, _BINDING, mask=0x04, keycode=38) is False
+    assert root.grabbed == [0x04, 0x14, 0x06]       # base | {0, Mod2, Lock}
     # The two grabs that succeeded (extra masks 0 and Mod2) are rolled back.
-    assert ungrab_masks == [0x04, 0x14]
+    assert root.ungrabbed == [0x04, 0x14]
 
 
-def test_grab_masked_returns_true_when_all_variants_succeed(monkeypatch):
-    _install_fake_xlib(monkeypatch)
-    binding = types.SimpleNamespace(combo="ctrl+a", binding_id="b1")
-    ungrab_masks = []
-
-    class _Root:
-        def grab_key(self, keycode, mask, *_args):
-            pass
-
-        def ungrab_key(self, keycode, mask):
-            ungrab_masks.append(mask)
-
-    ok = LinuxHotkeyBackend._grab_masked(
-        _Root(), binding, mask=0x04, keycode=38,
-    )
-    assert ok is True
-    assert ungrab_masks == []  # nothing rolled back on full success
+def test_grab_masked_returns_true_when_all_variants_succeed():
+    root = _Root()
+    assert LinuxHotkeyBackend._grab_masked(root, _BINDING, mask=0x04, keycode=38) is True
+    assert root.grabbed == [0x04, 0x14, 0x06, 0x16]
+    assert root.ungrabbed == []                     # nothing rolled back on full success

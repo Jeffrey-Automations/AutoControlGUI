@@ -28,7 +28,7 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 | 指標 | 數值 |
 | --- | ---: |
 | Python 模組總數（含周邊子專案） | 1,680 |
-| 程式碼總行數 | 265,335 |
+| 程式碼總行數 | 265,337 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -399,11 +399,11 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.5 影像辨識與畫面分析
 
-> 37 個套件、約 6,811 行。
+> 37 個套件、約 6,813 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `utils/annotate/` | 190 | 截圖標註：畫框、highlight、箭頭、標籤；`fonts.py` 為非 ASCII 文字挑選已安裝字型（影片字幕共用） |
+| `utils/annotate/` | 192 | 截圖標註：畫框、highlight、箭頭、標籤；`fonts.py` 為非 ASCII 文字挑選已安裝字型（影片字幕共用） |
 | `utils/barcode/` | 59 | 一維條碼（EAN／UPC）解碼，解碼器可注入 |
 | `utils/color_match/` | 152 | 在 HSV 通道上做顏色感知的樣板比對 |
 | `utils/color_region/` | 106 | 以顏色定位畫面區域（遮罩 + 連通元件） |
@@ -1691,8 +1691,8 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `osx/` | 17 | 1,011 |
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 122,868 |
-| **總計** | **1,666** | **264,432** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 122,870 |
+| **總計** | **1,666** | **264,434** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.
