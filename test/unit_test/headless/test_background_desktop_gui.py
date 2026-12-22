@@ -47,6 +47,7 @@ def fake_sessions(monkeypatch):
                         calls.append(("launch", argv, chromium, electron)) or {"pid": 5})
     monkeypatch.setattr(sessions, "background_set_text",
                         lambda session, window, x, y, text: calls.append(("set_text", x, y, text)) or {})
+    monkeypatch.setattr(sessions, "background_wait", lambda session: calls.append(("wait", session)) or {})
     monkeypatch.setattr(sessions, "background_windows", lambda session: windows)
     monkeypatch.setattr(sessions, "background_capture",
                         lambda session, window=None, file_path=None, include_image=False: {
@@ -80,7 +81,7 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         tab._chromium.setChecked(True)
         _act(tab, "bgd_launch_btn")()
         assert _pump(qapp, lambda: tab._table.rowCount() == 1)
-        assert fake_sessions[1] == ("launch", ["notepad.exe", "notes.txt"], True, False)
+        assert fake_sessions[1:3] == [("launch", ["notepad.exe", "notes.txt"], True, False), ("wait", "s1")]
         _act(tab, "bgd_capture_btn")()
         assert _pump(qapp, lambda: tab._controls.count() == 2)               # blank picture -> controls read
         assert "typed" in tab._controls.item(1).text()

@@ -46,6 +46,17 @@ def split_command_line(text: str) -> List[str]:
             for part in shlex.split(text, posix=False)]
 
 
+def launched_windows(session: str, argv: List[str], directory: Optional[str], chromium: bool,
+                     electron: bool) -> List[Dict[str, Any]]:
+    """Launch a program, give its first window time to show, and list what shows."""
+    sessions.background_launch(session, argv, directory, chromium, electron)
+    try:
+        sessions.background_wait(session)
+    except sessions.BackgroundDesktopTimeout as error:      # a program without a window: the list says so
+        autocontrol_logger.info("no window yet: %s", error)
+    return sessions.background_windows(session)
+
+
 class _Picture(QLabel):
     """The window's picture; a left click reports where, in the picture's own pixels."""
 
@@ -200,8 +211,8 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             self._failed(error)
             return
         directory = self._directory.text().strip() or None
-        self._run(functools.partial(sessions.background_launch, session, argv, directory,
-                                    self._chromium.isChecked(), self._electron.isChecked()), self._after_launch)
+        self._run(functools.partial(launched_windows, session, argv, directory, self._chromium.isChecked(),
+                                    self._electron.isChecked()), self._show_windows)
 
     def _refresh(self) -> None:
         session = self._needs_session()
@@ -285,9 +296,6 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         if session is not None and key:
             self._run(functools.partial(sessions.background_press_key, session, self._selected_window(), key),
                       self._after_input)
-
-    def _after_launch(self, _result: object) -> None:
-        self._refresh()
 
     def _after_input(self, _result: object) -> None:
         self._capture()

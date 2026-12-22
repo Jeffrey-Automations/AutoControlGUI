@@ -1,8 +1,8 @@
 """Background desktops: sessions, commands and MCP tools on a stand-in desktop, and one live run on Windows.
 
 The live test opens a real hidden desktop, starts a small Tk window there,
-types into it, presses keys to save, and checks the user's foreground window
-never changed: the promise the feature makes.
+types into it, presses keys to save, and checks the foreground was never the
+program's: the promise the feature makes. What the user does meanwhile is theirs.
 """
 import base64
 import importlib.util
@@ -252,6 +252,15 @@ def _poll(read, seconds: float = 15.0):
     return read()
 
 
+def _foreground_owner() -> int:
+    """The process whose window the user has in front now."""
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    owner = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(owner))
+    return owner.value
+
+
 @pytest.mark.skipif(not _WINDOWS, reason="hidden desktops are a Windows feature")
 def test_an_application_on_a_background_desktop_is_driven_without_the_users_focus(tmp_path):
     pytest.importorskip("tkinter")
@@ -260,14 +269,13 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
         pytest.skip("this interpreter's Tk does not start")
     script, saved = tmp_path / "target.py", tmp_path / "saved.txt"
     script.write_text(_TK_TARGET, encoding="utf-8")
-    user32 = ctypes.WinDLL("user32")
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
-    foreground = user32.GetForegroundWindow()
+    in_front = set()
     with desktop.BackgroundDesktop() as hidden:
         hidden.launch([sys.executable, str(script), str(saved)])
-        window = _poll(lambda: next((w for w in hidden.windows() if w["title"] == "ac-background-desktop-test"),
-                                    None))
+        window = _poll(lambda: in_front.add(_foreground_owner()) or next(
+            (w for w in hidden.windows() if w["title"] == "ac-background-desktop-test"), None))
         assert window, hidden.windows()
+        programs = {window["pid"], *(entry["pid"] for entry in hidden.processes())}
         time.sleep(0.5)
         picture = hidden.capture(window["window"])
         assert not picture.blank
@@ -276,9 +284,10 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
             assert any(control["role"] == "window" for control in hidden.controls(window["window"], max_depth=1))
         hidden.type_text(window["window"], "typed unseen")
         hidden.press_key(window["window"], "ctrl+s")             # Ctrl held in the program's own key state
-        assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "typed unseen"
+        assert _poll(lambda: in_front.add(_foreground_owner()) or (
+            saved.exists() and saved.read_text(encoding="utf-8"))) == "typed unseen"
     assert hidden.closed
-    assert user32.GetForegroundWindow() == foreground
+    assert not in_front & programs
 
 
 def _parked_past_the_screens(hwnd: int) -> bool:

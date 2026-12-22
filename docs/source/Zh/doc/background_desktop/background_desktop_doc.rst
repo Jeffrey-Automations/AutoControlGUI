@@ -361,7 +361,7 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
 
     with ac.BackgroundDesktop(mode="offscreen") as desk:
         desk.launch(["my_qt_app.exe"])
-        window = desk.windows()[0]["window"]          # 等視窗出現
+        window = desk.wait_window("My App")["window"]["window"]
         picture = desk.capture(window)                 # picture.image 是 Pillow 影像
         controls = desk.controls(window)
         field = next(c for c in controls if c["role"] == "edit")
@@ -370,13 +370,41 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
         desk.invoke(window, *button["center"])         # 或 desk.click(...)：畫面座標
 
 session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
-``open_background_desktop(name=None, mode="hidden")``、``background_launch``、
+``open_background_desktop(name=None, mode="hidden")``、``background_launch``、``background_wait``、
 ``background_windows``、``background_capture``、``background_click``、``background_type``、
 ``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
 ``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
 
 ``window`` 參數可以是視窗清單中的 handle、標題包含的文字，或省略以選最前面有標題的視窗。
 只會選到該 session 的視窗（它的桌面，或 offscreen 模式下它的程式），所以任何輸入都到不了使用者自己的視窗。
+
+等待視窗
+--------
+
+程式多久才顯示視窗，取決於電腦當時還在忙什麼，所以要等的是視窗，不是秒數。``background_wait``
+（``AC_background_desktop_wait``、``BackgroundDesktop.wait_window``）每隔 ``poll`` 秒看一次，直到：
+
+* 視窗出現，而且它的程式會回應訊息，接著送出的操作才會被處理（``window`` 可以是 handle、標題包含的文字，
+  或省略代表任何視窗）；
+* 加上 ``gone`` 時，這個視窗不再顯示；
+* 給了 ``control_text`` 時，視窗裡有控制項的名稱或值包含這段文字；同時加上 ``gone`` 則是不再有這樣的控制項。
+
+它回傳 ``waited``、``window`` 與 ``control``。超過 ``timeout`` 秒（預設 10 秒）會引發
+``BackgroundDesktopTimeout``，訊息說明當時顯示了哪些視窗，以及啟動的程式還在執行或怎麼結束的。
+
+同時使用多個桌面
+----------------
+
+每個 session 有自己的桌面、自己的執行緒和自己的程式，所以一個動作檔可以同時操作好幾個：讓 ``AC_parallel`` 的
+每個分支各用一個 session。一個行程最多同時開八個。
+
+一個 session 做什麼都不會拖住別的：開啟某一個時，其他 session 的呼叫照常進行；程式停止回應時，只影響它自己的
+session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout``\ （既是 ``BackgroundDesktopError``，
+也是 ``TimeoutError``）。之後即使程式恢復，這次呼叫也不會再做任何事；在它返回之前，同一個 session 的其他呼叫
+會立刻被拒絕。這種狀態下仍可以關閉 session，並結束它的程式。停止執行時，等待中的呼叫約十分之一秒內就會結束。
+
+擷取速度受限於整台電腦，而不是 session 數量：每個 session 一個 1000x700 的視窗時，量到一個 session 每秒約
+51 張，八個合計約 92 張。
 
 動作檔
 ------
@@ -386,19 +414,20 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
     [
       ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_wait", {"session": "notes-test", "window": "Notepad"}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
       ["AC_background_desktop_close", {"session": "notes-test"}]
     ]
 
-指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_windows``、
+指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_windows``、
 ``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
 
 MCP
 ---
 
-同樣的十二個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+同樣的十三個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
 啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 ``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
@@ -407,6 +436,6 @@ GUI
 ---
 
 **背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
-啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）、重新整理視窗清單、擷取選取的視窗、
+啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）並等它的第一個視窗、重新整理視窗清單、擷取選取的視窗、
 讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
 點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。

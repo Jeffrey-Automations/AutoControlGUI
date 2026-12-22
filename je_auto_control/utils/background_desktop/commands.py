@@ -2,6 +2,7 @@
 from typing import Any, Callable, Dict, List, Optional
 
 from je_auto_control.utils.background_desktop import sessions
+from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
@@ -37,6 +38,13 @@ def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None,
 def ac_windows(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_windows``: its visible windows, front to back."""
     return {"windows": sessions.background_windows(session)}
+
+
+def ac_wait(session: str, window: Any = None, gone: Any = False, control_text: Optional[str] = None,
+            timeout: Any = DEFAULT_WAIT_S, poll: Any = 0.1) -> Dict[str, Any]:
+    """``AC_background_desktop_wait``: wait until a window shows (``gone``: no longer shows), or one of its
+    controls holds ``control_text``."""
+    return sessions.background_wait(session, window, bool(gone), control_text, float(timeout), float(poll))
 
 
 def ac_capture(session: str, window: Any = None, file_path: Optional[str] = None,
@@ -85,6 +93,7 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_list": ac_list,
         "AC_background_desktop_launch": ac_launch,
         "AC_background_desktop_windows": ac_windows,
+        "AC_background_desktop_wait": ac_wait,
         "AC_background_desktop_capture": ac_capture,
         "AC_background_desktop_click": ac_click,
         "AC_background_desktop_type": ac_type,

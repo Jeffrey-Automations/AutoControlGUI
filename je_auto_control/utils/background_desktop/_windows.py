@@ -17,10 +17,12 @@ command it stands for.
 import ctypes
 import math
 import sys
+import threading
 from ctypes import wintypes
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop import _win32
+from je_auto_control.utils.background_desktop._worker import check_wanted
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 if sys.platform != "win32":
@@ -67,18 +69,34 @@ _CHORD_WAIT_MS = 2000
 _DRAIN_SLACK = 3
 #: The most empty messages one drain sends, however many were counted.
 _DRAIN_LIMIT = 5000
-#: Messages posted to each thread and not yet known to be handled; the desktop's thread alone uses it.
-_pending: Dict[int, int] = {}
+#: How long a window is given to answer an empty message before it counts as not answering.
+_ANSWER_WAIT_MS = 500
 #: A modifier's name and the keys marked held for it (the generic code and the left-hand one).
 MODIFIERS: Dict[str, Tuple[int, ...]] = {"ctrl": (0x11, 0xA2), "shift": (0x10, 0xA0), "alt": (0x12, 0xA4),
                                          "win": (0x5B,)}
 #: Every modifier key's code, both hands: none is ever left marked held in a program's keyboard state.
 _ALL_MODIFIER_KEYS = (0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C)
-#: The child window each top-level window was last clicked in: where typing goes when Windows reports no
-#: keyboard focus inside it, as for a window never activated (off-screen mode). Only the desktop's thread
-#: reads or writes it.
-_clicked_in: Dict[int, int] = {}
-_CLICKED_LIMIT = 256
+#: How many windows' last clicked control one session remembers; past it the oldest is forgotten.
+CLICKED_LIMIT = 256
+
+
+class _InputState(threading.local):
+    """What a session remembers of the input it sent, kept by its own thread and seen by no other session."""
+
+    def __init__(self) -> None:
+        #: Messages posted to each of the programs' threads and not yet known to be handled.
+        self.pending: Dict[int, int] = {}
+        #: The child window each top-level window was last clicked in: where typing goes when Windows reports
+        #: no keyboard focus inside it, as for a window never activated (off-screen mode).
+        self.clicked_in: Dict[int, int] = {}
+
+
+_state = _InputState()
+
+
+def last_clicked(top: int) -> Optional[int]:
+    """The child window of ``top`` this session last clicked in, if it did."""
+    return _state.clicked_in.get(top)
 
 
 def _rect_of(hwnd: int) -> wintypes.RECT:
@@ -188,9 +206,11 @@ def _released(target: int, point: wintypes.POINT, up: int, held: int) -> None:
 def _client_click(top: int, target: int, point: wintypes.POINT, button: str, double: bool) -> None:
     lparam = _make_lparam(point.x, point.y)
     down, up, double_click, held = MOUSE_BUTTONS[button]
-    if len(_clicked_in) >= _CLICKED_LIMIT:
-        _clicked_in.clear()
-    _clicked_in[top] = target
+    clicked = _state.clicked_in
+    clicked.pop(top, None)                                  # last in, so the oldest stays first
+    if len(clicked) >= CLICKED_LIMIT:
+        del clicked[next(iter(clicked))]
+    clicked[top] = target
     _post(target, _win32.WM_MOUSEMOVE, 0, lparam)
     _pressed_while(target, button, lambda: _post(target, down, held, lparam))
     _released(target, point, up, held)
@@ -254,6 +274,7 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     scale = _win32.logical_scale(top)
     screen = _logical_screen_point(top, x, y, scale)
     code = _hit_test(target, screen)
+    check_wanted()
     if code not in _CLIENT_CODES:
         result = _non_client_click(top, target, code, screen, button, double)
         return {"window": top, "target": target, "button": button, "double": double, **result}
@@ -283,7 +304,7 @@ def focused_window(top: int) -> int:
     thread_id, _pid = _process_of(top)
     if user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) and info.hwndFocus and _inside(top, info.hwndFocus):
         return int(info.hwndFocus)
-    clicked = _clicked_in.get(top)
+    clicked = last_clicked(top)
     target = clicked if clicked is not None and _inside(top, clicked) else top
     _post(target, _win32.WM_SETFOCUS, 0, 0)
     return target
@@ -291,6 +312,7 @@ def focused_window(top: int) -> int:
 
 def type_text(top: int, text: str) -> Dict[str, Any]:
     """Type ``text`` into the focused control of a window as posted ``WM_CHAR`` messages (UTF-16 units)."""
+    check_wanted()
     target = focused_window(top)
     encoded = text.replace("\r\n", "\r").replace("\n", "\r").encode("utf-16-le")
     post = _post
@@ -314,7 +336,7 @@ def _post(hwnd: int, message: int, wparam: int, lparam: int) -> None:
     """Post a message, counting it against its thread for :func:`drain`."""
     _win32.api().user32.PostMessageW(hwnd, message, wparam, lparam)
     thread_id, _pid = _process_of(hwnd)
-    _pending[thread_id] = _pending.get(thread_id, 0) + 1
+    _state.pending[thread_id] = _state.pending.get(thread_id, 0) + 1
 
 
 def drain(hwnd: int) -> None:
@@ -327,10 +349,17 @@ def drain(hwnd: int) -> None:
     """
     thread_id, _pid = _process_of(hwnd)
     result = wintypes.DWORD()
-    for _ in range(min(_pending.pop(thread_id, 0), _DRAIN_LIMIT) + _DRAIN_SLACK):
+    for _ in range(min(_state.pending.pop(thread_id, 0), _DRAIN_LIMIT) + _DRAIN_SLACK):
         if not _win32.api().user32.SendMessageTimeoutW(hwnd, _win32.WM_NULL, 0, 0, _win32.SMTO_ABORTIFHUNG,
                                                        _CHORD_WAIT_MS, ctypes.byref(result)):
             return
+
+
+def answers(hwnd: int) -> bool:
+    """Whether the window's thread handles messages now: ``False`` while it starts, works or hangs."""
+    result = wintypes.DWORD()
+    return bool(_win32.api().user32.SendMessageTimeoutW(hwnd, _win32.WM_NULL, 0, 0, _win32.SMTO_ABORTIFHUNG,
+                                                        _ANSWER_WAIT_MS, ctypes.byref(result)))
 
 
 def _without_modifiers(state: bytes) -> bytes:
@@ -383,6 +412,7 @@ def _with_keys_held(target: int, held: Sequence[int], post: Callable[[], None]) 
 def press_key(top: int, virtual_key: int, modifiers: Sequence[int] = ()) -> Dict[str, Any]:
     """Press and release one key in the focused control of a window, as posted key messages, with
     ``modifiers`` (virtual-key codes of Ctrl, Shift, Alt, Win) held for it."""
+    check_wanted()
     target = focused_window(top)
     alt_held = _win32.VK_MENU in modifiers
     if modifiers:

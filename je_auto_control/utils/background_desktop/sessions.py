@@ -8,6 +8,7 @@ the interpreter ends is closed then, which kills what was launched on it.
 import atexit
 import base64
 import io
+import itertools
 import os
 import threading
 from typing import Any, Dict, List, Optional, Sequence
@@ -15,13 +16,30 @@ from typing import Any, Dict, List, Optional, Sequence
 from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
 )
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
+from je_auto_control.utils.exception.exceptions import AutoControlException
 
 #: How many background desktops may be open at once.
 MAX_SESSIONS = 8
 
 _sessions: Dict[str, BackgroundDesktop] = {}
+#: Sessions being opened, by ticket: the name asked for, if one was. They count towards the limit.
+_opening: Dict[int, Optional[str]] = {}
+_tickets = itertools.count()
 _lock = threading.Lock()
+
+
+def _reserve(name: Optional[str]) -> int:
+    """Take a place, and the name if one is asked for, before the desktop is made; the ticket holding them."""
+    with _lock:
+        if len(_sessions) + len(_opening) >= MAX_SESSIONS:
+            raise BackgroundDesktopError(f"{MAX_SESSIONS} background desktops are open already; close one first")
+        if name is not None and (name in _sessions or name in _opening.values()):
+            raise BackgroundDesktopError(f"background desktop {name!r} is open already")
+        ticket = next(_tickets)
+        _opening[ticket] = name
+    return ticket
 
 
 def open_background_desktop(name: Optional[str] = None, mode: str = "hidden",
@@ -31,13 +49,14 @@ def open_background_desktop(name: Optional[str] = None, mode: str = "hidden",
     ``mode="offscreen"`` is for applications that draw through the GPU (Qt, Chromium, games), which
     capture blank on a hidden desktop: see :mod:`~je_auto_control.utils.background_desktop.desktop`.
     """
-    with _lock:
-        if len(_sessions) >= MAX_SESSIONS:
-            raise BackgroundDesktopError(f"{MAX_SESSIONS} background desktops are open already; close one first")
-        if name and name in _sessions:
-            raise BackgroundDesktopError(f"background desktop {name!r} is open already")
-        desktop = BackgroundDesktop(name or None, mode, bool(wake_display))
-        _sessions[desktop.name] = desktop
+    ticket = _reserve(name or None)
+    try:
+        desktop = BackgroundDesktop(name or None, mode, bool(wake_display))   # others' calls go on meanwhile
+        with _lock:
+            _sessions[desktop.name] = desktop
+    finally:
+        with _lock:
+            del _opening[ticket]
     return {"session": desktop.name, "mode": desktop.mode}
 
 
@@ -50,21 +69,35 @@ def _session(session: str) -> BackgroundDesktop:
 
 
 def close_background_desktop(session: str) -> Dict[str, Any]:
-    """Close a background desktop, killing what was launched on it."""
+    """Close a background desktop, killing what was launched on it; one that fails to close stays listed."""
+    return _close(_session(session))
+
+
+def _close(desktop: BackgroundDesktop) -> Dict[str, Any]:
+    result = desktop.close()
     with _lock:
-        desktop = _sessions.pop(str(session), None)
-    if desktop is None:
-        raise BackgroundDesktopError(f"no background desktop named {session!r} is open")
-    return desktop.close()
+        if _sessions.get(desktop.name) is desktop:
+            del _sessions[desktop.name]
+    return result
 
 
 def close_all_background_desktops() -> int:
-    """Close every open background desktop; how many there were."""
+    """Close every open background desktop; how many there were.
+
+    Each is closed whatever happens to another; one that fails stays listed, and the failures are raised
+    together once all were tried.
+    """
     with _lock:
         desktops = list(_sessions.values())
-        _sessions.clear()
+    failures = []
     for desktop in desktops:
-        desktop.close()
+        try:
+            _close(desktop)
+        except (AutoControlException, OSError) as error:
+            failures.append(f"{desktop.name}: {error}")
+    if failures:
+        raise BackgroundDesktopError(f"could not close {len(failures)} of {len(desktops)} background desktops: "
+                                     + "; ".join(failures))
     return len(desktops)
 
 
@@ -86,6 +119,13 @@ def background_launch(session: str, argv: Sequence[Any], working_directory: Opti
 def background_windows(session: str) -> List[Dict[str, Any]]:
     """The visible windows of a background desktop, front to back."""
     return _session(session).windows()
+
+
+def background_wait(session: str, window: Any = None, gone: bool = False, control_text: Optional[str] = None,
+                    timeout: float = DEFAULT_WAIT_S, poll: float = 0.1) -> Dict[str, Any]:
+    """Wait until a window shows and answers (``gone``: no longer shows), or one of its controls holds
+    ``control_text``; what was found, or :class:`BackgroundDesktopTimeout` after ``timeout`` seconds."""
+    return _session(session).wait_window(window, gone, control_text, timeout, poll)
 
 
 def background_capture(session: str, window: Any = None, file_path: Optional[str] = None,
@@ -147,3 +187,10 @@ def background_controls(session: str, window: Any = None, max_depth: int = DEFAU
 
 
 atexit.register(close_all_background_desktops)
+
+__all__ = [
+    "BackgroundDesktopError", "BackgroundDesktopTimeout", "MAX_SESSIONS", "background_capture", "background_click",
+    "background_controls", "background_invoke", "background_launch", "background_press_key", "background_set_text",
+    "background_type", "background_wait", "background_windows", "close_all_background_desktops",
+    "close_background_desktop", "list_background_desktops", "open_background_desktop",
+]

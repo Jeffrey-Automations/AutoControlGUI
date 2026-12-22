@@ -331,16 +331,13 @@ def test_request_queue_refuses_seventeenth_client_without_extending_deadlines():
     api.block.set()
     assert api.blocked.wait(1)
 
-    def inspect():
-        try:
-            return source.request('inspect', {})
-        except AgentTaskError:
-            return None
-
+    # The first of the sixteen has used up part of its 0.25 s when the last one is
+    # queued, and a slow runner can take the rest before the observer reaches it:
+    # refused, as it should be. ``settled`` asks again (Windows 3.11, run 51063077901).
     try:
         with ThreadPoolExecutor(max_workers=16) as executor:
-            futures = [executor.submit(inspect) for _index in range(16)]
-            deadline = time.monotonic() + 0.15
+            futures = [executor.submit(settled, source) for _index in range(16)]
+            deadline = time.monotonic() + 1
             while source._queue.qsize() < 16 and time.monotonic() < deadline:
                 time.sleep(0)
             assert source._queue.qsize() == 16
@@ -348,8 +345,9 @@ def test_request_queue_refuses_seventeenth_client_without_extending_deadlines():
                 source.request('inspect', {})
             api.block.clear()
             api.allow.set()
-            assert all(future.result(timeout=1) is not None for future in futures)
+            assert all(future.result(timeout=6)['state'] for future in futures)
     finally:
+        api.block.clear()
         api.allow.set()
         source.close()
 

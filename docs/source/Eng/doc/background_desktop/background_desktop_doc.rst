@@ -577,7 +577,7 @@ From Python
 
     with ac.BackgroundDesktop(mode="offscreen") as desk:
         desk.launch(["my_qt_app.exe"])
-        window = desk.windows()[0]["window"]          # wait until it appears
+        window = desk.wait_window("My App")["window"]["window"]
         picture = desk.capture(window)                 # picture.image is a Pillow image
         controls = desk.controls(window)
         field = next(c for c in controls if c["role"] == "edit")
@@ -587,7 +587,7 @@ From Python
 
 The session functions keep a desktop open between calls, named by its
 ``session``: ``open_background_desktop(name=None, mode="hidden")``,
-``background_launch``, ``background_windows``, ``background_capture``,
+``background_launch``, ``background_wait``, ``background_windows``, ``background_capture``,
 ``background_click``, ``background_type``, ``background_press_key``,
 ``background_set_text``, ``background_invoke``, ``background_controls``,
 ``list_background_desktops`` and ``close_background_desktop``. A desktop still
@@ -598,6 +598,44 @@ contains, or omitted for the frontmost titled window. Only a window of that
 session (its desktop, or off-screen its programs) is ever chosen, so no input
 reaches the user's own windows.
 
+Waiting for a window
+--------------------
+
+How long a program takes to show its window depends on what else the machine is
+doing, so wait for the window rather than for some seconds. ``background_wait``
+(``AC_background_desktop_wait``, ``BackgroundDesktop.wait_window``) looks every
+``poll`` seconds until:
+
+* a window shows and its program answers messages, so what is sent next is
+  handled (``window`` is a handle, text its title contains, or omitted for any);
+* with ``gone``, no such window shows any more;
+* with ``control_text``, a control of the window has that text in its name or
+  value, or with ``gone`` none has.
+
+It returns ``waited``, ``window`` and ``control``. After ``timeout`` seconds (10
+unless given) it raises ``BackgroundDesktopTimeout``, which says what was
+showing and whether the launched programs still run or how they ended.
+
+Several desktops at once
+------------------------
+
+Each session has its own desktop, its own thread and its own programs, so an
+action file can drive several at once: give each ``AC_parallel`` branch a
+session. Up to eight are open at a time in one process.
+
+What one session does never holds up another: opening one leaves calls on the
+others free, and a program that stops answering costs only its own session. A
+call waits at most 30 seconds and then raises ``BackgroundDesktopTimeout`` (a
+``BackgroundDesktopError`` and a ``TimeoutError``). It then does nothing more,
+even if the program answers later, and until it returns every other call on that
+session is refused at once. Closing the session ends the program and works in
+that state too. Stopping a run ends its wait for a call within a tenth of a
+second or so.
+
+Capturing is bounded by the machine, not by the number of sessions: measured
+with one 1000x700 window each, one session gave about 51 pictures a second and
+eight about 92 in total.
+
 Action files
 ------------
 
@@ -606,13 +644,14 @@ Action files
     [
       ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_wait", {"session": "notes-test", "window": "Notepad"}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
       ["AC_background_desktop_close", {"session": "notes-test"}]
     ]
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
-``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
+``_launch``, ``_wait``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
 ``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
@@ -620,7 +659,7 @@ runs a whole regression (see above). The Script Builder lists them under
 MCP
 ---
 
-The same twelve operations are MCP tools named ``ac_background_desktop_*``.
+The same thirteen operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
 facts as text, with a hint when the picture is blank. Launching, clicking,
 typing, pressing keys, setting text, invoking and closing are marked
@@ -634,7 +673,7 @@ GUI
 The **Background Desktop** tab (Automation Engines) holds one desktop, opened
 in the mode chosen in the tab. Its Actions menu opens and closes it, launches
 the command line typed in the tab (with the Chromium switches when that box is
-checked), refreshes the window list, captures the selected window, reads its
+checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
 controls, types the text or presses the key typed in the tab, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a
