@@ -757,7 +757,6 @@ static HANDLE g_module_loaded;              /* set when a module loads: hook it 
 
 static void hook_all(void)
 {
-    ac_hooks_module_loaded(NULL);               /* the portable backend: imports of modules loaded since */
     hook_pixel_format();
     hook_gl();
     hook_d3d9();
@@ -777,17 +776,19 @@ static BOOL gpu_module(const LoaderString *name)
     return FALSE;
 }
 
-/* Called under the loader lock: note the load for the hooking thread. Direct3DCreate9 alone is wrapped
-   here and now, before the program that loads d3d9.dll can call it (a plain Direct3D 9 program on a
-   desktop not on show needs its answer from the first call): the module is mapped and has run no code. */
+/* Called under the loader lock: the module's own imports are pointed at the wrappers (portable backend)
+   and the load is noted for the hooking thread. Direct3DCreate9 alone is wrapped here and now, before the
+   program that loads d3d9.dll can call it (a plain Direct3D 9 program on a desktop not on show needs its
+   answer from the first call): the module is mapped and has run no code. */
 static VOID CALLBACK on_module(ULONG reason, const LoadedModule *module, PVOID context)
 {
     (void)context;
     if (reason != LDR_DLL_LOADED || module == NULL || module->base_name == NULL) {
         return;
     }
+    ac_hooks_module_loaded((HMODULE)module->base);
     if (!gpu_module(module->base_name)) {
-        SetEvent(g_module_loaded);              /* it may import a wrapped export (portable backend) */
+        SetEvent(g_module_loaded);              /* what could not be hooked yet is tried again */
         return;
     }
     if (CompareStringOrdinal(module->base_name->buffer, module->base_name->length / sizeof(wchar_t), L"d3d9.dll", -1,
@@ -811,6 +812,7 @@ static DWORD WINAPI start(LPVOID unused)
     g_module_loaded = CreateEventW(NULL, FALSE, FALSE, NULL);
     if (subscribe != NULL && g_module_loaded != NULL) {
         subscribe(0, on_module, NULL, &cookie);
+        ac_hooks_module_loaded(NULL);           /* what loaded since ac_hooks_start, unannounced */
     }
     hook_all();
     MemoryBarrier();

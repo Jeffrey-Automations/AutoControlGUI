@@ -1,6 +1,7 @@
 """Frames read from inside a program the background desktop launched (Windows only)."""
 import ctypes
 import os
+import platform
 import struct
 import subprocess  # nosec B404  # reason: compiles the test targets with MSVC from fixed arguments
 import sys
@@ -337,6 +338,18 @@ def test_load_library_is_found_in_a_kernel32_by_its_export_table():
     assert _inject.machine_of(os.getpid()) == 0                 # this Python is a 64-bit program
 
 
+#: What a program built for this machine is: on ARM64 Windows the ARM64 libraries are what is tested.
+_NATIVE = "arm64" if platform.machine().upper() == "ARM64" else "x64"
+#: Set where the GPU programs are known to run (CI's ARM64 square): there a skip would hide a failure.
+_REQUIRED = "AUTOCONTROL_TEST_REQUIRE_GPU_PROGRAMS"
+
+
+def _unavailable(reason: str):
+    if os.environ.get(_REQUIRED) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason)
+
+
 _TARGETS = Path(__file__).resolve().parent / "gpu_targets"
 _TARGET_BUILDS = {
     "gl_clear": "user32.lib gdi32.lib opengl32.lib shell32.lib",
@@ -349,17 +362,17 @@ _TARGET_BUILDS = {
 
 @pytest.fixture(scope="module")
 def gpu_targets(tmp_path_factory):
-    """The GPU test programs, compiled 64-bit and 32-bit with MSVC; skipped where there is none."""
+    """The GPU test programs, compiled for this machine and 32-bit with MSVC; skipped where there is none."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
     try:
         import build_frame_hook as build
     finally:
         sys.path.pop(0)
     if not build.VSWHERE.exists():
-        pytest.skip("MSVC is not installed")
+        _unavailable("MSVC is not installed")
     out = tmp_path_factory.mktemp("gpu_targets")
     environment = {**os.environ, "PATH": f"{os.environ.get('PATH', '')};{build.VSWHERE.parent}"}
-    for arch in ("x64", "x86"):
+    for arch in (_NATIVE, "x86"):
         folder = out / arch
         folder.mkdir()
         steps = [f'call {build._vcvars(arch)} >nul']
@@ -371,26 +384,26 @@ def gpu_targets(tmp_path_factory):
         result = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True,  # nosec B603 B607
                                 text=True, errors="replace", env=environment, timeout=300, check=False)
         if result.returncode != 0:
-            pytest.skip(f"the {arch} GPU test programs did not compile: {result.stdout[-300:]}")
+            _unavailable(f"the {arch} GPU test programs did not compile: {(result.stdout + result.stderr)[-900:]}")
     return out
 
 
 _GPU_CASES = [  # label, architecture, program, arguments after the title and the seconds
-    ("gl", "x64", "gl_clear", []),
-    ("d3d9", "x64", "d3d9_clear", ["0"]),
-    ("d3d9ex", "x64", "d3d9_clear", ["1"]),
-    ("d3d9 multisampled", "x64", "d3d9_clear", ["0", "1"]),
-    ("d3d11 flip Present", "x64", "d3d11_clear", ["1", "0"]),
-    ("d3d11 flip Present1", "x64", "d3d11_clear", ["1", "1"]),
-    ("d3d11 blit", "x64", "d3d11_clear", ["0", "0"]),
-    ("d3d11 10-bit", "x64", "d3d11_clear", ["1", "0", "1"]),
-    ("d3d11 hdr10", "x64", "d3d11_clear", ["1", "0", "2"]),
-    ("d3d11 fp16", "x64", "d3d11_clear", ["1", "0", "3"]),
-    ("d3d12", "x64", "d3d12_clear", []),
-    ("vulkan", "x64", "vk_clear", []),
-    ("vulkan 10-bit", "x64", "vk_clear", ["1"]),
-    ("vulkan hdr10", "x64", "vk_clear", ["2"]),
-    ("vulkan fp16", "x64", "vk_clear", ["3"]),
+    ("gl", _NATIVE, "gl_clear", []),
+    ("d3d9", _NATIVE, "d3d9_clear", ["0"]),
+    ("d3d9ex", _NATIVE, "d3d9_clear", ["1"]),
+    ("d3d9 multisampled", _NATIVE, "d3d9_clear", ["0", "1"]),
+    ("d3d11 flip Present", _NATIVE, "d3d11_clear", ["1", "0"]),
+    ("d3d11 flip Present1", _NATIVE, "d3d11_clear", ["1", "1"]),
+    ("d3d11 blit", _NATIVE, "d3d11_clear", ["0", "0"]),
+    ("d3d11 10-bit", _NATIVE, "d3d11_clear", ["1", "0", "1"]),
+    ("d3d11 hdr10", _NATIVE, "d3d11_clear", ["1", "0", "2"]),
+    ("d3d11 fp16", _NATIVE, "d3d11_clear", ["1", "0", "3"]),
+    ("d3d12", _NATIVE, "d3d12_clear", []),
+    ("vulkan", _NATIVE, "vk_clear", []),
+    ("vulkan 10-bit", _NATIVE, "vk_clear", ["1"]),
+    ("vulkan hdr10", _NATIVE, "vk_clear", ["2"]),
+    ("vulkan fp16", _NATIVE, "vk_clear", ["3"]),
     ("gl 32-bit", "x86", "gl_clear", []),
     ("d3d9 32-bit", "x86", "d3d9_clear", ["0"]),
     ("d3d9 multisampled 32-bit", "x86", "d3d9_clear", ["0", "1"]),
@@ -410,6 +423,8 @@ _MUST_RUN = {"d3d9", "d3d9 multisampled", "d3d9 32-bit", "d3d9 multisampled 32-b
 @pytest.fixture(scope="module")
 def portable_hook(tmp_path_factory):
     """The x64 frame hook built on the portable backend ARM64 uses (virtual and import tables)."""
+    if _NATIVE == "arm64":
+        pytest.skip("the shipped ARM64 library is that backend, and is tested as it is here")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
     try:
         import build_frame_hook as build
@@ -429,7 +444,7 @@ def portable_hook(tmp_path_factory):
 def test_the_portable_backend_pictures_gpu_programs(gpu_targets, portable_hook, mode, monkeypatch):
     """What ARM64 relies on, run here on x64: every 64-bit case through virtual and import tables."""
     monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(portable_hook))
-    _picture_cases(gpu_targets, mode, [case for case in _GPU_CASES if case[1] == "x64"])
+    _picture_cases(gpu_targets, mode, [case for case in _GPU_CASES if case[1] == _NATIVE])
 
 
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
@@ -440,7 +455,7 @@ def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
 def _picture_cases(gpu_targets, mode, cases):
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer, desktop
     if not (_framehook.available() and _framehook.LIBRARY_32.is_file() and _vk_layer.shipped()):
-        pytest.skip("the frame hook libraries are not built (scripts/build_frame_hook.py)")
+        _unavailable("the frame hook libraries are not built (scripts/build_frame_hook.py)")
     with desktop.BackgroundDesktop(mode=mode) as session:
         renderers = {label: gpu_targets / f"renderer-{label.replace(' ', '-')}.txt" for label, *_rest in cases}
         pids = {label: session.launch([str(gpu_targets / arch / f"{program}.exe"), f"ac-gpu-{label}", "90", *extra,
@@ -458,6 +473,7 @@ def _picture_cases(gpu_targets, mode, cases):
             ran_labels.add(label)
             if seen is not None:
                 missed.append((label, seen))
+        print(f"{mode}: ran {sorted(ran_labels)}")
         assert not missed, missed
         assert ran >= len(cases) // 2, "most of the GPU test programs could not run here"
         if "d3d9ex" in ran_labels:               # the machine has Direct3D 9: plain programs must run as well

@@ -21,7 +21,8 @@ BOOL ac_hook_slot(void *object, int slot, void *detour, void **original);
 /* Wrap an exported function of a loaded module. */
 BOOL ac_hook_export(HMODULE module, const char *name, void *detour, void **original);
 
-/* A module the program has just loaded: catch its calls to wrapped exports too (portable backend). */
+/* Catch a module's calls to wrapped exports too (portable backend): one the loader is announcing, from
+   its notification, or every module there is when `module` is NULL. */
 void ac_hooks_module_loaded(HMODULE module);
 
 #endif

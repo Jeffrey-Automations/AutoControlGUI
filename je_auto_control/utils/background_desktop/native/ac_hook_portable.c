@@ -7,6 +7,12 @@
  * that looks a function up at run time gets the wrapper too. This backend serves ARM64, where MinHook
  * cannot patch code; a caller that kept a function's address from before the frame hook loaded is not
  * caught, which is why AutoControl loads it into the programs it launches before they run.
+ *
+ * The program goes on loading and freeing modules meanwhile. A module is patched from the loader's own
+ * notification of it, where its imports are resolved, it has run no code and nothing can free it. Only
+ * a newly wrapped export needs the modules already there, and those are looked at from another thread:
+ * each is held while it is, and one the loader is still at work on (it changes the same pages'
+ * protection) is left to its notification.
  */
 #include "ac_hook.h"
 #include <psapi.h>
@@ -24,19 +30,43 @@ typedef struct {
 static Wrapped g_wrapped[MAX_EXPORTS];
 static volatile LONG g_wrapped_count;
 static SRWLOCK g_lock = SRWLOCK_INIT;
+static SRWLOCK g_write_lock = SRWLOCK_INIT;  /* one change of page protection at a time */
 static GetProcFn g_get_proc;                /* kernelbase's GetProcAddress */
 static void *g_get_proc_stub;               /* kernel32's, where modules import it from */
 static HMODULE g_self;
 
+static int access_fault(DWORD code)
+{
+    return code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                                                 : EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* A page with code in it (a module that merges its tables into .text) stays executable throughout:
+   other threads may be running there. */
+static DWORD writable(void **slot)
+{
+    const DWORD executable = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    MEMORY_BASIC_INFORMATION page;
+    return VirtualQuery(slot, &page, sizeof(page)) != 0 && (page.Protect & executable) != 0 ? PAGE_EXECUTE_READWRITE
+                                                                                           : PAGE_READWRITE;
+}
+
 static BOOL write_pointer(void **slot, void *value)
 {
     DWORD old;
-    if (!VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &old)) {
-        return FALSE;
+    BOOL written = FALSE;
+    AcquireSRWLockExclusive(&g_write_lock);
+    if (VirtualProtect(slot, sizeof(void *), writable(slot), &old)) {
+        __try {
+            *slot = value;
+            written = TRUE;
+        } __except (access_fault(GetExceptionCode())) {
+            written = FALSE;                    /* the loader took the page back in between */
+        }
+        VirtualProtect(slot, sizeof(void *), old, &old);
     }
-    *slot = value;
-    VirtualProtect(slot, sizeof(void *), old, &old);
-    return TRUE;
+    ReleaseSRWLockExclusive(&g_write_lock);
+    return written;
 }
 
 static void *wrapper_of(void *function)
@@ -87,7 +117,7 @@ static void patch_imports(HMODULE module)
 
 void ac_hooks_module_loaded(HMODULE module)
 {
-    HMODULE modules[MAX_MODULES];
+    HMODULE modules[MAX_MODULES], held;
     DWORD needed = 0, index;
     if (module != NULL) {
         patch_imports(module);
@@ -97,7 +127,15 @@ void ac_hooks_module_loaded(HMODULE module)
         return;
     }
     for (index = 0; index < needed / sizeof(HMODULE) && index < MAX_MODULES; index++) {
-        patch_imports(modules[index]);
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (LPCWSTR)modules[index], &held)) {
+            continue;                           /* freed since it was listed */
+        }
+        __try {
+            patch_imports(held);
+        } __except (access_fault(GetExceptionCode())) {
+            /* still being mapped: its notification patches it */
+        }
+        FreeLibrary(held);
     }
 }
 

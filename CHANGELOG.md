@@ -8,6 +8,10 @@
 - A remote-desktop viewer on Linux or macOS no longer waits for ever, over TLS, on a host that stopped
   reading: its 10 s send limit had no effect there, so sending a file or the clipboard could hang. A
   write that fails now also closes the connection, since half a message is already on the wire.
+- A native ARM64 program launched on a background desktop no longer crashes now and then as it starts.
+  The ARM64 frame hook went through every module's imports whenever the program loaded one, while the
+  program was still loading and freeing others. The x64 and x86 libraries hook differently and were not
+  affected.
 - X11 hotkeys register again. Since 1.2.9 every hotkey was refused on a real X server, and its first
   grab stayed held: the check for a refused grab called a method python-Xlib does not have there.
 - `write` types the right characters on every X11 keyboard layout. It assumed a US keyboard, so German

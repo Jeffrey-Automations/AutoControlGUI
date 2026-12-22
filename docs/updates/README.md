@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-05 | 2026-12-22 | The ARM64 frame hook no longer crashes the program it is in | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
 | U-20261222-04 | 2026-12-22 | A viewer's send limit holds over TLS on Linux and macOS | #done #remote-desktop #tls #fix | [2026-12](2026-12.md) |
 | U-20261222-03 | 2026-12-22 | X11 on a real server: hotkeys, layouts, any character, shallow visuals | #done #linux #x11 #fix | [2026-12](2026-12.md) |
 | U-20261222-02 | 2026-12-22 | Windows ARM64 installs cryptography: the last wheel marker is gone | #done #windows #arm64 #dependencies | [2026-12](2026-12.md) |

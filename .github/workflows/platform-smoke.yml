@@ -67,6 +67,16 @@ jobs:
         run: |
           python -m pip install -e ".[webrtc]"  # NOSONAR githubactions:S8544  # reason: installs the checked-out project itself, there is no upstream version to lock
           python -c "import aiortc, av, google_crc32c as g; print('aiortc', aiortc.__version__, 'av', av.__version__, 'crc32c', g.implementation, g.value(b'123456789')); assert g.value(b'123456789') == 0xE3069283"
+      # The frame hook and Vulkan layer are shipped as ARM64 binaries,
+      # cross-compiled on x64. This square is the only place they run.
+      - name: Read frames from ARM64 programs (Windows arm64)
+        if: matrix.os == 'windows-11-arm'
+        shell: bash
+        env:
+          AUTOCONTROL_TEST_REQUIRE_GPU_PROGRAMS: "1"
+        run: |
+          python -m pip install --only-binary :all: pytest==9.1.1
+          python -m pytest -q -rsP -p no:cacheprovider test/unit_test/headless/test_background_desktop_framehook.py
       - name: Create headless diagnostic bundle
         shell: bash
         run: >-
