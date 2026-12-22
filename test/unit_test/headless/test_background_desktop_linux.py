@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from je_auto_control.utils.background_desktop import _xcookie
 from je_auto_control.utils.background_desktop._x11_names import char_keysym, role_name, xauthority_entries
 
 _LIVE = sys.platform == "linux" and shutil.which("Xvfb") is not None
@@ -44,6 +45,14 @@ def test_the_cookie_file_names_the_display_for_this_host_and_any_host():
     assert [entry[0] for entry in entries] == [256, 65535]
     assert all(entry[2] == b"7" and entry[3] == b"MIT-MAGIC-COOKIE-1" and entry[4] == b"\x01" * 16
                for entry in entries)
+
+
+def test_only_a_display_being_opened_here_gets_a_cookie_of_ours(monkeypatch):
+    monkeypatch.setitem(_xcookie._cookies, 7, b"ours")
+    look_up = _xcookie.own_cookies_first(lambda _sock, _name, _protocol, host, number: (b"found", (host, number)))
+    assert look_up(None, ":7", None, "", 7) == (b"MIT-MAGIC-COOKIE-1", b"ours")
+    assert look_up(None, ":0", None, "", 0) == (b"found", ("", 0))                    # the user's own
+    assert look_up(None, "other:7", None, "other", 7) == (b"found", ("other", 7))     # another computer's
 
 
 _TARGET = r'''
@@ -133,13 +142,21 @@ def _typed_on_a_display_of_its_own(folder, number, together):
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
-def test_sessions_at_once_each_see_and_drive_their_own_program(tmp_path):
-    pytest.importorskip("Xlib")
+def test_sessions_at_once_each_see_and_drive_their_own_program(tmp_path, monkeypatch):
+    display = pytest.importorskip("Xlib.display")
+    connect, before, during = display.Display, dict(os.environ), []
+
+    def connecting(*arguments):
+        during.append(dict(os.environ) == before)
+        return connect(*arguments)
+    monkeypatch.setattr(display, "Display", connecting)
     (tmp_path / "target.py").write_text(_TARGET, encoding="utf-8")
     together = threading.Barrier(4)
     with ThreadPoolExecutor(4) as pool:
         sent = list(pool.map(lambda number: _typed_on_a_display_of_its_own(tmp_path, number, together), range(4)))
     assert sent == [[letter] * 20 + ["ctrl+s"] for letter in "abcd"]
+    assert during == [True] * 4 and dict(os.environ) == before      # the rest of the process sees nothing of it
+    assert not _xcookie._cookies
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")

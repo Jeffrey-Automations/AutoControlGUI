@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-07 | 2026-12-23 | Opening several Linux background desktops at once leaves the process's X cookie alone | #done #background-desktop #linux #fix | [2026-12-b](2026-12-b.md) |
 | U-20261223-06 | 2026-12-23 | Check many GPU programs and browsers on hidden desktops at once | #background-desktop #tests #done | [2026-12-b](2026-12-b.md) |
 | U-20261223-05 | 2026-12-23 | Read a program that publishes no state with a probe | #feature #background-desktop #memory #done | [2026-12-b](2026-12-b.md) |
 | U-20261223-04 | 2026-12-23 | A batch over a data file, and an overview of every background desktop | #done #background-desktop #gui #windows #linux | [2026-12-b](2026-12-b.md) |

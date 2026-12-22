@@ -141,27 +141,20 @@ class XvfbDesktop(BackgroundDesktop):
             self._guardian.started(self._server.pid)
             with open(self._authority, "wb") as handle:
                 handle.write(xauthority_entries(self.number, cookie))
-            self._thread = DesktopThread(self._connect, self.name, self._disconnect)
+            self._thread = DesktopThread(lambda: self._connect(cookie), self.name, self._disconnect)
         except BaseException:
             self._release()
             raise
         autocontrol_logger.info("background desktop %s opened on Xvfb :%d", self.name, self.number)
 
-    def _connect(self) -> Optional[str]:
+    def _connect(self, cookie: bytes) -> Optional[str]:
         """On the session's thread: open the display with the session's cookie."""
-        import Xlib.display
+        from je_auto_control.utils.background_desktop._xcookie import open_display
         from je_auto_control.utils.background_desktop._xinput import Keyboard
-        saved = os.environ.get("XAUTHORITY")
-        os.environ["XAUTHORITY"] = self._authority      # python-Xlib reads the cookie from there, at connect
         try:
-            self._display = Xlib.display.Display(f":{self.number}")
+            self._display = open_display(self.number, cookie)
         except Exception as error:  # noqa: BLE001  # reason: reported to the caller as the open's failure
             return f"could not open Xvfb :{self.number}: {error!r}"
-        finally:
-            if saved is None:
-                os.environ.pop("XAUTHORITY", None)
-            else:
-                os.environ["XAUTHORITY"] = saved
         if not self._display.has_extension("XTEST"):
             return "the Xvfb display has no XTEST extension to type and click with"
         self._keyboard = Keyboard(self._display)
