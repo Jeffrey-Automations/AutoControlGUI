@@ -62,7 +62,7 @@ python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
 - **声明式 JSON 工作流与 CLI** — 支持变量、循环、分支、重试、断言、数据驱动批处理，以及 HTML / JSON / XML 报告输出。
 - **AI Agent 与 MCP 集成** — 内置 stdio / HTTP MCP 服务器（`je_auto_control_mcp`）、REST API 和 TCP Socket 服务器，可直接对接 Claude Desktop、Claude Code、Codex 或自定义工具调用循环。
 - **后台桌面与自动化回归测试** — 在独立的隐藏桌面或屏外区域启动并测试应用（Windows 支持隐藏／屏外桌面，Linux 支持独立 Xvfb），不移动你的光标也不抢占焦点；可由 AI CLI Agent（`claude -p`、`codex exec`、`agy -p`）驱动并录屏，再结合基线（baseline）生成回归报告。
-- **桌面 GUI 与远程控制** — 提供 PySide6 工作区：启动默认进入可搜索的**首页**标签页（`Ctrl+K`）、按需延迟创建标签页、右侧可折叠的**执行详情**面板（`Ctrl+Shift+D`），并内置录制回放、Script Builder、调度器和 TCP / WebSocket / WebRTC 远程桌面。
+- **桌面 GUI 与远程控制** — 提供 PySide6 工作区：启动默认进入可搜索的**首页**标签页、每页的命令显示在页面上方、一个**停止**（`Ctrl+4`）管所有正在运行的工作、可搜索命令与功能（`Ctrl+K`）、按需创建并于下次恢复的标签页、右侧可折叠的**执行详情**面板（`Ctrl+Shift+D`），并内置录制回放、Script Builder、调度器和 TCP / WebSocket / WebRTC 远程桌面。
 
 ---
 

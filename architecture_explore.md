@@ -27,8 +27,8 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 
 | 指標 | 數值 |
 | --- | ---: |
-| Python 模組總數（含周邊子專案） | 1,685 |
-| 程式碼總行數 | 266,300 |
+| Python 模組總數（含周邊子專案） | 1,694 |
+| 程式碼總行數 | 268,280 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -1411,26 +1411,35 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `gui/__init__.py` | 33 | `start_autocontrol_gui()`：**唯一**會延遲匯入 PySide6 的地方，維持頂層套件 Qt-free。 |
-| `main_window.py` | 456 | `QMainWindow`：選單列（File／Actions／View／…）、把 `FeatureHome` 釘為工作區第一個分頁（`Ctrl+K` 回首頁並聚焦搜尋、`Alt+Home` 回首頁）、分頁列右端的執行詳情切換鈕、即時語言切換、字級預設、深色／淺色主題（`theme.py` 的 token，不再用 qt-material）。分頁分為 core／editing／detection／automation／system 五類；`navigation_visible`／`navigation_width` 只原樣保存與同步。 |
-| `main_widget.py` | 89 | Configured application workspace preserving the embedded-widget entry point. `AutoControlGUIWidget` 以單一 registry 註冊既有分頁，保留 Remote Desktop factory 與嵌入相容入口。 |
-| `tab_registry.py` | 236 | 分頁表：每個分頁一筆 `TabSpec`（鍵、標題鍵、分類、模組與類別名），`TabEntry` 在第一次存取 `widget` 時才呼叫 factory。`TabRegistry.open/close` 快取或釋放 factory 面板，保留 metadata 與外部提供的 widget；不匯入 Qt。 |
-| `navigation.py` | 332 | Home page of the workspace: every registered feature on a card per category. `FeatureHome`：品牌標題、搜尋框，以及每個分類一張 `CategoryCard`（功能按鈕以 `FlowLayout` 換行，開啟中的以強調色外框標示），卡片依寬度排成 1–3 欄（`columns_for`）；只回報被選的鍵，開啟分頁仍由視窗負責。 |
-| `theme.py` | 253 | 設計 token（`ThemeTokens`：顏色、狀態色、圓角、間距、字族）、深色與淺色兩組值、由 token 產生的樣式表（卡片、頁首、`role` 屬性）、隨字級縮放的標題字階（`type_scale_rules`）與對應的 `QPalette`；不載入圖檔或字型檔。 |
+| `gui/__init__.py` | 38 | `start_autocontrol_gui()`：**唯一**會延遲匯入 PySide6 的地方，維持頂層套件 Qt-free。 |
+| `main_window.py` | 531 | `QMainWindow`：選單列（File／Actions／View／Tools／…）、把 `FeatureHome` 釘為工作區第一個分頁、`Ctrl+K`（首頁聚焦搜尋，其他頁開指令面板）、`Ctrl+W` 關閉分頁、`Ctrl+O`／最近腳本、`Alt+Home` 回首頁；分頁列右端的執行狀態與執行詳情切換鈕、即時語言切換、字級預設、深色／淺色主題（`theme.py` 的 token）。關窗時記下開啟的分頁，開窗時還原但不建立。`navigation_visible`／`navigation_width` 只原樣保存與同步。 |
+| `main_widget.py` | 81 | Configured application workspace preserving the embedded-widget entry point. `AutoControlGUIWidget` 以單一 registry 註冊既有分頁，保留 Remote Desktop factory 與嵌入相容入口。 |
+| `tab_registry.py` | 258 | 分頁表：每個分頁一筆 `TabSpec`（鍵、標題鍵、依用途分的七個分類、主要指令鍵 `primary`、模組與類別名），`TabEntry` 在第一次存取 `widget` 時才呼叫 factory。`TabRegistry.open/close` 快取或釋放 factory 面板，保留 metadata 與外部提供的 widget；不匯入 Qt。 |
+| `navigation.py` | 438 | Home page of the workspace: where to start, and every registered feature on a card per category. `FeatureHome`：上方是 `home_panels.py` 的面板與搜尋框（以名稱或用途篩選，Enter 開最符合的一項），下方每個分類一張 `CategoryCard`，卡片依寬度排成 1–3 欄（`columns_for`）；只回報被選的鍵，開啟分頁仍由視窗負責。 |
+| `home_panels.py` | 203 | The top of the home page: where to start, the scripts used last, and what works in the background. 起點按鈕、最近腳本與引擎開關三個面板。 |
+| `feature_search.py` | 27 | How the home page and the command palette decide what a search means. No Qt. `match_rank`：標題命中優先於說明命中。 |
+| `command_palette.py` | 156 | Ctrl+K from any page: type a few letters, press Enter, and the command runs or the feature opens. 先列目前頁面的指令，再列所有功能。 |
+| `engine_switches.py` | 70 | Start and stop the engines that work in the background: hotkeys, the scheduler, triggers. `EngineSwitches` 由 Tools 選單與首頁共用；停止會 join 引擎執行緒，所以在背景執行。 |
+| `theme.py` | 297 | 設計 token（`ThemeTokens`：顏色、狀態色、圓角、間距、字族），深色（石墨）與淺色兩組值、青綠強調色；由 token 產生的樣式表（卡片、頁首、指令列、`role` 屬性）、隨字級縮放的標題字階（`type_scale_rules`）與對應的 `QPalette`；不載入圖檔或字型檔。 |
 | `adaptive/__init__.py` | 9 | Adaptive layout building blocks shared by the window and every page. 只匯出 Qt-free 的 `WidthClass`／`classify`。 |
 | `adaptive/breakpoints.py` | 46 | Width classes for the adaptive window, with hysteresis so a resize near a boundary does not flicker. compact（<800）／medium／expanded（≥1200），邊界前後 24 px 不反覆切換；不匯入 Qt。 |
 | `adaptive/flow_layout.py` | 166 | A layout that places items left to right and wraps them onto the next line when the row is full. 最小寬度只等於最寬的一項。 |
 | `adaptive/responsive.py` | 189 | Containers that rearrange by width, and the pass that stops a page's controls from forcing it wide. `ResponsiveBox`（窄時上下堆疊）、`ResponsiveSplitter`（同上但分隔線可拖曳）、`fit_to_width`（下拉選單不再以最長項目定寬、表單窄時標籤移到欄位上方、長標籤換行、表格最後一欄延展填滿），工作區放入每頁時跑一次；`fit_columns` 依內容定欄寬後重新延展最後一欄。 |
-| `adaptive/surfaces.py` | 163 | Cards, page headers and empty states: the shared surfaces every page is built from. `Card`、`PageHeader`（標題＋`<title_key>_subtitle` 說明，缺字串時隱藏）、`EmptyState`、`add_page_header`、`retranslate_surfaces`。 |
-| `adaptive/empty_views.py` | 139 | Empty tables, lists and trees say so instead of showing a blank grid. 工作區替每頁的表格／清單／樹狀清單加上 `EmptyState` 覆蓋層，沒有任何列時顯示、第一列出現即隱藏；略過表頭與下拉選單內的清單。 |
+| `adaptive/surfaces.py` | 174 | Cards, page headers and empty states: the shared surfaces every page is built from. `Card`、`PageHeader`（標題＋`<title_key>_subtitle` 說明，缺字串時隱藏）、`EmptyState`、`add_page_header`、`retranslate_surfaces`。 |
+| `adaptive/command_bar.py` | 177 | A page's commands as a row of buttons above it: the main one filled, the rest quiet. 使用與 Actions 選單相同的 `(label_key, handler)`；放不下的收進 *More*。 |
+| `adaptive/page_fields.py` | 190 | What every page's fields get once, when the page is put in the window. 頁面類別的 `FIELD_COMMANDS = {指令鍵: 欄位屬性}` 讓只填一個欄位的指令變成欄內圖示；數字欄位限寬、表頭不截字、結果區說明將顯示什麼。 |
+| `adaptive/empty_views.py` | 141 | Empty tables, lists and trees say so instead of showing a blank grid. 工作區替每頁的表格／清單／樹狀清單加上 `EmptyState` 覆蓋層，沒有任何列時顯示、第一列出現即隱藏；略過表頭與下拉選單內的清單。 |
 | `adaptive/page_height.py` | 50 | The least height at which a page shows every part of itself, for the width it is given. `PageScrollArea` 用它決定頁面最小高度：直向版面含自動換行文字時，Qt 會把過高的卡片壓到同一高度，欄位因此被壓扁 |
 | `adaptive/page_banner.py` | 149 | A banner at the top of a page: the last run's error, or what the active role cannot run. 工作區在頁首下方放一個隱藏的 `PageBanner`；`TabTask` 回報失敗或被 RBAC 拒絕的執行，顯示頁面時以 `refused_commands` 檢查子面板的 `REQUIRED_COMMANDS`；也提供 `page_of`。 |
 | `adaptive/style.py` | 117 | Fusion with check boxes and radio buttons drawn from the palette's accent. `AdaptiveStyle`：Fusion 的指示器外框在深色主題下幾乎看不見，改以向量繪製。 |
-| `adaptive/glyphs.py` | 61 | Small line icons drawn in code, so the window ships no image files for them and they follow the theme. 搜尋、詳情與上下箭頭圖示，1x／2x／3x。 |
+| `adaptive/glyphs.py` | 127 | Small line icons drawn in code, so the window ships no image files for them and they follow the theme. 搜尋、詳情與上下箭頭圖示，1x／2x／3x。 |
 | `adaptive/overlay.py` | 102 | A drawer that slides a panel over part of a host widget, dimming the rest until it is dismissed. `OverlayDrawer`：Escape 或點擊遮罩關閉。 |
 | `_arrow_icons.py` | 76 | Chevrons for drop-down lists and spin boxes, drawn in code and handed to the style sheet. 以導覽列的線條圖示畫出、依主題色快取成檔案；寫不進快取時不放置子控制項，保留樣式原生箭頭。 |
 | `adaptive_window.py` | 48 | Move the execution details beside the tabs or into a drawer as the window's width class changes. `AdaptiveWindowLayout`：expanded 時詳情停靠在分頁旁，medium／compact 改為右側抽屜；功能清單在首頁卡片上，不需隨寬度重排。 |
-| `workspace.py` | 637 | Registry-owned tab workspace with scrollable pages and passive execution details. `WorkspaceShell(registry, parent)` 保留分頁身分、弱關閉觀測、show/hide/close API 與右側詳情；`set_home_page` 把無關閉鈕的首頁釘在所有分頁之前（`show_home` 切回）；每頁放入時加頁首並跑 `fit_to_width`；`set_details_overlay` 讓詳情在窄視窗改為右側抽屜。 |
+| `workspace.py` | 577 | Registry-owned tab workspace with scrollable pages and passive execution details. `WorkspaceShell(registry, parent)` 保留分頁身分、弱關閉觀測、show/hide/close API 與右側詳情；`set_home_page` 把無關閉鈕的首頁釘在所有分頁之前（`show_home` 切回）；每頁放入時加頁首、統一邊距、整理欄位並跑 `fit_to_width`；替目前頁面填指令列、`Ctrl+Enter` 執行主要指令、`stop_running` 停止所有執行中的工作；`open_tab_keys`／`restore_tabs` 供下次開窗還原；`set_details_overlay` 讓詳情在窄視窗改為右側抽屜。 |
+| `workspace_tabs.py` | 282 | The workspace's tab bar and the scrollable pages behind it. `PageScrollArea` 放一頁與它上方的指令列；`ScrollableTabs` 以原頁面作答；分頁可用叉號、中鍵或右鍵選單關閉。 |
+| `run_status.py` | 240 | What is running, on every page at once, and the one button that stops it. `RunMonitor` 觀察各頁發布的執行詳情與行程內可停止的執行；`RunStatus` 是分頁列尾端的燈、文字與 Stop。 |
+| `workspace_session.py` | 109 | What this window remembers between runs: the scripts used last, the tabs left open, the language. 存在 `gui.ini` 的 `local/` 之下，不參與同步；`startup_language` 依序採用上次選的、系統語言、英文。 |
 | `workspace_details.py` | 116 | Immutable execution snapshots and a passive, scrollable workspace detail view. Diagnostics 與每個 `TabTask` 都是 publisher；僅訂閱目前頁面，`details_sources()` 通知綁定後才建立的來源。 |
 | `_task_details.py` | 116 | Execution details a TabTask publishes for the page it runs on. 由子面板往上找出工作區的分頁、第一次執行時建立來源，發布執行中／停止中／完成／已取消／錯誤與回報的進度。 |
 | `_stop_custody.py` | 209 | Stops that failed in the background, kept so they can be retried instead of only logged. StopQueue／stop_each 失敗時保留停止、錯誤與排入時的權限；`snapshot` 不執行任何東西，`retry` 以原權限重試。 |
@@ -1439,13 +1448,13 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | `agent_transfer_view.py` | 174 | Explicit transfer requests and consent preparation with revision-bound background observations. |
 | `config_sync_worker.py` | 130 | Run explicit workspace requests with immutable inputs, live authority and cooperative cancellation. |
 | `config_sync_tab.py` | 432 | Lazy Actions-menu workspace synchronization, causal review and explicit live preference application. |
-| `_auto_click_tab.py` | 327 | 獨立自動點擊分頁；快照工作參數，以 TabTask 執行與取消。 |
-| `_screenshot_tab.py` | 188 | 獨立延遲建立的截圖／像素分頁；背景讀取、輸入快照與關閉後結果丟棄。 |
-| `_image_detect_tab.py` | 177 | 獨立影像偵測分頁，擁有輸入、背景工作與關閉生命週期。 |
-| `_script_tab.py` | 182 | 獨立腳本執行分頁；背景載入與執行，關閉取消並釋放控制項。 |
-| `_record_tab.py` | 176 | 獨立錄製／回放檢視；背景工作與共享錄製器狀態，關閉檢視不停止錄製器。 |
+| `_auto_click_tab.py` | 342 | 獨立自動點擊分頁；快照工作參數，以 TabTask 執行與取消。 |
+| `_screenshot_tab.py` | 191 | 獨立延遲建立的截圖／像素分頁；背景讀取、輸入快照與關閉後結果丟棄。 |
+| `_image_detect_tab.py` | 180 | 獨立影像偵測分頁，擁有輸入、背景工作與關閉生命週期。 |
+| `_script_tab.py` | 187 | 獨立腳本執行分頁；背景載入與執行，關閉取消並釋放控制項。 |
+| `_record_tab.py` | 201 | 獨立錄製／回放檢視；背景工作與共享錄製器狀態，關閉檢視不停止錄製器。 |
 | `_report_tab.py` | 109 | 報表分頁 mixin。 |
-| `_i18n_helpers.py` | 172 | 需要即時語言切換的分頁共用的翻譯註冊 mixin。 |
+| `_i18n_helpers.py` | 186 | 需要即時語言切換的分頁共用的翻譯註冊 mixin。 |
 | `_validators.py` | 29 | `int_validator()`／`double_validator()`：以 C locale 驗證的數字輸入框 validator，接受的正是 `int()`／`float()` 讀得懂的寫法（預設 locale 在法文、德文下只收小數逗號）。所有數字 `QLineEdit` 都用它。 |
 | `_screen_geometry.py` | 55 | Qt 邏輯座標與截圖用的原生像素互轉：`native_region()`、`screen_at_native()`、`logical_point()`（每個螢幕的左上角在兩者相同，螢幕內依 device pixel ratio 縮放）。區域選取與主機端標註覆蓋層都用它。 |
 | `_daemon_thread.py` | 79 | `DaemonThread`：`QThread` 的替代品，保留遠端桌面 worker 用到的介面（`start`／`run`／`isRunning`／`wait`／`requestInterruption`／`started`／`finished`），但 `run()` 跑在 daemon `threading.Thread` 上，刪除物件或程式結束都不會銷毀執行中的執行緒。 |
@@ -1460,7 +1469,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | `journal_browser.py` | 260 | Run History 與 Self-Healing 共用的唯讀日誌檢視：來源連結／路徑／run／step 篩選、有界快照表與明細，舊結果以 request ID 隔離。 |
 | `journal_browser_worker.py` | 88 | 背景查閱與逐筆取消；帶入 context 並在開檔前重查 deferred 擁有者，以 queued counts 回報進度。 |
 | `manual_run_controls.py` | 72 | 手動執行的 history 勾選與獨立 journal 路徑；以共用無頭 scope 包住既有 GUI 執行，不改結果與變數。 |
-| `language_wrapper/` | 9,091 | 四語系字典（英／日／簡中／繁中）+ `multi_language_wrapper` 執行期切換器與監聽註冊表。 |
+| `language_wrapper/` | 9,203 | 四語系字典（英／日／簡中／繁中）+ `multi_language_wrapper` 執行期切換器與監聽註冊表。 |
 | `selector/` | 225 | 拖曳選取螢幕區域的半透明全螢幕覆蓋層與樣板裁切工具（互動式，但都有對應的程式化 API）。 |
 
 > **分頁指令一律走 Actions 選單**：分頁本身只放輸入、表格與結果檢視，指令由視窗層選單暴露。
@@ -1471,30 +1480,30 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 
 | 分頁 | 模組 | 行數 | 職責 |
 | --- | --- | ---: | --- |
-| auto_click | `_auto_click_tab.py` | 327 | 自動點擊：座標、間隔、熱鍵、`write`、捲動。 |
-| screenshot | `_screenshot_tab.py` | 188 | 截圖、選區、螢幕尺寸、取像素色。 |
-| image_detect | `_image_detect_tab.py` | 177 | 樣板裁切、定位、定位全部、定位並點擊。 |
-| record | `_record_tab.py` | 176 | 錄製／停止／回放／存檔／載入。 |
-| script_builder | `script_builder/` | 7,093 | **視覺化腳本編輯器**：`command_schema.py`（5,638 行 `AC_*` 參數綱要）、`step_model.py`（步驟模型與 AC JSON 序列化）、`step_list_view.py`（含巢狀 body 的樹狀檢視）、`step_form_view.py`（綱要驅動表單）、`builder_tab.py`（含日誌候選預覽與明確匯入，保留來源）。 |
-| flow_editor | `flow_editor/` | 520 | 節點式流程圖檢視：`layout.py`（純 Python 佈局演算法，可單測）、`scene.py`（Qt 場景繪製）、`tab.py`。 |
-| script | `_script_tab.py` | 182 | 載入／執行單檔或整個目錄、內建編輯器執行。 |
-| recording_editor | `recording_editor_tab.py` | 291 | 裁切、過濾、重新縮放錄製內容；Actions 提供背景日誌候選審閱。 |
+| auto_click | `_auto_click_tab.py` | 342 | 自動點擊：座標、間隔、熱鍵、`write`、捲動。 |
+| screenshot | `_screenshot_tab.py` | 191 | 截圖、選區、螢幕尺寸、取像素色。 |
+| image_detect | `_image_detect_tab.py` | 180 | 樣板裁切、定位、定位全部、定位並點擊。 |
+| record | `_record_tab.py` | 201 | 錄製／停止／回放／存檔／載入。 |
+| script_builder | `script_builder/` | 7,098 | **視覺化腳本編輯器**：`command_schema.py`（5,638 行 `AC_*` 參數綱要）、`step_model.py`（步驟模型與 AC JSON 序列化）、`step_list_view.py`（含巢狀 body 的樹狀檢視）、`step_form_view.py`（綱要驅動表單）、`builder_tab.py`（含日誌候選預覽與明確匯入，保留來源）。 |
+| flow_editor | `flow_editor/` | 540 | 節點式流程圖檢視：`layout.py`（純 Python 佈局演算法，可單測）、`scene.py`（Qt 場景繪製）、`tab.py`。 |
+| script | `_script_tab.py` | 187 | 載入／執行單檔或整個目錄、內建編輯器執行。 |
+| recording_editor | `recording_editor_tab.py` | 295 | 裁切、過濾、重新縮放錄製內容；Actions 提供背景日誌候選審閱。 |
 | variables | `variables_tab.py` | 170 | 檢視、灌入、清除 executor 執行期作用域。 |
 | secrets | `secrets_tab.py` | 244 | 解鎖保險庫並管理 `${secrets.NAME}`。 |
 | vlm | `vlm_tab.py` | 151 | 用文字描述 UI 元素，交由模型定位。 |
-| self_healing | `self_healing_tab.py`、`healing_evaluation_panel.py`、`healing_evaluation_worker.py`、`template_candidate_panel.py`、`template_candidate_worker.py` | 1,043 | 執行時定位／記錄、固定影像版本比較、原始步驟與候選樣板生命週期；背景工作可取消並丟棄過期結果。 |
-| ocr_reader | `ocr_tab.py` | 192 | 傾印區域文字或以 regex 搜尋。 |
+| self_healing | `self_healing_tab.py`、`healing_evaluation_panel.py`、`healing_evaluation_worker.py`、`template_candidate_panel.py`、`template_candidate_worker.py` | 1,046 | 執行時定位／記錄、固定影像版本比較、原始步驟與候選樣板生命週期；背景工作可取消並丟棄過期結果。 |
+| ocr_reader | `ocr_tab.py` | 195 | 傾印區域文字或以 regex 搜尋。 |
 | accessibility | `accessibility_tab.py` | 194 | 瀏覽 OS UI 樹並依 role/name 點擊。 |
 | live_hud | `live_hud_tab.py` | 156 | 即時 HUD：滑鼠位置、游標下像素色、log tail。 |
 | llm_planner | `llm_planner_tab.py` | 195 | 自然語言描述 → 預覽 → 執行。 |
 | computer_use | `computer_use_tab.py` | 165 | 從 GUI 啟動 Anthropic 閉環 agent。 |
 | agent_tasks | `agent_tasks_tab.py` | 633 | 受管任務輸入、狀態與 Actions menu；服務獨立於視圖生命週期。 |
 | background_desktop | `background_desktop_tab.py` | 324 | 背景桌面：模式選擇、命令列與 Chromium 勾選、視窗表、可點擊的視窗畫面與可選取的控制項清單（設定文字／觸發）、Actions 選單可從規格檔執行背景回歸並顯示結果與最後畫面；所有呼叫經 `SlowOp` 離開 GUI 執行緒。 |
-| scheduler | `scheduler_tab.py` | 176 | 註冊間隔式 action JSON 執行。 |
-| hotkeys | `hotkeys_tab.py` | 169 | 將全域熱鍵綁到 action 檔。 |
-| triggers | `triggers_tab.py` | 406 | 影像／視窗／像素／檔案事件監看。 |
-| webhooks | `webhooks_tab.py` | 249 | 將 HTTP 請求綁到 action 腳本。 |
-| email_triggers | `email_triggers_tab.py` | 260 | 將 IMAP 信箱綁到 action 腳本。 |
+| scheduler | `scheduler_tab.py` | 179 | 註冊間隔式 action JSON 執行。 |
+| hotkeys | `hotkeys_tab.py` | 172 | 將全域熱鍵綁到 action 檔。 |
+| triggers | `triggers_tab.py` | 409 | 影像／視窗／像素／檔案事件監看。 |
+| webhooks | `webhooks_tab.py` | 252 | 將 HTTP 請求綁到 action 腳本。 |
+| email_triggers | `email_triggers_tab.py` | 263 | 將 IMAP 信箱綁到 action 腳本。 |
 | test_suite | `test_suite_tab.py` | 242 | 執行 QA 套件規格並管理易碎隔離區。 |
 | assertions | `assertions_tab.py` | 155 | 執行單一畫面狀態斷言並顯示通過／失敗。 |
 | data_source | `data_source_tab.py` | 153 | 預覽無頭資料層載入的資料列。 |
@@ -1502,16 +1511,16 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | a11y_audit | `a11y_audit_tab.py` | 137 | 從即時樹找出無障礙／i18n 缺陷。 |
 | device_matrix | `device_matrix_tab.py` | 136 | 一份 action list 跨多裝置平行執行。 |
 | mobile | `mobile_tab.py` | 222 | Android／iOS 裝置工作階段：設定報告、擷取、手勢、輸入與能力矩陣。 |
-| media_checks | `media_checks_tab.py` | 130 | 音訊活動與影片動態斷言。 |
-| run_history | `run_history_tab.py` + `run_history_timeline.py` + `journal_browser.py` + `journal_browser_worker.py` | 923 | 瀏覽已記錄的執行、時間軸、截圖與非擁有式日誌連結；內嵌背景快照查閱。 |
+| media_checks | `media_checks_tab.py` | 133 | 音訊活動與影片動態斷言。 |
+| run_history | `run_history_tab.py` + `run_history_timeline.py` + `journal_browser.py` + `journal_browser_worker.py` | 924 | 瀏覽已記錄的執行、時間軸、截圖與非擁有式日誌連結；內嵌背景快照查閱。 |
 | profiler | `profiler_tab.py` | 141 | 視覺化逐動作耗時熱點。 |
 | window_manager | `window_tab.py` | 154 | 列出、聚焦、關閉視窗。 |
-| plugins | `plugins_tab.py` | 117 | 從使用者目錄載入額外 `AC_` 指令。 |
-| webrunner | `webrunner_tab.py` | 205 | 從 GUI 驅動 `je_web_runner`。 |
+| plugins | `plugins_tab.py` | 120 | 從使用者目錄載入額外 `AC_` 指令。 |
+| webrunner | `webrunner_tab.py` | 208 | 從 GUI 驅動 `je_web_runner`。 |
 | dag_runner | `dag_tab.py` | 377 | 編輯、驗證、執行跨主機 DAG。 |
-| chatops | `chatops_tab.py` | 139 | 在接上 Slack 前先本機測試 slash 指令。 |
+| chatops | `chatops_tab.py` | 142 | 在接上 Slack 前先本機測試 slash 指令。 |
 | trace_replay | `trace_replay_tab.py` | 248 | 拖曳捲動時光回溯錄製內容。 |
-| remote_desktop | `remote_desktop/`（40 檔） | 9,045 | 見下。 |
+| remote_desktop | `remote_desktop/`（40 檔） | 9,063 | 見下。 |
 | presence | `presence_tab.py` | 174 | 多檢視者在場名單。 |
 | rest_api | `rest_api_tab.py` | 319 | 啟停 HTTP 前端並顯示 URL、實際驗證模式與可用 token。 |
 | admin_console | `admin_console_tab.py` | 384 | 管理多個遠端 AutoControl REST 端點。 |
@@ -1529,7 +1538,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | --- | ---: | --- |
 | `gui/diagnostics_capabilities.py` | 60 | 只呈現既有不可變能力快照與四語狀態；不探測、不連線，不持有原生物件。 |
 
-#### 遠端桌面 GUI（`gui/remote_desktop/`，41 檔／9,045 行）
+#### 遠端桌面 GUI（`gui/remote_desktop/`，41 檔／9,063 行）
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -1544,15 +1553,15 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | `webrtc_dialogs.py` | 583 | WebRTC GUI 用的自訂對話框與清單元件（待審檢視者、信任清單、通訊錄、遠端檔案表、稽核記錄、LAN 瀏覽）。 |
 | `advanced_group.py` | 99 | 兩個 WebRTC 面板共用的 Advanced STUN／TURN（含選用硬體編碼器）群組，含分離的 STUN／TURN 與選用主機硬體編碼器 Protocol。 |
 | `trusted_group.py` | 79 | WebRTC host 面板的信任 viewer 清單群組（移除／清空／匯入／匯出），含它寫回面板的 Protocol。 |
-| `connection_screen.py` | 743 | Quick Connect —— AnyDesk 風格單畫面入口。 |
+| `connection_screen.py` | 740 | Quick Connect —— AnyDesk 風格單畫面入口。 |
 | `viewer_panel.py` | 620 | 「控制另一台機器」子分頁。 |
 | `webrtc_known_hosts.py` | 377 | TOFU 釘選庫瀏覽器：`KnownHostsDialog` 與帶外釘選用的小表單。由 `webrtc_dialogs` 再匯出。 |
 | `host_panel.py` | 440 | 「分享這台機器」子分頁。 |
 | `_host_ops.py` | 68 | Start and stop the machine's remote-desktop host on a worker thread. Host 面板與 Quick Connect 共用的 `replace_host`／`stop_host`／`release_host`。 |
-| `frame_display.py` | 252 | 繪製 JPEG 影格並發出遠端輸入事件的元件。 |
+| `frame_display.py` | 263 | 繪製 JPEG 影格並發出遠端輸入事件的元件。 |
 | `webrtc_workers.py` | 253 | 訊令流程的背景 worker（`DaemonThread`，長輪詢比面板或程式活得久也不會中止行程）。 |
 | `tab.py` | 180 | 外層容器分頁。 |
-| `_helpers.py` | 358 | 面板共用輔助：翻譯、Qt→AC 鍵滑鼠對應、TLS context、狀態徽章、指紋與時間格式化。 |
+| `_helpers.py` | 368 | 面板共用輔助：翻譯、Qt→AC 鍵滑鼠對應、TLS context、狀態徽章、指紋與時間格式化。 |
 | `remote_screen_window.py` | 140 | 檢視端的彈出視窗。 |
 | `tray_icon.py` | 115 | WebRTC 主機的系統匣圖示。 |
 | `annotation_overlay.py` | 174 | 主機端標註的透明最上層覆蓋。 |
@@ -1597,7 +1606,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | **新平台後端** | 新增 `je_auto_control/<platform>/` 實作 backend 介面，並在 `wrapper/platform_wrapper.py` 加一個分支 | 所有 wrapper 模組與上層 |
 | **新 `AC_*` 指令** | 在 `utils/` 寫無頭實作 → 加進 `Executor.event_dict` → 加進 `gui/script_builder/command_schema.py` | executor 分派邏輯本身 |
 | **執行期外掛指令** | `add_command_to_executor({"AC_x": fn})`，或用 `utils/plugin_loader`（掃描目錄）／`utils/plugin_sdk`（entry points） | 核心程式碼 |
-| **新 GUI 分頁** | 在 `gui/` 新增 widget（只做 UI 翻譯）→ 在 `gui/tab_registry.py` 的 `TAB_SPECS` 加一筆 `TabSpec` → 提供 `menu_actions()` | 主視窗選單建構邏輯 |
+| **新 GUI 分頁** | 在 `gui/` 新增 widget（只做 UI 翻譯）→ 在 `gui/tab_registry.py` 的 `TAB_SPECS` 加一筆 `TabSpec`（`primary` 指明主要指令） → 提供 `menu_actions()`，只填欄位的指令另列在 `FIELD_COMMANDS` | 主視窗選單建構邏輯 |
 | **新 OCR／VLM／LLM／a11y 後端** | 在對應 `backends/` 實作 base 協定 | 呼叫端 |
 | **新報表格式** | 仿 `generate_report/` 既有三者的骨架新增產生器 | 執行紀錄收集 |
 | **新 MCP 工具** | 在 `mcp_server/tools/_factories.py` 加工廠、`_handlers.py` 加 adapter（QA 主題加在 `_handlers_qa.py`） | 傳輸層 |
@@ -1676,7 +1685,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 
 | 層／子系統 | 檔案數 | 行數 |
 | --- | ---: | ---: |
-| `gui/` | 173 | 47,159 |
+| `gui/` | 182 | 49,139 |
 | `utils/mcp_server/` | 64 | 22,818 |
 | `utils/remote_desktop/` | 83 | 18,353 |
 | `utils/executor/` | 17 | 11,288 |
@@ -1697,7 +1706,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,314 |
-| **總計** | **1,671** | **265,397** |
+| **總計** | **1,680** | **267,377** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

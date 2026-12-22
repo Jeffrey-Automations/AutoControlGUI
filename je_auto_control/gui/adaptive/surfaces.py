@@ -13,6 +13,8 @@ from je_auto_control.gui.language_wrapper.multi_language_wrapper import language
 
 #: Property naming what a widget is to the style sheet.
 ROLE = "role"
+#: Pixels between a page's content and the window's sides; the command bar uses it too.
+PAGE_MARGIN = 20
 _HEADER_NAME = "AdaptivePageHeader"
 
 
@@ -73,7 +75,9 @@ class Card(QFrame):
     def retranslate(self) -> None:
         """Re-read the title in the active language."""
         if self._title_key:
-            self.title.setText(language_wrapper.translate(self._title_key, self._title_default or self._title_key))
+            title = language_wrapper.translate(self._title_key, self._title_default or self._title_key)
+            # Some titles share the text of the label in front of a field, colon included.
+            self.title.setText(title.rstrip(" :\uff1a"))
 
 
 class PageHeader(QWidget):
@@ -148,6 +152,13 @@ def add_page_header(page: QWidget, title_key: str, subtitle_key: str = "") -> Op
     header = PageHeader(title_key, subtitle_key, page)
     layout.insertWidget(0, header)
     return header
+
+
+def set_page_margins(page: QWidget) -> None:
+    """Start every page's content on the line its command bar starts on, whatever margins it was built with."""
+    layout = page.layout()
+    if layout is not None:
+        layout.setContentsMargins(PAGE_MARGIN, 16, PAGE_MARGIN, 16)
 
 
 def retranslate_surfaces(root: QWidget) -> None:

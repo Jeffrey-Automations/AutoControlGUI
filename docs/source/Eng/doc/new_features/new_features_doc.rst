@@ -231,11 +231,12 @@ The main window is now a ``QMainWindow`` with:
 
 - **File** → Open Script, Exit
 - **View → Tabs** → checkable entries for every tab (restore closed tabs)
-- **Tools** → Start hotkey daemon / scheduler / trigger engine
+- **Tools** → switches for the hotkey daemon, the scheduler and the trigger engine
 - **Language** → select a registered language pack
 - **Help** → About
 
-Close any tab with its ✕ button; re-open it via *View → Tabs*.
+Close any tab with its ✕ button; re-open it via *View → Tabs*. The whole window
+is described in :doc:`../gui/gui_doc`.
 
 Factory-built feature panels are deleted on the next Qt event-loop turn, releasing
 their destruction-bound subscriptions and timers. Reopening creates a fresh panel,

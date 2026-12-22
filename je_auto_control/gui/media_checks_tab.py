@@ -41,6 +41,9 @@ def _check_video(path: str, options: dict[str, Any]) -> Any:
 class MediaChecksTab(TranslatableMixin, QWidget):
     """Run a single audio or video media assertion and show the result."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"media_video_browse": "_video_path"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

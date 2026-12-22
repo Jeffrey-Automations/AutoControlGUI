@@ -190,8 +190,11 @@ workspace.hide_tab("variables")
 report["home_first"] = workspace.tabs.widget(0) is navigation
 workspace.activate_tab("record")
 window._search_action.trigger()
-report["home_shown_by_shortcut"] = workspace.tabs.currentWidget() is navigation
+report["palette"] = [workspace.current_tab_key(), window.palette_dialog.isVisible(),
+                     [[item.kind, item.key] for item in window.palette_dialog.shown()[:2]]]
+window.palette_dialog.close()
 window._home_action.trigger()
+report["home_shown_by_shortcut"] = workspace.tabs.currentWidget() is navigation
 report["shortcuts"] = [window._search_action.shortcut().toString(), window._home_action.shortcut().toString()]
 
 window._user_font_pt = 14
@@ -226,7 +229,7 @@ report["view_menu"] = [a.text() for a in view.actions() if a.text()]
 
 window.resize(640, 420)
 app.processEvents()
-window._search_action.trigger()
+window._home_action.trigger()
 app.processEvents()
 report["small"] = [window.width(), window.height(), workspace.width(), navigation.isVisible()]
 sys.stdout.write(json.dumps(report))
@@ -263,10 +266,17 @@ def test_choosing_a_feature_opens_it_and_marks_it_open(window):
     assert window["listed_open"]
 
 
-def test_the_home_page_leads_and_the_search_shortcut_brings_it_back(window):
+def test_the_home_page_leads_and_its_shortcut_brings_it_back(window):
     assert window["home_first"]
     assert window["home_shown_by_shortcut"]
     assert window["shortcuts"] == ["Ctrl+K", "Alt+Home"]
+
+
+def test_searching_from_a_page_leaves_it_on_screen_and_lists_its_commands_first(window):
+    page, visible, first = window["palette"]
+    assert page == "record"
+    assert visible
+    assert first == [["command", "start_record"], ["command", "stop_record"]]
 
 
 def test_switching_theme_keeps_the_text_size(window):
@@ -283,7 +293,7 @@ def test_a_theme_switch_keeps_every_page_in_the_window(window):
 def test_rebuilding_the_menus_for_a_language_switch_adds_no_shortcut(window):
     assert window["actions_after"] == window["actions_before"]
     assert window["placeholder"]
-    assert window["view_menu"] == ["Home", "Search Features...", "Execution details",
+    assert window["view_menu"] == ["Home", "Search Features and Commands...", "Execution details",
                                    "Tabs", "Theme", "Text Size"]
 
 
@@ -291,4 +301,4 @@ def test_a_small_window_gives_the_tabs_the_width_and_keeps_the_features_one_key_
     width, height, workspace_width, home_visible = window["small"]
     assert (width, height) == (640, 420), "the window refused to shrink"
     assert workspace_width >= 600, "no side panel takes width from the tabs"
-    assert home_visible, "Ctrl+K shows the home page at any width"
+    assert home_visible, "Alt+Home shows the home page at any width"

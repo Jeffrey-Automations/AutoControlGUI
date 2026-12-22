@@ -5,8 +5,8 @@ import ssl
 import weakref
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QPointF, QSize, Qt
+from PySide6.QtGui import QKeyEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QLayout, QVBoxLayout, QWidget
 
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
@@ -181,33 +181,43 @@ def _build_insecure_client_context() -> ssl.SSLContext:
     return ctx
 
 
-_BADGE_STYLES = {
-    "stopped": "background-color: #888; color: white;",
-    "starting": "background-color: #cc7000; color: white;",
-    "running": "background-color: #2a8c4a; color: white;",
-    "idle": "background-color: #888; color: white;",
-    "connecting": "background-color: #cc7000; color: white;",
-    "live": "background-color: #2a8c4a; color: white;",
-    "error": "background-color: #b03030; color: white;",
-}
+_LAMP_STATES = frozenset({"stopped", "starting", "running", "idle", "connecting", "live", "error"})
 
 
 class _StatusBadge(QLabel):
-    """Small coloured pill that summarises the current host / viewer state."""
+    """A lamp and a few words for the current host / viewer state; the theme colours both.
+
+    The lamp is hollow while nothing is connected and filled otherwise, so the
+    state does not rest on colour alone.
+    """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setObjectName("StatusLamp")
+        self.setContentsMargins(20, 4, 4, 4)
         self.setMinimumWidth(96)
         self.set_state("stopped", "")
 
     def set_state(self, state: str, text: str) -> None:
-        style = _BADGE_STYLES.get(state, _BADGE_STYLES["stopped"])
-        self.setStyleSheet(
-            "padding: 4px 12px; border-radius: 10px; "
-            "font-weight: bold; " + style
-        )
+        """Show ``text`` beside a lamp for ``state``; an unknown state reads as stopped."""
+        self.setProperty("state", state if state in _LAMP_STATES else "stopped")
+        self.style().unpolish(self)
+        self.style().polish(self)
         self.setText(text)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802  # reason: Qt override
+        """Draw the words, then the lamp in their colour."""
+        super().paintEvent(event)
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            colour = self.palette().color(self.foregroundRole())
+            painter.setPen(colour)
+            lit = self.property("state") not in ("stopped", "idle")
+            painter.setBrush(colour if lit else Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QPointF(8, self.height() / 2), 4.5, 4.5)
+        finally:
+            painter.end()
 
 
 class _CollapsibleSection(QGroupBox):

@@ -72,6 +72,11 @@ class TabTask(QObject):
         return self.task is not None
 
     @property
+    def reported(self) -> bool:
+        """Whether its runs show in the execution details; periodic background work does not."""
+        return self._details is not None
+
+    @property
     def stopping(self) -> bool:
         """Whether the running script was asked to stop and is still unwinding."""
         if self.task is None:

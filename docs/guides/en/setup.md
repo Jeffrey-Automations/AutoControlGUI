@@ -23,7 +23,7 @@ Install only the extras your workflow needs:
 
 | Extra | What it enables |
 |---|---|
-| `gui` | PySide6 desktop application (52 tabs): opens on a searchable **Home** tab (`Ctrl+K`) with category cards, builds feature tabs lazily on first open (of the initial tabs, only Record builds at startup; Script Builder and Remote Desktop build when selected), supports **View → Theme** (dark/light) and collapsible **Execution details** (`Ctrl+Shift+D`), and saves preferences to `~/.je_auto_control/gui.ini`. Uses native Qt styling (no `qt-material` required). |
+| `gui` | PySide6 desktop application (52 tabs): opens on a searchable **Home** tab with starting points, recent scripts, switches for the background engines and a card per category; shows each page's commands above it, and a light and **Stop** (`Ctrl+4`) for whatever runs; searches commands and features from any page (`Ctrl+K`); builds each tab when it is first opened and brings the open tabs, theme, text size and language back next time; supports **View → Theme** (dark/light) and collapsible **Execution details** (`Ctrl+Shift+D`); and saves preferences to `~/.je_auto_control/gui.ini`. Uses native Qt styling (no `qt-material` required). |
 | `webrtc` | WebRTC remote desktop and USB passthrough (`aiortc`, `av`). |
 | `signaling` | Standalone signaling and config-sync server (`fastapi`, `uvicorn`). |
 | `discovery` | mDNS / Zeroconf LAN host discovery. |

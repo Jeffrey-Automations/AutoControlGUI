@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import (
     QColor, QDragEnterEvent, QDropEvent, QFocusEvent, QImage, QKeyEvent, QMouseEvent,
     QPaintEvent, QPainter, QPen, QWheelEvent,
@@ -206,6 +206,17 @@ class _FrameDisplay(QWidget):
         amount = _scroll_amount(event.angleDelta().y())
         if amount:
             self.mouse_scrolled.emit(coords[0], coords[1], amount)
+
+    def event(self, event: QEvent) -> bool:
+        """Keep every key for the remote screen: the window's own Ctrl+W closed the tab somebody was working in."""
+        if event.type() == QEvent.Type.ShortcutOverride:
+            event.accept()
+            return True
+        return super().event(event)
+
+    def focusNextPrevChild(self, _forward: bool) -> bool:  # noqa: N802  # reason: Qt override
+        """Tab is a key for the remote screen, not a way to the next button here."""
+        return False
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.isAutoRepeat():

@@ -26,6 +26,9 @@ def _t(key: str) -> str:
 class HotkeysTab(TranslatableMixin, QWidget):
     """Add / remove hotkey bindings and toggle the daemon."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "_script_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

@@ -39,6 +39,9 @@ def _t(key: str) -> str:
 class EmailTriggersTab(TranslatableMixin, QWidget):
     """GUI front-end for :data:`default_email_trigger_watcher`."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"eml_browse": "_script_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

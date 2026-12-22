@@ -104,7 +104,10 @@ def test_choosing_a_card_opens_its_tab_after_the_home_page(window_factory, qapp)
     assert shell.tabs.widget(0) is home
     assert shell.tabs.indexOf(shell.tabs.currentWidget()) == 1
     assert home.button_for("variables").property("open") is True
-    window._search_action.trigger()                # Ctrl+K
+    window._home_action.trigger()                  # Alt+Home
+    assert shell.tabs.currentWidget() is home
+    window._search_action.trigger()                # Ctrl+K: the page's own search box
+    assert not window.palette_dialog.isVisible()
     assert shell.tabs.currentWidget() is home
 
 
@@ -134,8 +137,8 @@ def test_the_details_toggle_beside_the_tabs_follows_the_theme(window_factory, qa
     build, _settings = window_factory
     window = build()
     shell = window.auto_control_gui_widget
-    button = shell.tabs.cornerWidget(Qt.Corner.TopRightCorner)
-    assert button is window._details_button
+    button = window._details_button
+    assert shell.tabs.cornerWidget(Qt.Corner.TopRightCorner).isAncestorOf(button)
     assert button.defaultAction() is window._details_action
     action = window._details_action
     before = action.icon().pixmap(20, 20).toImage()

@@ -23,7 +23,7 @@ sudo apt-get install cmake libssl-dev
 
 | 扩展名 | 启用功能 |
 |---|---|
-| `gui` | PySide6 桌面应用（52 个标签页）：启动进入可搜索的**首页**标签页（`Ctrl+K`），以分类卡片展示全部功能；标签页按需延迟创建（启动默认标签仅先构建 Record，Script Builder 与 Remote Desktop 首次选中时再构建），支持 **View → Theme** 深浅主题与右侧可折叠**执行详情**（`Ctrl+Shift+D`），关闭时自动将偏好保存到 `~/.je_auto_control/gui.ini`。直接使用原生 Qt 样式，无需 `qt-material`。 |
+| `gui` | PySide6 桌面应用（52 个标签页）：启动进入可搜索的**首页**标签页，有常用起点、最近的脚本、后台引擎开关与各分类卡片；每页的命令显示在页面上方，正在运行的工作有指示灯与**停止**（`Ctrl+4`）；在任何页面都能搜索命令与功能（`Ctrl+K`）；标签页在第一次打开时才创建，下次启动会恢复打开的标签页、主题、字号与语言；支持 **View → Theme** 深浅主题与右侧可折叠**执行详情**（`Ctrl+Shift+D`），关闭时自动将偏好保存到 `~/.je_auto_control/gui.ini`。直接使用原生 Qt 样式，无需 `qt-material`。 |
 | `webrtc` | WebRTC 远程桌面与 USB 透传（`aiortc`、`av`）。 |
 | `signaling` | 独立的信令与配置同步服务器（`fastapi`、`uvicorn`）。 |
 | `discovery` | mDNS / Zeroconf 局域网主机发现。 |

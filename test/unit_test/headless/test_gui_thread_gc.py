@@ -114,7 +114,7 @@ def test_cyclic_garbage_is_freed_by_the_timer_on_the_gui_thread(qapp, collector_
 def test_start_autocontrol_gui_installs_it_and_stops_it_on_quit(qapp, collector_state, monkeypatch):
     from PySide6 import QtWidgets
 
-    from je_auto_control.gui import main_window, theme
+    from je_auto_control.gui import main_window, theme, workspace_session
     import je_auto_control.gui as gui_package
 
     installed = []
@@ -126,6 +126,9 @@ def test_start_autocontrol_gui_installs_it_and_stops_it_on_quit(qapp, collector_
             collector_state.append(self)
 
     class _Window:
+        def __init__(self, settings=None):
+            self.settings = settings
+
         def show(self):
             return None
 
@@ -141,6 +144,8 @@ def test_start_autocontrol_gui_installs_it_and_stops_it_on_quit(qapp, collector_
     monkeypatch.setattr(QtWidgets, "QApplication", _ExistingApp)
     monkeypatch.setattr(main_window, "AutoControlGUIUI", _Window)
     monkeypatch.setattr(theme, "prepare_application", lambda app: None)
+    # The system's own language would stay on for every later test.
+    monkeypatch.setattr(workspace_session, "startup_language", lambda settings: "English")
     monkeypatch.setattr(qapp, "exec", lambda: 0)
     gc.enable()
     with pytest.raises(SystemExit) as exited:

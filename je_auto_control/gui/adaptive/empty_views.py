@@ -83,7 +83,9 @@ class _EmptyOverlay(QObject):
         """Centre as much of the overlay as fits whole: both lines, the message alone, or (``False``) nothing."""
         viewport, state = self._view.viewport(), self.state
         inner = viewport.width() - 2 * _SIDE_MARGIN
-        message = state.message.sizeHint().height() + 2 * _END_MARGIN
+        # In a narrow view the message wraps too, and its size hint only knows one line.
+        message = (max(state.message.heightForWidth(inner), state.message.sizeHint().height())
+                   + 2 * _END_MARGIN)
         both = message + _LINE_GAP + max(state.hint.heightForWidth(inner), state.hint.minimumSizeHint().height())
         with_hint = bool(state.hint.text()) and both <= viewport.height()
         if state.hint.isVisibleTo(state) != with_hint:

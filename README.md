@@ -82,7 +82,7 @@ python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
 - **Declarative JSON workflows & CLI** — Express full workflows—including variables, loops, branches, retries, assertions, data-driven rows, and HTML/JSON/XML reports—as portable JSON action files.
 - **AI agents & MCP integration** — Connect Claude Desktop, Claude Code, Codex, or custom tool loops via a built-in stdio/HTTP MCP server (`je_auto_control_mcp`), REST API, or TCP socket server.
 - **Background desktop & automated regression testing** — Launch and test applications on an isolated hidden or off-screen desktop (Windows, or private Xvfb on Linux) without moving your cursor or stealing focus. Drive them manually or via AI CLI agents (`claude -p`, `codex exec`, `agy -p`), record video, and check results against baselines.
-- **Desktop GUI & remote control** — Launch a PySide6 workspace starting on a searchable **Home** tab (`Ctrl+K`) with lazy-loaded tabs, a collapsible **Execution details** pane (`Ctrl+Shift+D`), recording/playback, Script Builder, scheduling, and TCP/WebSocket/WebRTC remote desktop.
+- **Desktop GUI & remote control** — Launch a PySide6 workspace starting on a searchable **Home** tab, with each page's commands above it, one **Stop** (`Ctrl+4`) for whatever runs, a search over commands and features (`Ctrl+K`), lazy-loaded tabs that come back next time, a collapsible **Execution details** pane (`Ctrl+Shift+D`), recording/playback, Script Builder, scheduling, and TCP/WebSocket/WebRTC remote desktop.
 
 ---
 

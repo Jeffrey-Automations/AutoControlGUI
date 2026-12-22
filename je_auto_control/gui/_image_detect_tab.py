@@ -57,6 +57,9 @@ def _save_template(save_path: str, region: tuple[int, int, int, int]) -> _Outcom
 class ImageDetectionTab(TranslatableMixin, QWidget):
     """Own image-detection inputs, result state and worker lifetime."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "img_path_input"}
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tr_init()
@@ -75,7 +78,7 @@ class ImageDetectionTab(TranslatableMixin, QWidget):
         self.draw_check = self._tr(QCheckBox(), "draw_image_check")
         form.addRow(self.draw_check)
         layout.addWidget(Card().add(form))
-        result_card = Card().add(set_role(self._tr(QLabel(), "detection_result"), "sectionTitle"))
+        result_card = Card().add(self._tr(set_role(QLabel(), "sectionTitle"), "detection_result"))
         self.detect_result_text = QTextEdit()
         self.detect_result_text.setReadOnly(True)
         self._result_text = self._keyed(self.detect_result_text)

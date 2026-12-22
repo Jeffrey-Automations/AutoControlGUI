@@ -10,6 +10,7 @@ AutoControl 所有功能的完整使用指南。
 
    doc/installation/installation_doc
    doc/configuration/configuration_doc
+   doc/gui/gui_doc
    doc/mouse/mouse_doc
    doc/keyboard/keyboard_doc
    doc/screen/screen_doc

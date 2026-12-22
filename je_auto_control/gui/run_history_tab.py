@@ -120,6 +120,7 @@ class RunHistoryTab(TranslatableMixin, QWidget):
         self._thumb_label = QLabel()
         self._thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._thumb_label.setMinimumSize(220, 160)
+        self._thumb_label.setWordWrap(True)
         self._thumb_label.setFrameShape(QFrame.Shape.StyledPanel)
         self._thumb_label.setScaledContents(False)
         self._thumb_caption = QLabel()
@@ -199,10 +200,10 @@ class RunHistoryTab(TranslatableMixin, QWidget):
         root.setSpacing(12)
         root.addWidget(Card().add(flow_of(field_pair(self._tr(QLabel(), "rh_filter_label"), self._filter))))
 
-        timeline_label = set_role(self._tr(QLabel(), "rh_timeline_heading"), "sectionTitle")
+        timeline_label = self._tr(set_role(QLabel(), "sectionTitle"), "rh_timeline_heading")
         root.addWidget(Card().add(timeline_label).add(self._timeline))
 
-        preview = Card().add(set_role(self._tr(QLabel(), "rh_preview_heading"), "sectionTitle"))
+        preview = Card().add(self._tr(set_role(QLabel(), "sectionTitle"), "rh_preview_heading"))
         preview.add(self._thumb_label, stretch=1).add(self._thumb_caption)
         # Stacked under a narrow window the table would otherwise shrink to its header.
         self._table.setMinimumHeight(200)

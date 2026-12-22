@@ -63,6 +63,9 @@ def children_to_combine(ids: Sequence[str],
 class TriggersTab(TranslatableMixin, QWidget):
     """Build triggers, run the engine, inspect the table."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "_script_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

@@ -4,6 +4,14 @@
 
 - Remote desktop viewer: a write the host does not read is reported as a timeout on Python 3.11 too, instead
   of as an unexpected end of the connection.
+- GUI: each page shows its commands in a bar above it (Ctrl+Enter runs the main one), a light names what
+  is running on any page and one Stop (Ctrl+4) ends it, Ctrl+K searches commands and features from
+  anywhere, and Home offers starting points, recent scripts and switches for the background engines.
+- GUI: open tabs, recent scripts and the language are remembered. The first start uses the system's
+  language when it is one of the four available.
+- GUI: a new dark and light look, and features grouped by task.
+- Remote desktop viewer: while the remote screen has the keyboard, Ctrl+W, Ctrl+K, Tab and the window's
+  other shortcuts go to the remote computer.
 - Background desktop: on ARM64 Windows, x64 and x86 programs are pictured without their code being
   rewritten, which now and then ended a 32-bit one with an illegal instruction.
 - Background desktop: 32-bit programs on ARM64 Windows, and x64 ones started by an ARM64 Python, are

@@ -14,12 +14,15 @@ from PySide6.QtWidgets import (
 )
 
 from je_auto_control.gui._tab_task import TabTask, was_stopped
+from je_auto_control.gui._task_details import details_source_for
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.wrapper import auto_control_record
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.executor.action_executor import execute_action
+from je_auto_control.gui.workspace_details import ExecutionDetails
+from je_auto_control.gui.workspace_session import script_files
 from je_auto_control.utils.json.json_file import read_executable_action_json, write_action_json
 from je_auto_control.wrapper.auto_control_record import record, stop_record
 
@@ -48,6 +51,7 @@ class RecordTab(TranslatableMixin, QWidget):
         super().__init__(parent)
         self._tr_init()
         self._record_data: list[Any] = []
+        self._saving_to = ""
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
@@ -58,7 +62,7 @@ class RecordTab(TranslatableMixin, QWidget):
         set_role(self.record_status_label, "hint")
         self._apply_record_status_label()
 
-        list_card = Card().add(set_role(self._tr(QLabel(), "record_list_label"), "sectionTitle"))
+        list_card = Card().add(self._tr(set_role(QLabel(), "sectionTitle"), "record_list_label"))
         self.record_list_text = QTextEdit()
         self.record_list_text.setReadOnly(True)
         layout.addWidget(list_card.add(self.record_list_text, stretch=1), stretch=1)
@@ -87,8 +91,16 @@ class RecordTab(TranslatableMixin, QWidget):
         return _t(key)
 
     def sync_with_engine(self) -> None:
-        self._record_status_key = self._status_key(getattr(auto_control_record.recorder, "is_recording", None))
+        recording = getattr(auto_control_record.recorder, "is_recording", None)
+        self._record_status_key = self._status_key(recording)
         self._apply_record_status_label()
+        if self._work.running or self._playback_runs.running:
+            return                          # their own report is the current one
+        source = details_source_for(self)
+        if recording is True:
+            source.publish(ExecutionDetails("running", _t("record_recording")))
+        elif source.snapshot.phase == "running":
+            source.publish(ExecutionDetails())
 
     def _status_key(self, recording: object) -> str:
         """The status label for the tab's own work, then playback, then the recorder's state."""
@@ -117,7 +129,9 @@ class RecordTab(TranslatableMixin, QWidget):
         self._start_work(stop_record, tag="data")
 
     def _on_result(self, result: object) -> None:
-        if self._work.tag == "data" and isinstance(result, list):
+        if self._work.tag == "save":
+            script_files().used.emit(self._saving_to)
+        elif self._work.tag == "data" and isinstance(result, list):
             self._record_data = result
             self.record_list_text.setText(json.dumps(result, indent=2, ensure_ascii=False))
 
@@ -150,8 +164,10 @@ class RecordTab(TranslatableMixin, QWidget):
                 QMessageBox.warning(self, _t("gui_warning_title"), _t("record_no_data"))
                 return
             path, _ = QFileDialog.getSaveFileName(self, _t("save_record"), "", _JSON_FILE_FILTER)
-            if path:
-                self._start_work(functools.partial(write_action_json, path, copy.deepcopy(self._record_data)))
+            if path and not self._work.running:
+                self._saving_to = path
+                self._start_work(functools.partial(write_action_json, path, copy.deepcopy(self._record_data)),
+                                 tag="save")
         except (AutoControlException, OSError, ValueError, TypeError, RuntimeError) as error:
             QMessageBox.warning(self, _t("gui_error_title"), str(error))
 
@@ -165,6 +181,15 @@ class RecordTab(TranslatableMixin, QWidget):
                 self._start_work(functools.partial(read_executable_action_json, path), tag="data")
         except (AutoControlException, OSError, ValueError, TypeError, RuntimeError) as error:
             QMessageBox.warning(self, _t("gui_error_title"), str(error))
+
+    def stop_running(self) -> bool:
+        """End the recording, keeping what it caught, or the playback; return whether there was either."""
+        if self._playback_runs.running:
+            return not self._playback_runs.stopping and self._playback_runs.stop()
+        if getattr(auto_control_record.recorder, "is_recording", None) is True and not self._work.running:
+            self._stop_record()
+            return True
+        return False
 
     def menu_actions(self) -> list[tuple[str, Callable[[], None]]]:
         return [("start_record", self._start_record), ("stop_record", self._stop_record),

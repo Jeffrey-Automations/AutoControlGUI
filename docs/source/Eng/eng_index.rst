@@ -10,6 +10,7 @@ Comprehensive guides for all AutoControl features.
 
    doc/installation/installation_doc
    doc/configuration/configuration_doc
+   doc/gui/gui_doc
    doc/mouse/mouse_doc
    doc/keyboard/keyboard_doc
    doc/screen/screen_doc

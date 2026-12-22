@@ -1,214 +1,33 @@
 """Registry-owned tab workspace with scrollable pages and passive execution details."""
 import weakref
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Iterable, List, Optional, Tuple
 
-from PySide6.QtCore import QEvent, QPointF, QSize, Qt, QObject, QMetaObject, Signal, Slot
-from PySide6.QtGui import QPaintEvent, QPainter, QPen
-from PySide6.QtWidgets import QAbstractButton, QScrollArea, QTabBar, QTabWidget, QWidget, QSplitter, QVBoxLayout
+from PySide6.QtCore import QMetaObject, QObject, Qt, Signal, Slot
+from PySide6.QtGui import QHideEvent, QKeySequence, QResizeEvent, QShortcut, QShowEvent
+from PySide6.QtWidgets import QHBoxLayout, QSplitter, QVBoxLayout, QWidget
 
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
+from je_auto_control.gui.adaptive.command_bar import WINDOW_COMMANDS, CommandBar, inline_commands
 from je_auto_control.gui.adaptive.overlay import OverlayDrawer
 from je_auto_control.gui.adaptive.empty_views import show_empty_states
-from je_auto_control.gui.adaptive.page_height import least_height
 from je_auto_control.gui.adaptive.page_banner import add_page_banner, refresh_permission
+from je_auto_control.gui.adaptive.page_fields import add_field_commands, dress_fields, retranslate_fields
 from je_auto_control.gui.adaptive.responsive import fit_to_width
-from je_auto_control.gui.adaptive.surfaces import add_page_header, retranslate_surfaces
+from je_auto_control.gui.adaptive.surfaces import (
+    add_page_header, optional_text, retranslate_surfaces, set_page_margins,
+)
+from je_auto_control.gui.run_status import RunMonitor, RunStatus
 from je_auto_control.gui.tab_registry import MenuActions, TabEntry, TabRegistry, WidgetFactory
+from je_auto_control.gui.language_wrapper.english import english_word_dict
+from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.gui.workspace_details import (
     ExecutionDetails, ExecutionDetailsPane, ExecutionDetailsSource, details_sources,
 )
-
-from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
-
-
-class _CloseButton(QAbstractButton):
-    """Paint a palette-aware vector cross without loading an image asset."""
-
-    def __init__(self, parent: QWidget) -> None:
-        super().__init__(parent)
-        self.setFixedSize(20, 20)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.retranslate()
-
-    def retranslate(self) -> None:
-        """Refresh the accessible label and tooltip in the active language."""
-        self.setAccessibleName(language_wrapper.translate("close_tab", "Close tab"))
-        self.setToolTip(self.accessibleName())
-
-    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802  # reason: Qt override
-        """Draw the close cross and keyboard focus indicator."""
-        painter = QPainter(self)
-        try:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            colour = self.palette().highlight().color() if self.underMouse() else self.palette().text().color()
-            painter.setPen(QPen(colour, 1.6))
-            painter.drawLine(QPointF(6, 6), QPointF(14, 14))
-            painter.drawLine(QPointF(14, 6), QPointF(6, 14))
-            if self.hasFocus():
-                painter.drawRoundedRect(2, 2, 16, 16, 3, 3)
-        finally:
-            painter.end()
+from je_auto_control.gui.workspace_tabs import PageScrollArea, ScrollableTabs, UnbuiltPage
 
 
-class PageScrollArea(QScrollArea):
-    """Give a page the whole viewport, and scroll only when the page cannot shrink that far.
-
-    ``QScrollArea.setWidgetResizable(True)`` sizes a page whose layout reports
-    height-for-width (any word-wrapped label does) from every item's
-    *preferred* height, so a page with a table or text box scrolled in windows
-    it fitted. Here the page gets the viewport's size, or its minimum size
-    where that is larger (:func:`~je_auto_control.gui.adaptive.page_height.least_height`),
-    and its layout shares the rest out as usual.
-    """
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWidgetResizable(False)
-        self.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.viewport().installEventFilter(self)
-
-    def setWidget(self, widget: QWidget) -> None:  # noqa: N802  # reason: Qt override
-        """Hold ``widget`` and size it to the viewport."""
-        super().setWidget(widget)
-        widget.installEventFilter(self)
-        self.fit_page()
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
-        """Re-fit the page when the viewport is resized or the page's layout changes."""
-        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest) \
-                and (watched is self.viewport() or watched is self.widget()):
-            self.fit_page()
-        return False
-
-    def fit_page(self) -> None:
-        """Size the page to the viewport, never below the page's minimum."""
-        page = self.widget()
-        if page is None:
-            return
-        view = self.viewport().size()
-        width = max(view.width(), page.minimumSizeHint().width(), page.minimumWidth())
-        target = QSize(width, max(view.height(), least_height(page, width)))
-        if page.size() != target:
-            page.resize(target)
-
-
-class ScrollableTabs(QTabWidget):
-    """Wrap pages in scroll areas while returning original pages to callers.
-
-    ``widget``, ``currentWidget``, ``indexOf`` and ``setCurrentWidget`` retain
-    the original page identity used by embedders and the tab registry.
-    Removing a page keeps it owned by this widget for subsequent reopening.
-    """
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setTabsClosable(True)
-
-    def scroll_area(self, index: int) -> QScrollArea | None:
-        """Return the scroll container for a page, or None for an invalid index."""
-        container = super().widget(index)
-        return container if isinstance(container, QScrollArea) else None
-
-    def widget(self, index: int) -> QWidget | None:
-        """Return the original page at index."""
-        container = self.scroll_area(index)
-        return container.widget() if container is not None else None
-
-    def currentWidget(self) -> QWidget | None:  # type: ignore[override]  # noqa: N802  # reason: Qt override; None with no page open
-        """Return the original active page."""
-        return self.widget(self.currentIndex())
-
-    def indexOf(self, widget: QWidget) -> int:  # noqa: N802  # reason: Qt override
-        """Find an original page without exposing its scroll container."""
-        return next((index for index in range(self.count()) if self.widget(index) is widget), -1)
-
-    def setCurrentWidget(self, widget: QWidget) -> None:  # noqa: N802  # reason: Qt override
-        """Select an original page when it belongs to this tab widget."""
-        index = self.indexOf(widget)
-        if index >= 0:
-            self.setCurrentIndex(index)
-
-    def addTab(self, widget: QWidget, *args: Any) -> int:  # noqa: N802  # reason: Qt overloads
-        """Append a page, accepting Qt's title and optional icon arguments."""
-        return self.insertTab(self.count(), widget, *args)
-
-    def insertTab(self, index: int, widget: QWidget, *args: Any) -> int:  # noqa: N802  # reason: Qt overloads
-        """Insert a scrollable page and a vector close button."""
-        container = PageScrollArea(self)
-        container.setWidget(widget)
-        result = super().insertTab(index, container, *args)
-        self._install_close_button(result, widget)
-        return result
-
-    def insert_pinned_tab(self, index: int, widget: QWidget, title: str) -> int:
-        """Insert a scrollable page that has no close button, so it can only be closed in code."""
-        result = self.insertTab(index, widget, title)
-        self._remove_tab_buttons(result)
-        return result
-
-    def _remove_tab_buttons(self, index: int) -> None:
-        tab_bar = self.tabBar()
-        for side in (QTabBar.ButtonPosition.LeftSide, QTabBar.ButtonPosition.RightSide):
-            old_button = tab_bar.tabButton(index, side)
-            if old_button is not None:
-                tab_bar.setTabButton(index, side, None)
-                old_button.deleteLater()
-
-    def _install_close_button(self, index: int, widget: QWidget) -> None:
-        tab_bar = self.tabBar()
-        self._remove_tab_buttons(index)
-        button = _CloseButton(tab_bar)
-        button.clicked.connect(lambda: self.tabCloseRequested.emit(self.indexOf(widget)))
-        tab_bar.setTabButton(index, QTabBar.ButtonPosition.RightSide, button)
-
-    def replace_page(self, old: QWidget, new: QWidget) -> bool:
-        """Put ``new`` in ``old``'s place, keeping the tab's index, title and selection.
-
-        ``old`` is detached but not deleted. ``False`` when ``old`` is not a page here.
-        """
-        index = self.indexOf(old)
-        container = self.scroll_area(index) if index >= 0 else None
-        if container is None:
-            return False
-        detached = container.takeWidget()
-        if detached is not None:
-            detached.setParent(None)
-        container.setWidget(new)
-        self._install_close_button(index, new)
-        return True
-
-    def removeTab(self, index: int) -> None:  # noqa: N802  # reason: Qt override
-        """Remove the scroll container while retaining ownership of its page."""
-        container = self.scroll_area(index)
-        if container is None:
-            return
-        page = container.takeWidget()
-        if page is not None:
-            page.setParent(self)
-            page.hide()
-        super().removeTab(index)
-        container.setParent(None)
-        container.deleteLater()
-
-    def clear(self) -> None:
-        """Remove every tab while keeping its original page alive."""
-        while self.count():
-            self.removeTab(self.count() - 1)
-
-    def retranslate(self) -> None:
-        """Refresh the labels of the visible close buttons."""
-        for index in range(self.count()):
-            button = self.tabBar().tabButton(index, QTabBar.ButtonPosition.RightSide)
-            if isinstance(button, _CloseButton):
-                button.retranslate()
-
-
-class _UnbuiltPage(QWidget):
-    """Stands in the tab bar for a start-up tab that has not been built yet."""
-
-    def __init__(self, key: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.tab_key = key
+#: Narrower than this, the end of the tab bar leaves out what is running and keeps the light and Stop.
+_COMPACT_CORNER = 760
 
 
 class WorkspaceShell(TranslatableMixin, QWidget):
@@ -222,6 +41,10 @@ class WorkspaceShell(TranslatableMixin, QWidget):
     A window may also pin a home page in front of every tab
     (:meth:`set_home_page`); it has no close button, is not a registered tab,
     and stays when every feature tab is closed.
+
+    Above each page a :class:`~je_auto_control.gui.adaptive.command_bar.CommandBar`
+    shows the page's commands, and the end of the tab bar says what runs and
+    stops it (:mod:`je_auto_control.gui.run_status`).
     """
 
     tabs_changed = Signal()
@@ -232,7 +55,7 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         super().__init__(parent)
         self._tr_init()
         self.tab_registry = registry
-        self._unbuilt: dict[str, _UnbuiltPage] = {}
+        self._unbuilt: dict[str, UnbuiltPage] = {}
         self._home: QWidget | None = None
         self._home_title_key = ""
         self.tabs = ScrollableTabs()
@@ -244,6 +67,7 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         self.details = ExecutionDetailsPane()
         self._details_source: weakref.ReferenceType[ExecutionDetailsSource] | None = None
         self._details_connection: QMetaObject.Connection | None = None
+        self._build_corner()
         self._splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self._splitter.addWidget(self.tabs)
         self._splitter.addWidget(self.details)
@@ -270,6 +94,76 @@ class WorkspaceShell(TranslatableMixin, QWidget):
             if entry.default_visible:
                 self.show_tab(entry.key)
         self._bind_details()
+        self._refresh_command_bar()
+        run = QShortcut(QKeySequence("Ctrl+Return"), self)
+        run.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        run.activated.connect(self.run_primary_command)
+
+    # --- commands and running work ---------------------------------------------
+
+    def _build_corner(self) -> None:
+        """The end of the tab bar: what runs and Stop, then whatever the window adds."""
+        self.run_monitor = RunMonitor(self)
+        self.run_status = RunStatus(self.run_monitor)
+        self._corner = QWidget(self.tabs)
+        self._corner.setProperty("role", "bare")
+        row = QHBoxLayout(self._corner)
+        row.setContentsMargins(0, 0, 4, 0)
+        row.setSpacing(4)
+        row.addWidget(self.run_status)
+        self.tabs.setCornerWidget(self._corner, Qt.Corner.TopRightCorner)
+
+    def add_corner_widget(self, widget: QWidget) -> None:
+        """Put ``widget`` at the end of the tab bar, after Stop."""
+        layout = self._corner.layout()
+        if layout is not None:
+            layout.addWidget(widget)
+
+    def open_pages(self) -> List[Tuple[str, QWidget]]:
+        """The title and page of every tab built so far, whether or not it is on screen."""
+        return [(language_wrapper.translate(entry.title_key, entry.title_key), entry.widget)
+                for entry in self._built_entries() if isinstance(entry.widget, QWidget)]
+
+    def stop_running(self) -> int:
+        """Stop everything that runs, on any page or started elsewhere; return how much was asked to stop."""
+        return self.run_monitor.stop_all()
+
+    def _current_entry(self) -> Optional[TabEntry]:
+        page = self.tabs.currentWidget()
+        return next((entry for entry in self._built_entries() if entry.widget is page), None)
+
+    def command_bar(self) -> CommandBar | None:
+        """The command bar of the page on screen, or ``None`` when no tab is open."""
+        area = self.tabs.scroll_area(self.tabs.currentIndex())
+        return area.command_bar() if isinstance(area, PageScrollArea) else None
+
+    def _refresh_command_bar(self) -> None:
+        """Show the current page's commands above it; a page that lays out its own gets no bar."""
+        entry, bar = self._current_entry(), self.command_bar()
+        if entry is None or bar is None or entry.primary is None:
+            return
+        bar.set_commands(self.current_tab_menu_actions(), entry.primary,
+                         WINDOW_COMMANDS.union(inline_commands(entry.widget)))
+
+    def run_primary_command(self) -> bool:
+        """Run the current page's main command (Ctrl+Enter); ``False`` when it has none."""
+        bar = self.command_bar()
+        return bar is not None and bar.run_primary()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802  # reason: Qt override
+        """Drop the words at the end of the tab bar when the window is narrow."""
+        super().resizeEvent(event)
+        self.run_status.set_compact(event.size().width() < _COMPACT_CORNER)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802  # reason: Qt override
+        """Follow runs started elsewhere while the window is on screen."""
+        super().showEvent(event)
+        self.run_monitor.set_polling(True)
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802  # reason: Qt override
+        """Nobody sees the light now: stop looking."""
+        super().hideEvent(event)
+        self.run_monitor.set_polling(False)
 
     # --- the home page ---------------------------------------------------------
 
@@ -382,14 +276,14 @@ class WorkspaceShell(TranslatableMixin, QWidget):
     def _add_tab(
             self, key: str, title_key: str, widget: QWidget | WidgetFactory,
             category: str = "core", default_visible: bool = False,
-            actions: MenuActions = (),
+            actions: MenuActions = (), primary: Optional[str] = "",
     ) -> None:
         """Register a tab from a widget, or from a factory called on first open."""
         if isinstance(widget, QWidget):
             built = widget
             entry = TabEntry(key=key, title_key=title_key, factory=lambda: built,
                              category=category, default_visible=default_visible, actions=actions,
-                             retain_on_close=True)
+                             retain_on_close=True, primary=primary)
         else:
             owner = weakref.ref(self)
 
@@ -400,11 +294,11 @@ class WorkspaceShell(TranslatableMixin, QWidget):
             entry = TabEntry(key=key, title_key=title_key, factory=widget,
                              category=category, default_visible=default_visible, actions=actions,
                              retain_on_close=False,
-                             on_build=adopt)
+                             on_build=adopt, primary=primary)
         self.tab_registry.add(entry)
         title = language_wrapper.translate(title_key, title_key)
         if default_visible and not isinstance(widget, QWidget) and self.tabs.count() > 0:
-            self._unbuilt[key] = page = _UnbuiltPage(key)
+            self._unbuilt[key] = page = UnbuiltPage(key)
             self.tabs.addTab(page, title)
         elif default_visible:
             self._dress(key, entry.widget)
@@ -427,7 +321,11 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         if entry is not None:
             add_page_header(page, entry.title_key, f"{entry.title_key}_subtitle")
         add_page_banner(page)
+        set_page_margins(page)
         fit_to_width(page)
+        dress_fields(page)
+        if entry is not None:
+            add_field_commands(page, self._actions_of(entry, page))
         show_empty_states(page)
 
     def _drop_unbuilt(self, key: str) -> bool:
@@ -464,9 +362,10 @@ class WorkspaceShell(TranslatableMixin, QWidget):
 
     def _on_current_tab_changed(self, _index: int) -> None:
         page = self.tabs.currentWidget()
-        if isinstance(page, _UnbuiltPage):
+        if isinstance(page, UnbuiltPage):
             self.tab_registry.open(page.tab_key)   # builds it into the stand-in's place
         self._bind_details()
+        self._refresh_command_bar()
         self.current_tab_changed.emit()
 
     def current_tab_menu_actions(self) -> list[tuple[str, Callable[[], Any]]]:
@@ -480,15 +379,16 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         widget = self.tabs.currentWidget()
         if widget is None:
             return []
-        for entry in self._built_entries():
-            if entry.widget is widget:
-                if entry.actions:
-                    return list(entry.actions)
-                provider = getattr(widget, "menu_actions", None)
-                if callable(provider):
-                    return list(provider())
-                return []
-        return []
+        entry = next((entry for entry in self._built_entries() if entry.widget is widget), None)
+        return self._actions_of(entry, widget) if entry is not None else []
+
+    @staticmethod
+    def _actions_of(entry: TabEntry, page: QWidget) -> list[tuple[str, Callable[[], Any]]]:
+        """The commands declared for ``entry``, else the ones ``page`` declares itself."""
+        if entry.actions:
+            return list(entry.actions)
+        provider = getattr(page, "menu_actions", None)
+        return list(provider()) if callable(provider) else []
 
     def _find_entry(self, key: str) -> TabEntry | None:
         for entry in self.tab_registry.entries:
@@ -519,6 +419,10 @@ class WorkspaceShell(TranslatableMixin, QWidget):
                 "title": language_wrapper.translate(entry.title_key, entry.title_key),
                 "visible": self._is_open(entry),
                 "category": entry.category,
+                "subtitle": optional_text(f"{entry.title_key}_subtitle"),
+                # So that a feature's English name finds it whatever the window's language.
+                "keywords": " ".join(english_word_dict.get(name, "")
+                                     for name in (entry.title_key, f"{entry.title_key}_subtitle")),
             }
             for entry in self.tab_registry.entries
         ]
@@ -526,24 +430,54 @@ class WorkspaceShell(TranslatableMixin, QWidget):
     def current_tab_key(self) -> Optional[str]:
         """Key of the tab on screen, or ``None`` when every tab is closed."""
         widget = self.tabs.currentWidget()
-        if isinstance(widget, _UnbuiltPage):
+        if isinstance(widget, UnbuiltPage):
             return widget.tab_key
         for entry in self._built_entries():
             if entry.widget is widget:
                 return str(entry.key)
         return None
 
+    def _target_index(self, key: str) -> int:
+        """Where the tab ``key`` goes among the open ones: registration order, after the home page."""
+        keys = [entry.key for entry in self.tab_registry.entries]
+        before = set(keys[:keys.index(key)])
+        return self._pinned_count() + len(before.intersection(self.open_tab_keys()))
+
+    def open_tab_keys(self) -> List[str]:
+        """Keys of the open tabs, in the order of the tab bar."""
+        return [entry.key for entry in self.tab_registry.entries if self._is_open(entry)]
+
+    def restore_tabs(self, keys: Iterable[str]) -> None:
+        """Leave exactly ``keys`` open; a tab opened here is built when it is first selected.
+
+        Unknown keys are ignored: the tabs may have been saved by another version.
+        """
+        wanted = set(keys)
+        for entry in self.tab_registry.entries:
+            if self._is_open(entry):
+                if entry.key not in wanted:
+                    self.close_tab(entry.key)
+            elif entry.key in wanted:
+                index, page = self._target_index(entry.key), UnbuiltPage(entry.key)
+                self._unbuilt[entry.key] = page
+                self.tabs.insertTab(index, page, language_wrapper.translate(entry.title_key, entry.title_key))
+        self.tabs_changed.emit()
+
+    def close_current_tab(self) -> None:
+        """Close the tab on screen (Ctrl+W); a pinned page stays."""
+        index = self.tabs.currentIndex()
+        if index >= 0 and self.tabs.closable(index):
+            self._on_tab_close_requested(index)
+
     def show_tab(self, key: str) -> None:
-        """Open the tab ``key`` (building it if this is its first time) and select it."""
+        """Open the tab ``key`` (building it if this is its first time) and select it.
+
+        One that is already open is left where it is; :meth:`activate_tab` brings it to the front.
+        """
         entry = self._find_entry(key)
         if entry is None or self._is_open(entry):
             return
-        target_index = self._pinned_count()
-        for candidate in self.tab_registry.entries:
-            if candidate.key == key:
-                break
-            if self._is_open(candidate):
-                target_index += 1
+        target_index = self._target_index(key)
         title = language_wrapper.translate(entry.title_key, entry.title_key)
         page = self.tab_registry.open(key)
         self._dress(key, page)
@@ -574,7 +508,7 @@ class WorkspaceShell(TranslatableMixin, QWidget):
 
     def _on_tab_close_requested(self, index: int) -> None:
         widget = self.tabs.widget(index)
-        if isinstance(widget, _UnbuiltPage):
+        if isinstance(widget, UnbuiltPage):
             self._drop_unbuilt(widget.tab_key)
             return
         for entry in self._built_entries():
@@ -607,6 +541,11 @@ class WorkspaceShell(TranslatableMixin, QWidget):
         """Relabel tab titles and propagate into every child tab."""
         self.tabs.retranslate()
         self.details.retranslate()
+        self.run_status.retranslate()
+        for index in range(self.tabs.count()):
+            area = self.tabs.scroll_area(index)
+            if isinstance(area, PageScrollArea):
+                area.command_bar().retranslate()
         if self._home is not None:
             index = self.tabs.indexOf(self._home)
             if index != -1:
@@ -629,6 +568,7 @@ class WorkspaceShell(TranslatableMixin, QWidget):
             if entry.widget is self:
                 continue
             retranslate_surfaces(entry.widget)
+            retranslate_fields(entry.widget)
             callback = getattr(entry.widget, "retranslate", None)
             if callable(callback):
                 try:

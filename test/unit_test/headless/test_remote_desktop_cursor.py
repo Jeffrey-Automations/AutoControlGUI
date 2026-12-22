@@ -226,6 +226,37 @@ def test_a_shortcut_reaches_the_host_as_its_key_not_as_a_control_character():
         display.deleteLater()
 
 
+def test_the_windows_own_shortcuts_and_tab_go_to_the_host_while_its_screen_has_the_keyboard():
+    """Ctrl+W closed the local tab, and Tab moved to the next button, instead of reaching the host."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
+    display, sent = _display()
+    window, button, local = QWidget(), QPushButton("next"), []
+    layout = QVBoxLayout(window)
+    layout.addWidget(display)
+    layout.addWidget(button)
+    for keys in ("Ctrl+W", "Ctrl+Return", "Ctrl+K"):
+        QShortcut(QKeySequence(keys), window).activated.connect(lambda keys=keys: local.append(keys))
+    try:
+        window.show()
+        window.activateWindow()
+        display.setFocus()
+        QApplication.processEvents()
+        QTest.keyClick(display, Qt.Key.Key_W, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(display, Qt.Key.Key_Tab)
+        assert local == []
+        assert ("key_pressed", "w") in sent
+        assert ("key_pressed", "tab") in sent
+        button.setFocus()
+        QTest.keyClick(button, Qt.Key.Key_W, Qt.KeyboardModifier.ControlModifier)
+        assert local == ["Ctrl+W"], "elsewhere in the window the shortcut still works"
+    finally:
+        window.close()
+        window.deleteLater()
+
+
 def test_keys_held_when_the_focus_leaves_are_released_on_the_host():
     from PySide6.QtCore import QEvent, Qt
     from PySide6.QtGui import QFocusEvent

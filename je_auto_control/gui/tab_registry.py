@@ -35,6 +35,9 @@ class TabSpec:
     module: str = ""
     class_name: str = ""
     default_visible: bool = False
+    #: Label key of the command the page is for; the first one when empty.
+    #: ``None`` for a panel that lays out its own commands and gets no command bar.
+    primary: Optional[str] = ""
 
 
 def lazy_factory(module: str, class_name: str) -> WidgetFactory:
@@ -58,6 +61,7 @@ class TabEntry:
     actions: MenuActions = ()
     on_build: Optional[Callable[[Any], None]] = None
     retain_on_close: bool = False
+    primary: Optional[str] = ""
     _widget: Any = field(default=None, repr=False)
 
     @property
@@ -172,65 +176,83 @@ class TabRegistry:
 
 _GUI = "je_auto_control.gui"
 
-# Registration order: it is the order of the View > Tabs menu, of the
-# navigation panel inside each category, and of the tab bar. A spec without a
-# module is built by the main widget: Remote Desktop needs an optional extra
-# and falls back to a placeholder.
+#: ``(category, title key, English title)`` of each group of tabs, in the order
+#: the home page, the command palette and the View > Tabs menu list them. They
+#: name what someone comes to do, not how the feature is built.
+TAB_CATEGORIES: Tuple[Tuple[str, str, str], ...] = (
+    ("script", "nav_cat_script", "Record & script"),
+    ("find", "nav_cat_find", "Find on screen"),
+    ("automate", "nav_cat_automate", "Run automatically"),
+    ("agents", "nav_cat_agents", "AI agents"),
+    ("test", "nav_cat_test", "Test & report"),
+    ("devices", "nav_cat_devices", "Devices & remote"),
+    ("settings", "nav_cat_settings", "Settings & diagnostics"),
+)
+
+# Registration order: it is the order inside each category wherever features
+# are listed, and of the tab bar. A spec without a module is built by the main
+# widget: Remote Desktop needs an optional extra and falls back to a
+# placeholder.
 TAB_SPECS: Tuple[TabSpec, ...] = (
-    TabSpec("auto_click", "tab_auto_click", "core", f"{_GUI}._auto_click_tab", "AutoClickTab"),
-    TabSpec("screenshot", "tab_screenshot", "core", f"{_GUI}._screenshot_tab", "ScreenshotTab"),
-    TabSpec("image_detect", "tab_image_detect", "core", f"{_GUI}._image_detect_tab", "ImageDetectionTab"),
-    TabSpec("record", "tab_record", "core", f"{_GUI}._record_tab", "RecordTab", default_visible=True),
-    TabSpec("script_builder", "tab_script_builder", "core",
-            f"{_GUI}.script_builder", "ScriptBuilderTab", default_visible=True),
-    TabSpec("flow_editor", "tab_flow_editor", "editing", f"{_GUI}.flow_editor", "FlowEditorTab"),
-    TabSpec("script", "tab_script", "editing", f"{_GUI}._script_tab", "ScriptTab"),
-    TabSpec("recording_editor", "tab_recording_editor", "editing",
-            f"{_GUI}.recording_editor_tab", "RecordingEditorTab"),
-    TabSpec("variables", "tab_variables", "editing", f"{_GUI}.variables_tab", "VariablesTab"),
-    TabSpec("secrets", "tab_secrets", "editing", f"{_GUI}.secrets_tab", "SecretsTab"),
-    TabSpec("vlm", "tab_vlm", "detection", f"{_GUI}.vlm_tab", "VLMTab"),
-    TabSpec("self_healing", "tab_self_healing", "detection", f"{_GUI}.self_healing_tab", "SelfHealingTab"),
-    TabSpec("ocr_reader", "tab_ocr_reader", "detection", f"{_GUI}.ocr_tab", "OCRReaderTab"),
-    TabSpec("accessibility", "tab_accessibility", "detection", f"{_GUI}.accessibility_tab", "AccessibilityTab"),
-    TabSpec("live_hud", "tab_live_hud", "detection", f"{_GUI}.live_hud_tab", "LiveHUDTab"),
-    TabSpec("llm_planner", "tab_llm_planner", "detection", f"{_GUI}.llm_planner_tab", "LLMPlannerTab"),
-    TabSpec("computer_use", "tab_computer_use", "detection", f"{_GUI}.computer_use_tab", "ComputerUseTab"),
-    TabSpec("agent_tasks", "tab_agent_tasks", "automation", f"{_GUI}.agent_tasks_tab", "AgentTasksTab"),
-    TabSpec("background_desktop", "tab_background_desktop", "automation",
+    TabSpec("auto_click", "tab_auto_click", "script", f"{_GUI}._auto_click_tab", "AutoClickTab"),
+    TabSpec("screenshot", "tab_screenshot", "script",
+            f"{_GUI}._screenshot_tab", "ScreenshotTab", primary="take_screenshot"),
+    TabSpec("record", "tab_record", "script", f"{_GUI}._record_tab", "RecordTab", default_visible=True),
+    TabSpec("script_builder", "tab_script_builder", "script",
+            f"{_GUI}.script_builder", "ScriptBuilderTab", default_visible=True, primary=None),
+    TabSpec("flow_editor", "tab_flow_editor", "script", f"{_GUI}.flow_editor", "FlowEditorTab"),
+    TabSpec("script", "tab_script", "script", f"{_GUI}._script_tab", "ScriptTab", primary="execute_script"),
+    TabSpec("recording_editor", "tab_recording_editor", "script",
+            f"{_GUI}.recording_editor_tab", "RecordingEditorTab", primary="re_load"),
+    TabSpec("variables", "tab_variables", "script", f"{_GUI}.variables_tab", "VariablesTab", primary="vars_set_btn"),
+    TabSpec("data_source", "tab_data_source", "script", f"{_GUI}.data_source_tab", "DataSourceTab"),
+    TabSpec("image_detect", "tab_image_detect", "find",
+            f"{_GUI}._image_detect_tab", "ImageDetectionTab", primary="locate_image"),
+    TabSpec("ocr_reader", "tab_ocr_reader", "find", f"{_GUI}.ocr_tab", "OCRReaderTab", primary="ocr_dump_region"),
+    TabSpec("accessibility", "tab_accessibility", "find", f"{_GUI}.accessibility_tab", "AccessibilityTab"),
+    TabSpec("vlm", "tab_vlm", "find", f"{_GUI}.vlm_tab", "VLMTab"),
+    TabSpec("self_healing", "tab_self_healing", "find",
+            f"{_GUI}.self_healing_tab", "SelfHealingTab", primary="self_heal_locate_btn"),
+    TabSpec("window_manager", "tab_window_manager", "find", f"{_GUI}.window_tab", "WindowManagerTab"),
+    TabSpec("live_hud", "tab_live_hud", "find", f"{_GUI}.live_hud_tab", "LiveHUDTab"),
+    TabSpec("scheduler", "tab_scheduler", "automate", f"{_GUI}.scheduler_tab", "SchedulerTab", primary="sch_add"),
+    TabSpec("hotkeys", "tab_hotkeys", "automate", f"{_GUI}.hotkeys_tab", "HotkeysTab", primary="hk_bind"),
+    TabSpec("triggers", "tab_triggers", "automate", f"{_GUI}.triggers_tab", "TriggersTab", primary="tr_add"),
+    TabSpec("webhooks", "tab_webhooks", "automate", f"{_GUI}.webhooks_tab", "WebhooksTab", primary="wh_register"),
+    TabSpec("email_triggers", "tab_email_triggers", "automate",
+            f"{_GUI}.email_triggers_tab", "EmailTriggersTab", primary="eml_register"),
+    TabSpec("dag_runner", "tab_dag_runner", "automate", f"{_GUI}.dag_tab", "DagTab", primary="dag_run_btn"),
+    TabSpec("chatops", "tab_chatops", "automate", f"{_GUI}.chatops_tab", "ChatOpsTab", primary="chatops_send_btn"),
+    TabSpec("webrunner", "tab_webrunner", "automate", f"{_GUI}.webrunner_tab", "WebRunnerTab", primary="web_run_btn"),
+    TabSpec("background_desktop", "tab_background_desktop", "automate",
             f"{_GUI}.background_desktop_tab", "BackgroundDesktopTab"),
-    TabSpec("scheduler", "tab_scheduler", "automation", f"{_GUI}.scheduler_tab", "SchedulerTab"),
-    TabSpec("hotkeys", "tab_hotkeys", "automation", f"{_GUI}.hotkeys_tab", "HotkeysTab"),
-    TabSpec("triggers", "tab_triggers", "automation", f"{_GUI}.triggers_tab", "TriggersTab"),
-    TabSpec("webhooks", "tab_webhooks", "automation", f"{_GUI}.webhooks_tab", "WebhooksTab"),
-    TabSpec("email_triggers", "tab_email_triggers", "automation",
-            f"{_GUI}.email_triggers_tab", "EmailTriggersTab"),
-    TabSpec("test_suite", "tab_test_suite", "core", f"{_GUI}.test_suite_tab", "TestSuiteTab"),
-    TabSpec("assertions", "tab_assertions", "core", f"{_GUI}.assertions_tab", "AssertionsTab"),
-    TabSpec("data_source", "tab_data_source", "core", f"{_GUI}.data_source_tab", "DataSourceTab"),
-    TabSpec("flakiness", "tab_flakiness", "system", f"{_GUI}.flakiness_tab", "FlakinessTab"),
-    TabSpec("a11y_audit", "tab_a11y_audit", "core", f"{_GUI}.a11y_audit_tab", "A11yAuditTab"),
-    TabSpec("device_matrix", "tab_device_matrix", "core", f"{_GUI}.device_matrix_tab", "DeviceMatrixTab"),
-    TabSpec("mobile", "tab_mobile", "core", f"{_GUI}.mobile_tab", "MobileTab"),
-    TabSpec("media_checks", "tab_media_checks", "core", f"{_GUI}.media_checks_tab", "MediaChecksTab"),
-    TabSpec("run_history", "tab_run_history", "automation", f"{_GUI}.run_history_tab", "RunHistoryTab"),
-    TabSpec("profiler", "tab_profiler", "automation", f"{_GUI}.profiler_tab", "ProfilerTab"),
-    TabSpec("window_manager", "tab_window_manager", "system", f"{_GUI}.window_tab", "WindowManagerTab"),
-    TabSpec("plugins", "tab_plugins", "system", f"{_GUI}.plugins_tab", "PluginsTab"),
-    TabSpec("webrunner", "tab_webrunner", "automation", f"{_GUI}.webrunner_tab", "WebRunnerTab"),
-    TabSpec("dag_runner", "tab_dag_runner", "automation", f"{_GUI}.dag_tab", "DagTab"),
-    TabSpec("chatops", "tab_chatops", "automation", f"{_GUI}.chatops_tab", "ChatOpsTab"),
-    TabSpec("trace_replay", "tab_trace_replay", "automation", f"{_GUI}.trace_replay_tab", "TraceReplayTab"),
-    TabSpec("remote_desktop", "tab_remote_desktop", "system", default_visible=True),
-    TabSpec("presence", "tab_presence", "system", f"{_GUI}.presence_tab", "PresenceTab"),
-    TabSpec("rest_api", "tab_rest_api", "system", f"{_GUI}.rest_api_tab", "RestApiTab"),
-    TabSpec("admin_console", "tab_admin_console", "system", f"{_GUI}.admin_console_tab", "AdminConsoleTab"),
-    TabSpec("audit_log", "tab_audit_log", "system", f"{_GUI}.audit_log_tab", "AuditLogTab"),
-    TabSpec("inspector", "tab_inspector", "system", f"{_GUI}.inspector_tab", "InspectorTab"),
-    TabSpec("usb_devices", "tab_usb_devices", "system", f"{_GUI}.usb_devices_tab", "UsbDevicesTab"),
-    TabSpec("usb_browser", "tab_usb_browser", "system", f"{_GUI}.usb_browser_tab", "UsbBrowserTab"),
-    TabSpec("usb_share", "tab_usb_share", "system", f"{_GUI}.usb_passthrough_panel", "UsbPassthroughPanel"),
-    TabSpec("diagnostics", "tab_diagnostics", "system", f"{_GUI}.diagnostics_tab", "DiagnosticsTab"),
-    TabSpec("config_sync", "tab_config_sync", "system", f"{_GUI}.config_sync_tab", "ConfigSyncTab"),
-    TabSpec("report", "tab_report", "system", f"{_GUI}._report_tab", "ReportTab"),
+    TabSpec("llm_planner", "tab_llm_planner", "agents", f"{_GUI}.llm_planner_tab", "LLMPlannerTab"),
+    TabSpec("computer_use", "tab_computer_use", "agents", f"{_GUI}.computer_use_tab", "ComputerUseTab"),
+    TabSpec("agent_tasks", "tab_agent_tasks", "agents", f"{_GUI}.agent_tasks_tab", "AgentTasksTab"),
+    TabSpec("test_suite", "tab_test_suite", "test", f"{_GUI}.test_suite_tab", "TestSuiteTab", primary="suite_run"),
+    TabSpec("assertions", "tab_assertions", "test", f"{_GUI}.assertions_tab", "AssertionsTab"),
+    TabSpec("flakiness", "tab_flakiness", "test", f"{_GUI}.flakiness_tab", "FlakinessTab"),
+    TabSpec("a11y_audit", "tab_a11y_audit", "test", f"{_GUI}.a11y_audit_tab", "A11yAuditTab"),
+    TabSpec("media_checks", "tab_media_checks", "test", f"{_GUI}.media_checks_tab", "MediaChecksTab"),
+    TabSpec("run_history", "tab_run_history", "test", f"{_GUI}.run_history_tab", "RunHistoryTab"),
+    TabSpec("report", "tab_report", "test", f"{_GUI}._report_tab", "ReportTab", primary="generate_html_report"),
+    TabSpec("trace_replay", "tab_trace_replay", "test", f"{_GUI}.trace_replay_tab", "TraceReplayTab"),
+    TabSpec("profiler", "tab_profiler", "test", f"{_GUI}.profiler_tab", "ProfilerTab"),
+    TabSpec("remote_desktop", "tab_remote_desktop", "devices", default_visible=True, primary=None),
+    TabSpec("presence", "tab_presence", "devices", f"{_GUI}.presence_tab", "PresenceTab"),
+    TabSpec("admin_console", "tab_admin_console", "devices", f"{_GUI}.admin_console_tab", "AdminConsoleTab"),
+    TabSpec("mobile", "tab_mobile", "devices", f"{_GUI}.mobile_tab", "MobileTab", primary="mob_run"),
+    TabSpec("device_matrix", "tab_device_matrix", "devices", f"{_GUI}.device_matrix_tab", "DeviceMatrixTab"),
+    TabSpec("usb_devices", "tab_usb_devices", "devices", f"{_GUI}.usb_devices_tab", "UsbDevicesTab"),
+    TabSpec("usb_browser", "tab_usb_browser", "devices", f"{_GUI}.usb_browser_tab", "UsbBrowserTab"),
+    TabSpec("usb_share", "tab_usb_share", "devices", f"{_GUI}.usb_passthrough_panel", "UsbPassthroughPanel"),
+    TabSpec("inspector", "tab_inspector", "devices", f"{_GUI}.inspector_tab", "InspectorTab"),
+    TabSpec("secrets", "tab_secrets", "settings", f"{_GUI}.secrets_tab", "SecretsTab"),
+    TabSpec("plugins", "tab_plugins", "settings", f"{_GUI}.plugins_tab", "PluginsTab", primary="pl_load"),
+    TabSpec("rest_api", "tab_rest_api", "settings", f"{_GUI}.rest_api_tab", "RestApiTab"),
+    TabSpec("config_sync", "tab_config_sync", "settings",
+            f"{_GUI}.config_sync_tab", "ConfigSyncTab", primary="config_sync_sync"),
+    TabSpec("audit_log", "tab_audit_log", "settings", f"{_GUI}.audit_log_tab", "AuditLogTab"),
+    TabSpec("diagnostics", "tab_diagnostics", "settings",
+            f"{_GUI}.diagnostics_tab", "DiagnosticsTab", primary="diag_run"),
 )
