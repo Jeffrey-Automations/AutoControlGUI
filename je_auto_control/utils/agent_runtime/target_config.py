@@ -26,7 +26,8 @@ def reviewed_tools(kind: str) -> frozenset[str]:
     from je_auto_control.utils.agent_runtime.service_observation import SERVICE_TOOLS
     from je_auto_control.utils.agent_runtime.android_profile import ANDROID_PROFILE_TOOLS
     from je_auto_control.utils.agent_runtime.background_desktop_profile import BACKGROUND_DESKTOP_TOOLS
-    kinds = {"background_desktop": BACKGROUND_DESKTOP_TOOLS,
+    from je_auto_control.utils.agent_runtime.background_desktop_steps import STEP_TOOL
+    kinds = {"background_desktop": BACKGROUND_DESKTOP_TOOLS | {STEP_TOOL},
              "files": FILE_TOOLS, "desktop": DESKTOP_TOOLS, "browser": BROWSER_ADAPTER_TOOLS,
              "fixture": frozenset({FIXTURE_COMMAND}), "uia_fixture": frozenset(), "service": frozenset(SERVICE_TOOLS),
              "android": ANDROID_PROFILE_TOOLS}
@@ -64,9 +65,7 @@ class AgentTargetProfile:
         for name in ("allowed_tools", "roots", "apps"):
             object.__setattr__(self, name, getattr(spec, name))
         object.__setattr__(self, "settings", freeze(_settings(self.kind, self.settings)))
-        if self.kind == "android":
-            from je_auto_control.utils.agent_runtime.android_profile import check_android_apps
-            check_android_apps(self.apps, thaw(self.settings))
+        _check_grant(self.kind, spec, thaw(self.settings))
         encoded = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
         object.__setattr__(self, "_digest", hashlib.sha256(encoded).hexdigest())
 
@@ -154,6 +153,16 @@ def _own_settings(kind: str) -> Callable[[dict[str, Any]], dict[str, Any]] | Non
         from .service_deployment import service_settings
         return service_settings
     return deployment_settings if kind in {"fixture", "uia_fixture"} else None
+
+
+def _check_grant(kind: str, spec: AgentTaskSpec, settings: dict[str, Any]) -> None:
+    """Hold what a profile grants to what its settings describe."""
+    if kind == "android":
+        from je_auto_control.utils.agent_runtime.android_profile import check_android_apps
+        check_android_apps(spec.apps, settings)
+    if kind == "background_desktop":
+        from je_auto_control.utils.agent_runtime.background_desktop_profile import check_granted_tools
+        check_granted_tools(spec.allowed_tools, settings)
 
 
 def _browser_settings(data: dict[str, Any], value: Mapping[str, Any]) -> None:

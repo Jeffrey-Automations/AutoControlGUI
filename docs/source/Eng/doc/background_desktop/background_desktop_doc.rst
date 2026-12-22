@@ -413,7 +413,9 @@ desktop of its own, and the user's desktop is never touched:
    steps meet a ``trajectory`` rubric (see ``evaluate_trajectory``); the last
    picture, or the picture after every step, matches its golden in the
    baseline folder; and, when ``program_exits`` is given, the program has
-   exited by the end (``true``) or still runs (``false``);
+   exited by the end (``true``) or still runs (``false``); and, when ``state``
+   is given (``{"saved": true}``), the state the program publishes holds those
+   values (see "Reading a program's own state"), waited for up to ten seconds;
 5. the run's folder gets ``steps.mp4`` (each step's picture with its caption,
    green or red by its outcome), ``trajectory.jsonl``, ``step-NN.png``,
    ``final.png``, a ``diff-*.png`` for each picture that differs, and
@@ -637,7 +639,7 @@ library only), or ``ac_state_page.h`` beside it for C and C++:
 
     static ac_state_page page;
     ac_state_open(&page, "my-game", 1);
-    ac_state_publish(&page, "{\"screen\":\"map\",\"frame\":120}");
+    ac_state_publish(&page, "{\"screen\":\"map\",\"saved\":false}");
 
 ``background_state`` (``AC_background_desktop_state``, ``BackgroundDesktop.state``) returns ``schema``, ``version``,
 ``revision``, ``program`` (the process that wrote it) and ``fields``. With ``expect`` it waits until those fields hold
@@ -704,6 +706,11 @@ A managed agent task can have a hidden desktop of its own: its target profile
 window commands above for that program alone. Tasks on different profiles run
 side by side, each in a process of its own, so a program that hangs stops
 nobody else. ``docs/AGENT_TASKS.md`` section 7 has the profile and its limits.
+
+If the program publishes its state, the profile can name steps instead: what
+state each needs, what it sends and what state it leads to. A task gives a
+step's name; nothing is sent once the state has changed, and the state the
+program publishes afterwards proves that the task is done.
 
 MCP
 ---

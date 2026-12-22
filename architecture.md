@@ -904,6 +904,9 @@ AgentRuntime → target_factory → NativeBackgroundDesktopTarget (host: a lock 
   → helper process background_desktop_worker → BackgroundDesktopTarget
   → BackgroundDesktop("hidden") → the profile's program → ProgramView + BackgroundTools (window_tools)
   → every action under watch_noninterference(); `disturbed` is an unknown effect
+  profile with `state` and `steps` (background_desktop_steps): NativeBackgroundStateTarget → the same helper with
+  --state → BackgroundStateTarget: observe = the program's state page as a sequence-checked SemanticSnapshot;
+  a step is sent once, only at the state the task saw, then read back; the later state proves `semantic` completion
 utils/background_desktop/_slots counts open desktops across processes (lock files the system frees);
 _guardian ends an Xvfb session's processes when its owner is killed (Windows: the job object does)
 ```
@@ -929,7 +932,7 @@ run_background_regression | AC_background_regression | ac_background_regression 
       after each step: step-NN.png, a mark on the film; at the end final.png
   → checks: drive (a model must say success), film (frames played back, blank ratio, motion),
             controls_contain, trajectory rubric, baseline goldens (or update_baseline writes them with
-            the trajectory), program_exits
+            the trajectory), program_exits, state (the program's own state page)
   → steps.mp4 (video_report), report.json; the desktop closed
 ```
 

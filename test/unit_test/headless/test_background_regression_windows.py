@@ -19,7 +19,8 @@ from je_auto_control.utils.agent.agent_loop import AgentBackend, FakeAgentBacken
 from je_auto_control.utils.background_regression import (
     BackgroundRegressionError, load_spec, run_background_regression,
 )
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop._states import holds
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.background_desktop.program_view import CLOSED_PAPER, ProgramView
 from je_auto_control.utils.background_desktop.window_tools import BackgroundTools
 from je_auto_control.utils.background_regression.recorder import _fitted
@@ -260,6 +261,34 @@ def test_a_program_that_must_still_run_fails_when_it_closed(tmp_path, monkeypatc
                   _Program(_main()))
     assert not _check(report, "program_exits")["passed"]
     assert "still runs" in _check(report, "program_exits")["detail"]
+
+
+class _SaysHowItIs(_Program):
+    """The same program, publishing its state."""
+
+    fields = {"saved": True, "count": 1}
+
+    def state(self, expect=None, timeout=10.0, poll=0.1, program=None):
+        self.calls.append(("state", expect, timeout))
+        if not holds(self.fields, expect):
+            raise BackgroundDesktopTimeout(f"the program's state did not become {expect}")
+        return SimpleNamespace(revision=4)
+
+
+def test_a_run_is_held_to_the_state_its_program_publishes(tmp_path):
+    program = _SaysHowItIs(_main())
+    report = _run(tmp_path, _spec(_CLOSING[:1] + _CLOSING[3:], checks={"state": {"saved": True}}), program)
+    assert report["passed"], report["checks"]
+    assert "revision 4" in _check(report, "state")["detail"]
+    report = _run(tmp_path, _spec(_CLOSING[:1] + _CLOSING[3:], checks={"state": {"count": True}}), program)
+    assert not report["passed"]
+    assert "did not become" in _check(report, "state")["detail"]                # 1 is not true
+
+
+@pytest.mark.parametrize("value", [{}, [], "saved", {"saved": 0.5}, {"a b": 1}])
+def test_a_state_that_no_program_could_publish_is_refused_when_the_spec_is_read(value):
+    with pytest.raises(BackgroundRegressionError, match="checks.state"):
+        load_spec(_spec(_CLOSING, checks={"state": value}))
 
 
 @pytest.mark.parametrize("value", ["yes", 1])

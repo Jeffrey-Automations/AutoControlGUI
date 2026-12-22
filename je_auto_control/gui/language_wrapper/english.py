@@ -2115,6 +2115,7 @@ english_word_dict.update({
     'agent_browser_example': 'Draft browser target example',
     'agent_browser_completion_example': 'Draft browser completion example',
     'agent_background_desktop_example': 'Draft background desktop target example',
+    'agent_background_state_example': 'Draft target example for a program with a state',
     'agent_browser_files_example': 'Draft browser file examples',
     'agent_target_operation': 'Target operation',
     'agent_target_request': 'Reviewed target configuration',

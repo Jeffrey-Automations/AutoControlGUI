@@ -140,14 +140,14 @@ _REGRESSION_DESCRIPTION = (
     "and menus composed into one picture, input going to the window shown at a point; a program that closes "
     "leaves the run going), then check the run: the agent said the goal was met (a model's stop must carry "
     "success: true), the film plays back and is not blank, the controls hold the expected text, the steps "
-    "meet a rubric, the pictures match a baseline folder, and, with program_exits, the program has exited "
-    "(true) or still runs (false). Writes steps.mp4 (each step captioned), "
-    "trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, closes the desktop, and "
-    "returns the report and the last picture. spec is the JSON object (name, mode, launch {argv}, window, "
-    "agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, model, max_steps, "
-    "executable, timeout_s} or replay, record {fps, "
+    "meet a rubric, the pictures match a baseline folder, with program_exits the program has exited (true) or "
+    "still runs (false), and with state the state the program publishes holds those values. Writes steps.mp4 "
+    "(each step captioned), trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, "
+    "closes the desktop, and returns the report and the last picture. spec is the JSON object (name, mode, "
+    "launch {argv}, window, agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, "
+    "model, max_steps, executable, timeout_s} or replay, record {fps, "
     "min_frames, max_blank_ratio, min_motion}, checks {controls_contain, trajectory, baseline, compare: "
-    "final|steps, tolerance_pct, masks, program_exits}) or the path of a JSON file holding one. "
+    "final|steps, tolerance_pct, masks, program_exits, state}) or the path of a JSON file holding one. "
     "update_baseline=true records this run as the baseline instead of comparing with it.")
 
 
@@ -222,7 +222,7 @@ def background_desktop_tools() -> List[MCPTool]:
             description=("What a program launched on a background desktop says about itself: named fields and a "
                          "revision that grows with every change. Only programs that publish a state have one "
                          "(je_auto_control.publish_state or ac_state_page.h). expect waits until those fields hold "
-                         "exactly those values."),
+                         "exactly those values; an empty object waits for the first state."),
             input_schema=schema({"session": _SESSION,
                                  "expect": {"type": "object", "description": "Fields and the values to wait for."},
                                  "timeout": {"type": "number", "minimum": 0, "maximum": 600},

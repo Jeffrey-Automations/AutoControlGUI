@@ -490,12 +490,12 @@ class BackgroundDesktop:
               program: Optional[int] = None) -> Any:
         """The state a program launched here publishes about itself (``je_auto_control.publish_state``).
 
-        ``expect`` waits until those fields hold those values. ``program`` is the pid a launch returned,
-        for when several programs here publish. Returns a
+        ``expect`` waits until those fields hold those values; an empty one waits for the first state.
+        ``program`` is the pid a launch returned, for when several programs here publish. Returns a
         :class:`~je_auto_control.utils.state_page.page.PageState`.
         """
         self._check_open()
-        return self._states.wait(expect, program, timeout, poll) if expect else self._states.read(program)
+        return self._states.read(program) if expect is None else self._states.wait(expect, program, timeout, poll)
 
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""

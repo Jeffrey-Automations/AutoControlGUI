@@ -59,6 +59,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
 | U-20261222-27 | 2026-12-22 | Review the original page of a real Chromium, also with a helper made of released packages | #done #agent #browser #webrunner #test #acceptance | [2026-12-b](2026-12-b.md) |
+| U-20261222-26 | 2026-12-22 | Managed tasks read a program's state, run one named step and read it back | #done #background-desktop #agent-runtime #windows #linux | [2026-12-b](2026-12-b.md) |
 | U-20261222-25 | 2026-12-22 | A program on a background desktop can publish its own state | #done #background-desktop #process-memory #windows #linux | [2026-12-b](2026-12-b.md) |
 | U-20261222-24 | 2026-12-22 | Managed tasks drive programs on hidden desktops, side by side | #done #agent #background-desktop #windows #linux | [2026-12-b](2026-12-b.md) |
 | U-20261222-23 | 2026-12-22 | Background work is no longer blamed for what the user does | #done #background-desktop #process-memory #agent #windows #fix | [2026-12-b](2026-12-b.md) |

@@ -133,8 +133,9 @@ def background_state(session: str, expect: Optional[Mapping[str, Any]] = None, t
     """The state a launched program publishes about itself (:func:`~je_auto_control.publish_state`).
 
     ``expect`` (``{"screen": "map"}``) waits until those fields hold exactly those values, for at most
-    ``timeout`` seconds. ``program`` is the pid its launch returned, for when several here publish. Returns
-    ``{"schema", "version", "revision", "program", "fields"}``; ``revision`` grows with every change.
+    ``timeout`` seconds; an empty one waits for the first state. ``program`` is the pid its launch
+    returned, for when several here publish. Returns ``{"schema", "version", "revision", "program", "fields"}``;
+    ``revision`` grows with every change.
     """
     if expect is not None and not isinstance(expect, Mapping):
         raise BackgroundDesktopError("expect is an object of state fields and the values to wait for")

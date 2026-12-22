@@ -56,12 +56,15 @@ def test_unknown_and_desktop_operations_are_unsupported_not_a_fallback():
     assert route(WINDOWS_PROFILE, "application.command").channel is Channel.APPLICATION_API
     assert route(WINDOWS_PROFILE, "task.completion").channel is Channel.STATE_READBACK
     assert route(WINDOWS_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
+    assert route(WINDOWS_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
 
 
 def test_a_hidden_desktop_is_offered_where_the_package_can_open_one():
     assert route(LINUX_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
-    with pytest.raises(MemoryObservationError, match="unsupported"):
-        route(MACOS_PROFILE, "desktop.program")
+    assert route(LINUX_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
+    for operation in ("desktop.program", "program.state"):
+        with pytest.raises(MemoryObservationError, match="unsupported"):
+            route(MACOS_PROFILE, operation)
 
 
 @pytest.mark.parametrize("platform_name,expected", [

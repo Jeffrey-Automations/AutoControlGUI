@@ -254,6 +254,7 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
    程式的控制項含有預期的文字；步驟符合 ``trajectory`` rubric（見 ``evaluate_trajectory``）；
    最後的畫面，或每一步之後的畫面，與 baseline 資料夾裡的 golden 相符；有給 ``program_exits`` 時，
    程式在結束時已經關閉（\ ``true``\ ）或仍在執行（\ ``false``\ ）；
+   有給 ``state``\ （``{"saved": true}``）時，程式公開的狀態必須是這些值（見「讀取程式自己的狀態」），最多等十秒；
 5. 這一輪的資料夾裡有 ``steps.mp4``\ （每一步的畫面加上說明，依成敗標成綠色或紅色）、``trajectory.jsonl``、
    ``step-NN.png``、``final.png``、每張不相符畫面的 ``diff-*.png``，以及 ``report.json``\ （呼叫也會回傳它）；
    最後關閉桌面，在上面啟動的程式一併結束。
@@ -413,7 +414,7 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
 
     static ac_state_page page;
     ac_state_open(&page, "my-game", 1);
-    ac_state_publish(&page, "{\"screen\":\"map\",\"frame\":120}");
+    ac_state_publish(&page, "{\"screen\":\"map\",\"saved\":false}");
 
 ``background_state``\ （``AC_background_desktop_state``、``BackgroundDesktop.state``）回傳 ``schema``、``version``、
 ``revision``、``program``\ （寫入的行程）與 ``fields``。給了 ``expect`` 就等到這些欄位的值和型別都完全相符，
@@ -470,6 +471,9 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 受管任務可以有自己的隱藏桌面：由目標設定檔（ ``"kind": "background_desktop"`` ）指定程式，
 任務只拿得到操作這個程式的視窗指令。不同設定檔的任務可以同時執行，各在自己的行程裡，
 所以一個程式卡死不會影響其他任務。設定檔寫法與限制見 ``docs/AGENT_TASKS.md`` 第 7 節。
+
+程式會公開狀態時，設定檔可以改為列出具名步驟：每個步驟需要什麼狀態、送出什麼、之後應該變成什麼狀態。
+任務只要給步驟名稱；狀態已經改變就什麼都不送，並以程式之後公開的狀態證明任務完成。
 
 MCP
 ---

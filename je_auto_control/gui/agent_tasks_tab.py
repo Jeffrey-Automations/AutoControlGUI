@@ -33,6 +33,7 @@ from je_auto_control.utils.agent_runtime.trigger_config import KINDS as TRIGGER_
 from je_auto_control.utils.agent_runtime.target_profiles import OPERATIONS as TARGET_OPERATIONS
 from je_auto_control.utils.agent_runtime.target_config import AgentTargetProfile
 from je_auto_control.utils.agent_runtime.background_desktop_profile import BACKGROUND_DESKTOP_TOOLS
+from je_auto_control.utils.agent_runtime.background_desktop_steps import STEP_TOOL
 from je_auto_control.utils.agent_runtime.browser_commands import (
     BROWSER_CORE_TOOLS, BROWSER_ADAPTER_TOOLS, BROWSER_ELEMENT_TOOLS,
 )
@@ -257,6 +258,7 @@ class AgentTasksTab(TranslatableMixin, QWidget):
                 ("agent_browser_completion_example", self._browser_completion_example),
                 ("agent_browser_files_example", self._browser_files_example),
                 ("agent_background_desktop_example", self._background_desktop_example),
+                ("agent_background_state_example", self._background_state_example),
                 ("agent_target_list", partial(self._dispatch, "targets", {})),
                 ("agent_readiness", partial(self._dispatch, "readiness", {})),
                 ("agent_submit", self._submit), ("agent_refresh", partial(self._dispatch, "list")),
@@ -360,6 +362,17 @@ class AgentTasksTab(TranslatableMixin, QWidget):
                                      allowed_tools=tuple(sorted(BACKGROUND_DESKTOP_TOOLS)),
                                      settings={"program": [str(Path.cwd() / "program")], "window": "title"})
         self._target_request.setPlainText(json.dumps(profile.to_dict(), ensure_ascii=False, indent=2))
+        self._pages.setCurrentIndex(self._page_keys.index("agent_page_targets"))
+
+    def _background_state_example(self) -> None:
+        steps = {"save": {"when": {"screen": "editor"}, "until": {"saved": True},
+                          "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "ctrl+s"}}]}}
+        profile = AgentTargetProfile(name="reviewed-program", kind="background_desktop", allowed_tools=(STEP_TOOL,),
+                                     settings={"program": [str(Path.cwd() / "program")], "window": "title",
+                                               "state": {"schema": "my-editor", "version": 1,
+                                                         "fields": ["saved", "screen"]}, "steps": steps})
+        self._target_request.setPlainText(json.dumps(profile.to_dict(), ensure_ascii=False, indent=2))
+        self._action.setPlainText(json.dumps({"tool": STEP_TOOL, "arguments": {"step": "save"}}, indent=2))
         self._pages.setCurrentIndex(self._page_keys.index("agent_page_targets"))
 
     def _clear_observation(self, _task_id: str = "") -> None:

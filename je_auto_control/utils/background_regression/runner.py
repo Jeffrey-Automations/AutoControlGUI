@@ -56,6 +56,8 @@ _STEP_VIDEO_FPS = 10
 _CAPTION_ARGUMENTS = 60
 #: How long a run whose program must have exited waits for its processes to end once the steps are done.
 _EXIT_GRACE_SECONDS = 10.0
+#: How long a program's state may take to become what the run is held to once the steps are done.
+_STATE_GRACE_SECONDS = 10.0
 #: What one step of a replay may raise and still leave the run to go on (as the agent loop records them).
 _STEP_ERRORS = (AutoControlException, TypeError, ValueError, RuntimeError, OSError, LookupError, AttributeError)
 
@@ -345,6 +347,8 @@ class _Run:
             results.append(run_checks.trajectory_check(drive.trajectory, spec.trajectory))
         if spec.program_exits is not None:
             results.append(self._exit_check(spec.program_exits))
+        if spec.state is not None:
+            results.append(self._state_check(spec.state))
         if update_baseline:
             return results + run_checks.record_baseline(spec, self.folder, len(self.frames))
         return results + run_checks.baseline_checks(spec, self.folder, len(self.frames))
@@ -355,6 +359,14 @@ class _Run:
         except (AutoControlException, OSError, RuntimeError, ImportError) as error:
             return run_checks.check("controls_contain", False, f"could not read the controls: {error}")
         return run_checks.controls_check(controls, self.spec.checks.controls_contain)
+
+    def _state_check(self, wanted: Dict[str, Any]) -> Dict[str, Any]:
+        """The state the program publishes holds the wanted values, or comes to hold them in a moment."""
+        try:
+            state = self.desktop.state(wanted, timeout=_STATE_GRACE_SECONDS)
+        except (AutoControlException, OSError) as error:
+            return run_checks.check("state", False, str(error))
+        return run_checks.check("state", True, f"the program says {wanted} at revision {state.revision}")
 
     def _program_state(self) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """The program's windows shown now, and its launched processes (none listed on a desktop without them)."""

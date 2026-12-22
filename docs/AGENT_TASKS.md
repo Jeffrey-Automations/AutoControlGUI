@@ -138,8 +138,50 @@ A task on such a profile opens a hidden desktop ([Windows, or Linux with Xvfb](s
 - **Tools:** `AC_background_desktop_windows`, `_capture`, `_controls`, `_click`, `_type`, `_key`, `_set_text`, `_invoke` and `_wait`, without `session`: they reach this program's windows and nothing else.
 - **Observations** hold the program's windows and controls in the pixels of its picture. Text inside fields is left out; grant `AC_background_desktop_controls` to a task that needs it. With `options.vision` they carry a picture, redacted like every other.
 - **Completion** is proven by files, results and artifacts as for any task: the controls and the picture have no revision and prove nothing by themselves.
+- **A program that says how it is** can be driven by named steps instead, and its state proves completion: see the next section.
 - **One task at a time per profile.** Register one profile for each program that should run beside the others. A service runs four tasks at once; `JE_AUTOCONTROL_AGENT_WORKERS` (1–32) changes that. At most 16 background desktops are open on the computer at once; `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` (1–64) changes that, and a task that finds no room stays queued.
 - **A program that hangs** ends its own task with `the program does not answer`; the others go on. Cancelling a task, disabling its profile, stopping the service or losing its process ends the program and everything it started. A task that had already acted does not start over in a new program: it asks for a person.
+
+### Steps in a program that publishes its state
+
+A program you can change can publish its state with `publish_state` ([how](source/Eng/doc/background_desktop/background_desktop_doc.rst)). A `background_desktop` profile that names that state gives its tasks one tool, `AC_background_desktop_step`, and the steps it may run:
+
+```json
+{
+  "name": "notes-editor",
+  "kind": "background_desktop",
+  "allowed_tools": ["AC_background_desktop_step"],
+  "settings": {
+    "program": ["C:/tools/editor.exe"],
+    "window": "Editor",
+    "state": {"schema": "my-editor", "version": 1, "fields": ["screen", "saved", "text"]},
+    "steps": {
+      "write": {
+        "when": {"screen": "editor"},
+        "inputs": ["line"],
+        "do": [{"tool": "AC_background_desktop_type", "arguments": {"text": {"input": "line"}}}],
+        "until": {"text": {"input": "line"}}
+      },
+      "save": {
+        "when": {"screen": "editor", "saved": false},
+        "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "ctrl+s"}}],
+        "until": {"saved": true},
+        "timeout": 10
+      }
+    }
+  }
+}
+```
+
+A task then acts with `{"tool": "AC_background_desktop_step", "arguments": {"step": "write", "inputs": {"line": "hello"}}}` and is complete on `{"kind": "semantic", "tool": "AC_background_desktop_step", "fields": {"saved": true, "text": "hello"}}`.
+
+- **`state`** names the schema and version the program publishes and the fields a task may read. A program that publishes another schema or version, or lacks one of those fields, is not driven.
+- **A step** needs the state in `when` (optional), sends the window tools in `do` (`_type`, `_key`, `_click`, `_set_text`, `_invoke`, `_wait`; at most 16) and waits up to `timeout` seconds for the state in `until`. `{"input": "name"}` stands for text the task gives; every input a step names must be used.
+- **Nothing is sent** when the state changed since the task saw it, when `when` does not hold, or when `until` already holds: then no answer could show whether the program handled the step.
+- **A step that was sent and not answered** is an unknown effect. It is never sent again; a person looks at it.
+- **Only a state published after the step** proves completion, and only by the same process. What the program said before it proves nothing.
+- **Publish what a step changes, not what always changes.** A clock or a frame counter makes every observation old before it can be used.
+- The program could still change by itself between the last look and the first input, so a step's receipt says `non_atomic`.
 
 ---
 

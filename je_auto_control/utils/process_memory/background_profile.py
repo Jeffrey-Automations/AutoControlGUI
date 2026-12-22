@@ -31,6 +31,7 @@ class Channel(str, Enum):
     MEMORY_READ = "memory_read"        # reviewed probe over the bounded read provider; never writes
     APPLICATION_API = "application_api"  # an application's official API, CLI or IPC
     HIDDEN_DESKTOP = "hidden_desktop"  # window messages to a program this host started on a desktop of its own
+    PROGRAM_STATE = "program_state"    # the state a program this host started publishes for it to read
     OS_SERVICE = "os_service"          # one approved service's management interface
     STATE_READBACK = "state_readback"  # fresh state or artifact verification under runtime authority
 
@@ -123,6 +124,8 @@ WINDOWS_PROFILE = BackgroundProfile("windows", (
     BackgroundRoute("desktop.program", "Program on a hidden desktop", Channel.HIDDEN_DESKTOP, False,
                     "Only the program the host profile names, started by this session; never the user's desktop",
                     RouteState.EXISTING),
+    BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
+                    "Read-only on this side; counts only while the process that wrote it runs", RouteState.EXISTING),
     BackgroundRoute("os.service", "OS service operation", Channel.OS_SERVICE, False,
                     "Explicit service scope and independent status readback", RouteState.INJECTED_TESTS),
     BackgroundRoute("task.completion", "Completed background task", Channel.STATE_READBACK, True,
@@ -144,6 +147,8 @@ MACOS_PROFILE = BackgroundProfile("darwin", (
                     "Rooted structured document adapter only; no desktop input fallback", RouteState.INJECTED_TESTS),
     BackgroundRoute("desktop.program", "Program on a hidden desktop", Channel.HIDDEN_DESKTOP, False,
                     "macOS has no desktop a program can be started on unseen", RouteState.UNSUPPORTED),
+    BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
+                    "Published only to a program started on a hidden desktop", RouteState.UNSUPPORTED),
     BackgroundRoute("os.service", "OS service operation", Channel.OS_SERVICE, False,
                     "No reviewed launchd background service adapter is implemented", RouteState.UNSUPPORTED),
     BackgroundRoute("task.completion", "Completed background task", Channel.STATE_READBACK, True,
@@ -165,6 +170,8 @@ LINUX_PROFILE = BackgroundProfile("linux", (
     BackgroundRoute("desktop.program", "Program on a hidden desktop", Channel.HIDDEN_DESKTOP, False,
                     "Only the program the host profile names, on an Xvfb display of its own; never the user's display",
                     RouteState.EXISTING),
+    BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
+                    "Read-only on this side; counts only while the process that wrote it runs", RouteState.EXISTING),
     BackgroundRoute("os.service", "OS service operation", Channel.OS_SERVICE, False,
                     "No reviewed systemd background service adapter is implemented", RouteState.UNSUPPORTED),
     BackgroundRoute("task.completion", "Completed background task", Channel.STATE_READBACK, True,

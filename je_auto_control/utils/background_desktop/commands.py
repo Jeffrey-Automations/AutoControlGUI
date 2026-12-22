@@ -50,8 +50,8 @@ def ac_wait(session: str, window: Any = None, gone: Any = False, control_text: O
 def ac_state(session: str, expect: Any = None, timeout: Any = DEFAULT_WAIT_S, poll: Any = 0.1,
              program: Any = None) -> Dict[str, Any]:
     """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``
-    waits until those fields hold those values."""
-    return sessions.background_state(session, expect or None, float(timeout), float(poll),
+    waits until those fields hold those values, and an empty one for the first state."""
+    return sessions.background_state(session, None if expect == "" else expect, float(timeout), float(poll),
                                      None if program in (None, "") else int(program))
 
 
