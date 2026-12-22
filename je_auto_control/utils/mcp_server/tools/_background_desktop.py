@@ -144,8 +144,8 @@ _REGRESSION_DESCRIPTION = (
     "still runs (false), and with state the state the program publishes holds those values. Writes steps.mp4 "
     "(each step captioned), trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, "
     "closes the desktop, and returns the report and the last picture. spec is the JSON object (name, mode, "
-    "launch {argv}, window, agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, model, max_steps, "
-    "executable, timeout_s} or replay, record {fps, "
+    "launch {argv}, window, agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, "
+    "model, max_steps, executable, timeout_s} or replay, record {fps, "
     "min_frames, max_blank_ratio, min_motion}, checks {controls_contain, trajectory, baseline, compare: "
     "final|steps, tolerance_pct, masks, program_exits, state}) or the path of a JSON file holding one. "
     "update_baseline=true records this run as the baseline instead of comparing with it.")
