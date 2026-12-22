@@ -6,7 +6,6 @@ from PySide6.QtGui import QKeyEvent, Qt
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel
 
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
-from je_auto_control.gui._tab_task import stop_all_script_runs
 from je_auto_control.gui.tab_registry import TAB_SPECS, TabEntry, TabRegistry, lazy_factory
 from je_auto_control.gui.workspace import WorkspaceShell
 
@@ -43,7 +42,8 @@ class AutoControlGUIWidget(WorkspaceShell):
             builder, actions = own_tabs.get(spec.key, (None, ()))
             self._add_tab(spec.key, spec.title_key,
                           builder or lazy_factory(spec.module, spec.class_name),
-                          category=spec.category, default_visible=spec.default_visible, actions=actions)
+                          category=spec.category, default_visible=spec.default_visible, actions=actions,
+                          primary=spec.primary)
 
     def _own_tab_builders(self) -> Dict[str, Any]:
         """Remote Desktop keeps its existing optional-dependency fallback."""
@@ -73,17 +73,9 @@ class AutoControlGUIWidget(WorkspaceShell):
             if entry is not None:
                 entry.widget.load_script(path)
 
-    # =========================================================================
-    # Global keyboard shortcut: Ctrl+4 to stop
-    # =========================================================================
-    def _stop_auto_click(self) -> None:
-        entry = self._find_entry("auto_click")
-        if entry is not None and entry.built:
-            entry.widget.dispose()
-        stop_all_script_runs()
-
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Ctrl+4 stops everything that runs, like the Stop button at the end of the tab bar."""
         if event.modifiers() == Qt.KeyboardModifier.ControlModifier and event.key() == Qt.Key.Key_4:
-            self._stop_auto_click()
+            self.stop_running()
         else:
             super().keyPressEvent(event)

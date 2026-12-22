@@ -1,4 +1,5 @@
 import time
+from typing import Optional
 
 from je_auto_control.utils.exception.exception_tags import linux_import_error_message
 from je_auto_control.utils.exception.exceptions import (
@@ -14,7 +15,9 @@ from je_auto_control.utils.platform_id import is_x11_unix
 if not is_x11_unix():
     raise AutoControlException(linux_import_error_message)
 
+from je_auto_control.linux_with_x11.core.utils.x11_keymap import LayoutKey, layout_key
 from je_auto_control.linux_with_x11.core.utils.x11_linux_display import get_display
+from je_auto_control.linux_with_x11.keyboard.x11_spare_keys import spare_keys
 from Xlib.ext.xtest import fake_input
 from Xlib import X, protocol
 
@@ -33,6 +36,20 @@ def validate_keycode(keycode: int) -> None:
     if not 8 <= keycode <= 255:
         raise AutoControlKeyboardException(
             f"keycode {keycode} is not bound in this X keymap")
+
+
+def key_for_character(character: str, *, borrow: bool = True) -> Optional[LayoutKey]:
+    """The key and held modifiers that type ``character`` on this keymap, or ``None``.
+
+    With ``borrow``, a character the layout has no key for (another script, or
+    ``^`` where the layout only has a dead key) is lent an unused keycode.
+    """
+    display = get_display()
+    found = layout_key(display, character)
+    if found is not None or not borrow:
+        return found
+    keycode = spare_keys.key_for(display, character)
+    return None if keycode is None else LayoutKey(keycode, False, None)
 
 
 def press_key(keycode: int) -> None:

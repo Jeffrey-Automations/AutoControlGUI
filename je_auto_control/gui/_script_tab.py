@@ -22,6 +22,7 @@ from je_auto_control.gui.adaptive.responsive import ResponsiveBox
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.gui.manual_run_controls import ManualRunControls, _requested_manual_run
+from je_auto_control.gui.workspace_session import script_files
 from je_auto_control.utils.executor.action_executor import execute_action, execute_files
 from je_auto_control.utils.file_process.get_dir_file_list import get_dir_files_as_list
 from je_auto_control.utils.json.json_file import (
@@ -57,6 +58,9 @@ def _run_script_text(text: str, capture: Callable[[], ContextManager[object]] = 
 class ScriptTab(TranslatableMixin, QWidget):
     """Own script inputs, manual capture settings and a stoppable background run."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"menu_choose_script_dir": "script_dir_input"}
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tr_init()
@@ -90,7 +94,7 @@ class ScriptTab(TranslatableMixin, QWidget):
 
     def _titled_card(self, title_key: str, view: QWidget) -> Card:
         """A card with a translated section title over ``view``, which takes the remaining height."""
-        return Card().add(set_role(self._tr(QLabel(), title_key), "sectionTitle")).add(view, stretch=1)
+        return Card().add(self._tr(set_role(QLabel(), "sectionTitle"), title_key)).add(view, stretch=1)
 
     def _start_script_run(self, work: Callable[[], Any]) -> None:
         """Run ``work`` as this tab's one stoppable script run."""
@@ -130,6 +134,7 @@ class ScriptTab(TranslatableMixin, QWidget):
 
     def _loaded_script(self, data: object) -> None:
         self.script_editor.setText(json.dumps(data, indent=2, ensure_ascii=False))
+        script_files().used.emit(self.script_path_input.text())
 
     def _load_error(self, error: object) -> None:
         self._result_text.show_joined("script_load_error", error)

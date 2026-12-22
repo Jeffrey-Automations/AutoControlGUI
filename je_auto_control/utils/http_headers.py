@@ -8,10 +8,33 @@ reset instead of the 400 each server already had code to send.
 """
 from http.server import ThreadingHTTPServer
 import json
+import os
+import socket
 import socketserver
+import ssl
+import sys
+import time
 from typing import Any, Callable, Optional, Protocol
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
+from je_auto_control.utils.logging.logging_instance import autocontrol_logger
+
+
+#: Whether a listener asks for ``SO_REUSEADDR``. POSIX needs it for a restarted
+#: server to take its port back from connections in TIME_WAIT. On Windows that
+#: works without it, and the option means something else there: two listeners
+#: that both set it share one port, so a second server reported that it had
+#: started and never saw a request.
+REUSE_ADDRESS = os.name == "posix"
+#: Connections that may wait to be accepted. ``socketserver`` allows five, which
+#: a client opening its requests together fills; the rest were refused.
+LISTEN_BACKLOG = 128
+
+
+def allow_restart(listener: socket.socket) -> None:
+    """Let a restarted server bind ``listener``'s port again, and never let two share it."""
+    if REUSE_ADDRESS:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
 
 class LocalThreadingHTTPServer(ThreadingHTTPServer):
@@ -22,7 +45,11 @@ class LocalThreadingHTTPServer(ThreadingHTTPServer):
     out, every server start waits for it: on a macos-15 GitHub runner the first
     ``getfqdn('127.0.0.1')`` of each process took 35 seconds (U-20261101-03).
     Nothing in this package reads ``server_name``, so it is the bound host.
+    A port another server holds is refused on every platform (``REUSE_ADDRESS``).
     """
+
+    allow_reuse_address = REUSE_ADDRESS
+    request_queue_size = LISTEN_BACKLOG
 
     def server_bind(self) -> None:
         """Bind and record the address without resolving it."""
@@ -30,6 +57,15 @@ class LocalThreadingHTTPServer(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         self.server_name = host.decode() if isinstance(host, (bytes, bytearray)) else str(host)
         self.server_port = port
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """Log one line for a client that left before its answer; a traceback for anything else."""
+        error = sys.exc_info()[1]
+        if isinstance(error, (ConnectionError, TimeoutError, ssl.SSLError)):
+            autocontrol_logger.info("http: a client left before it was answered: %r", error)
+            return
+        super().handle_error(request, client_address)
+
 
 # Sentinel for "the client did not give us a usable length". It is negative on
 # purpose: every caller already rejects non-positive lengths, so an
@@ -191,6 +227,68 @@ def read_chunked_body(rfile: BodyReader, limit: int) -> bytes:
         if len(chunk) != size or rfile.readline(_MAX_CHUNK_LINE + 1).strip():
             raise ChunkedBodyError("truncated chunk")
         body += chunk
+
+
+class RequestBodyError(AutoControlException):
+    """A request body that is not read; ``status`` is the HTTP status to answer with."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def read_request_body(headers: HeaderLookup, rfile: BodyReader, limit: int) -> bytes:
+    """The body of a request that must have one of at most ``limit`` bytes, however it is framed.
+
+    Raises :class:`RequestBodyError`: 413 for a larger one, 400 for one that
+    is empty or whose framing is broken. Some of the body may be unread then;
+    see :func:`drop_unread_body`.
+    """
+    if is_chunked(headers):
+        try:
+            body = read_chunked_body(rfile, limit)
+        except ChunkedBodyError as error:
+            raise RequestBodyError(413 if error.too_large else 400, str(error)) from error
+        if body:
+            return body
+        raise RequestBodyError(400, "the request body is empty")
+    length = parse_content_length(headers)
+    if length > limit:
+        raise RequestBodyError(413, f"the request body is larger than {limit} bytes")
+    if length <= 0:
+        raise RequestBodyError(400, "invalid Content-Length")
+    return rfile.read(length)
+
+
+def declares_body(headers: HeaderLookup) -> bool:
+    """Whether the request says it has a body, well framed or not."""
+    return headers.get("Transfer-Encoding") is not None or str(headers.get("Content-Length") or "0").strip() != "0"
+
+
+#: Seconds to wait for more of a body nobody reads, and for all of it.
+_LINGER_IDLE_S, _LINGER_S = 1.0, 10.0
+
+
+def drop_unread_body(connection: socket.socket, cap: int) -> None:
+    """After a refusal was sent: end the answer, then drop up to ``cap`` bytes still coming in.
+
+    Closing a socket with unread bytes resets the connection, and the client
+    then sees that instead of the refusal: always on Windows, and whenever the
+    rest arrives late elsewhere. How much is coming is not asked: after a bad
+    ``Content-Length`` or a broken chunk nobody knows.
+    """
+    deadline = time.monotonic() + _LINGER_S
+    try:
+        connection.settimeout(_LINGER_IDLE_S)
+        connection.shutdown(socket.SHUT_WR)
+        while cap > 0 and time.monotonic() < deadline:
+            received = connection.recv(65536)
+            if not received:
+                return
+            cap -= len(received)
+    except OSError as error:
+        # A courtesy to the client's read of the refusal; it may have gone.
+        autocontrol_logger.debug("http: unread body dropped early: %r", error)
 
 
 def _chunk_size(line: bytes) -> int:

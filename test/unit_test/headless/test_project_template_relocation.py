@@ -60,6 +60,15 @@ def test_a_moved_project_runs_its_own_keyword_folder(tmp_path, recorded):
     assert Path(path).is_dir()
 
 
+def test_the_folder_example_leaves_out_the_file_that_is_refused_on_purpose(tmp_path, monkeypatch):
+    """It ran ``bad_keyword_1.json`` with the rest, so a new project's folder example always failed."""
+    ran = []
+    monkeypatch.setattr(je_auto_control, "execute_files", ran.extend)
+    create_project_dir(str(tmp_path))
+    runpy.run_path(str(tmp_path / "AutoControl" / "executor" / "executor_folder.py"), run_name="__main__")
+    assert [Path(path).name for path in ran] == ["keyword1.json", "keyword2.json"]
+
+
 def test_the_scripts_do_not_depend_on_where_the_project_was_made(tmp_path):
     """No creation-time path is written into a script, so none can need quoting either."""
     for name in ("first", "second's"):

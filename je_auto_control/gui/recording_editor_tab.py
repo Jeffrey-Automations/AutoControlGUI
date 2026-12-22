@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from je_auto_control.gui._dispose import release_resources
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
 from je_auto_control.gui._tab_task import TabTask
+from je_auto_control.gui._validators import int_validator
 from je_auto_control.gui.adaptive.flow_layout import field_pair, flow_of
 from je_auto_control.gui.adaptive.responsive import ResponsiveBox
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
@@ -48,6 +49,9 @@ def _read_recording(path: str) -> list[list[Any]]:
 class RecordingEditorTab(TranslatableMixin, QWidget):
     """Load a recording JSON and apply non-destructive edits."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"re_browse": "_path_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()
@@ -63,6 +67,7 @@ class RecordingEditorTab(TranslatableMixin, QWidget):
         self._done: Tuple[str, Dict[str, object]] = ("", {})
         self._trim_start = QLineEdit("0")
         self._trim_end = QLineEdit("")
+        self._trim_end.setValidator(int_validator())
         self._delay_factor = QLineEdit("1.0")
         self._delay_clamp = QLineEdit("0")
         self._scale_x = QLineEdit("1.0")
@@ -114,7 +119,7 @@ class RecordingEditorTab(TranslatableMixin, QWidget):
                           pair("re_scale_x", self._scale_x), pair("re_scale_y", self._scale_y)))
         root.addWidget(edits)
 
-        preview = Card().add(set_role(self._tr(QLabel(), "re_preview"), "sectionTitle"))
+        preview = Card().add(self._tr(set_role(QLabel(), "sectionTitle"), "re_preview"))
         preview.add(self._preview, stretch=1)
         root.addWidget(ResponsiveBox(Card().add(self._list, stretch=1), preview, stretches=(2, 3)), stretch=1)
         self._status.setWordWrap(True)

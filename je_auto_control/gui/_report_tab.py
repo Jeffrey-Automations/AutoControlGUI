@@ -41,7 +41,7 @@ class ReportTab(TranslatableMixin, QWidget):
         name_form.addRow(self._tr(QLabel(), "report_name"), self.report_name_input)
         layout.addWidget(Card().add(name_form))
 
-        result_card = Card().add(set_role(self._tr(QLabel(), "report_result"), "sectionTitle"))
+        result_card = Card().add(self._tr(set_role(QLabel(), "sectionTitle"), "report_result"))
         self.report_result_text = QTextEdit()
         self._result_text = self._keyed(self.report_result_text)
         self.report_result_text.setReadOnly(True)

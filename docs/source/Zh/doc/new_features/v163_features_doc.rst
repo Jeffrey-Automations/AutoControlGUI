@@ -23,17 +23,17 @@
     from je_auto_control import delta_observation, delta_index, summarize_delta
 
     summary = delta_observation(prev_elements, curr_elements, max_lines=40)
-    # + [12] dialog "Saved"
-    # ~ [4] button "Submit" (enabled)
-    # - button "Spinner"
+    # + [12] dialog "Saved" @(340,25)
+    # ~ [4] button "Submit" @(40,25) (enabled)
+    # - button "Spinner" @(140,25)
 
     delta = delta_index(prev_elements, curr_elements)   # {added, removed, changed, stable}
     text = summarize_delta(delta, max_lines=20)
 
 ``delta_index`` 回傳 ``{added, removed, changed, stable}``(``changed`` 項目為
 ``{"after", "fields"}``);``summarize_delta`` 把 ``delta_index`` 結果渲染為受預算限制的
-``+`` / ``~`` / ``-`` 行;``delta_observation`` 將兩幀索引化(閱讀順序、視口裁切、僅互動元素)
-後再比對並渲染,一次完成。
+``+`` / ``~`` / ``-`` 行;``delta_observation`` 將兩幀索引化(閱讀順序、視口裁切、只保留控制項與對話框)
+後再比對並渲染,一次完成。傳入 ``interactive_only=False`` 會包含標籤等其他元素。
 
 執行器指令
 ----------

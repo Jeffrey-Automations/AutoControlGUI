@@ -98,6 +98,8 @@ class _Host(MediaNegotiationMixin):
         self._config = config or _Config()
         self._viewer_video_task = None
         self._opus_audio_receiver = None
+        self._host_voice_track = None
+        self._held_media = []
         self.sent = []
         self.spawned = []
         self.consumed = []

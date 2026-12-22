@@ -185,9 +185,9 @@ manifest 登錄在 ``HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers``\ （32 位元
 可攜後端上（``ac_hook_portable.c``）：替換虛擬函式表的欄位（程式建立的每一類裝置、swap chain、queue 的表），
 並在每個模組的匯入表（模組載入時再補）以及 ``GetProcAddress`` 的回傳值中換成包裝函式。原生 ARM64 程式取得
 ``ac_frame_hook_arm64.dll``，以及 ``native/arm64/`` 裡的 ARM64 Vulkan layer（x64 與 ARM64 程式的 loader 都讀
-``library_arch`` 為 "64" 的 manifest，所以 session 依程式執行檔的架構指定資料夾）。在 ARM64 版 Windows 上由 x64 的
-Python 載入時，程式的 ``LoadLibraryW`` 與 ``RtlExitUserThread`` 從 System32 的 kernel32 與 ntdll 找出，
-方式和 32 位元程式從 SysWOW64 找出相同。
+``library_arch`` 為 "64" 的 manifest，所以 session 依程式執行檔的架構指定資料夾）。程式的架構和這個 Python
+不同時，``LoadLibraryW`` 與 ``RtlExitUserThread`` 從程式自己記憶體中的 kernel32 與 ntdll 匯出表讀出：32 位元程式
+的這些檔案在 x64 Windows 上來自 ``SysWOW64``，在 ARM64 Windows 上來自 ``SyChpe32``。
 
 **以最小化啟動的視窗**\ （offscreen 模式讓每個程式以最小化啟動，避免閃現在螢幕上）在 OpenGL 為它建立繪圖表面前，
 先還原到停放位置：包住 ``SetPixelFormat`` 與 ``wglCreateContext``，停放位置由 session 告訴程式庫。
@@ -211,9 +211,10 @@ Vulkan 的 HDR10 與 16 位元浮點 swap chain 是在測試時暫時開啟 Wind
 也以系統管理員身分實際跑過：session 開著時 layer 登錄在 HKLM（兩種檢視），關閉後移除，
 提權的 64 與 32 位元 Vulkan 程式都經由它擷取到畫面。
 
-可攜後端也在這台電腦上實測過，用它的 x64 版本（``python scripts/build_frame_hook.py --portable-x64 DIR``，
-``AUTOCONTROL_FRAME_HOOK_DIR`` 指向 DIR 時優先使用）：上述所有 64 位元情況在兩種模式下都擷取到正確顏色。
-ARM64 程式庫就是這個後端編譯成 ARM64 的版本；已建置（映像確為 ARM64），但沒有 ARM64 電腦可以執行。
+在 ARM64 Windows 上，所有程式都使用可攜後端，它只改寫表格中的項目，不改寫程式碼：原生程式使用 ARM64 程式庫，
+由 Windows 模擬執行的 x64 與 x86 程式使用 ``native/emulated/`` 裡的程式庫。後兩者也在 x64 電腦上實測過
+（``AUTOCONTROL_FRAME_HOOK_DIR`` 指定的資料夾裡的程式庫會優先使用）：上述所有情況在兩種模式下都擷取到正確顏色。
+CI 在 ARM64 電腦上執行原生與 32 位元程式。
 
 程式庫由 ``python scripts/build_frame_hook.py`` 用 MSVC 建置（``native/ac_frame_hook.c``、``ac_frame_d3d9.c``、
 ``ac_frame_d3d9ex.c``、``ac_frame_convert.c``、``ac_hook_minhook.c`` 或 ``ac_hook_portable.c`` 與 ``ac_vk_layer.c``；
@@ -231,8 +232,7 @@ x64、x86，以及裝有 Visual Studio ARM64 建置工具時的 ARM64），隨�
 * **Tk 的 UI Automation invoke。** Tk 的按鈕沒有能按下它的 invoke 模式：請直接點擊它。
 * **Windows 內建的軟體 OpenGL**\ （``GDI Generic``：沒有 GPU 驅動的電腦，例如 CI 執行機）只畫視窗在螢幕上的部分，
   所以停放在螢幕外的 OpenGL 視窗一直是黑的，從程式內部讀到的也是；這種情況請改用 hidden 模式，那裡擷取得到。
-* **沒有 ARM64 硬體**\ ：ARM64 程式庫已建置，它的後端也在 x64 上實測過，但沒有在 ARM64 電腦上執行過。
-  在 ARM64 上，可攜後端攔不到在程式庫載入前就保存了函式位址的呼叫者；session 啟動的程式會在執行前就載入程式庫。
+* **在 ARM64 Windows 上**\ ，可攜後端攔不到在程式庫載入前就保存了函式位址的呼叫者；session 啟動的程式會在執行前就載入程式庫。
   以系統管理員身分同時執行 x64 與 ARM64 Vulkan 程式的 session，會把兩份 manifest 登錄在同一個登錄檢視，
   loader 可能取到另一份。
 * **防毒軟體**\ 可能不允許把程式庫載入其他程序；若是如此，請以 ``AUTOCONTROL_NO_FRAME_HOOK=1`` 關閉。

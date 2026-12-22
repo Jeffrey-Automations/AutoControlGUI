@@ -31,11 +31,17 @@ _ALIAS_GROUPS = {
     "GPL-2.0-only": ("gplv2",),
     "GPL-3.0-only": ("gplv3", "gnu gplv3"),
     "LGPL-3.0-only": ("lgplv3",),
-    "MPL-2.0": ("mpl 2.0",),
-    "ISC": ("isc license",),
+    "MPL-2.0": ("mpl 2.0", "mozilla public license 2.0 (mpl 2.0)", "mozilla public license 2.0"),
+    "ISC": ("isc license", "isc license (iscl)"),
+    "PSF-2.0": ("python software foundation license", "psf license", "psf"),
+    "Unlicense": ("the unlicense (unlicense)", "the unlicense"),
+    "Zlib": ("zlib/libpng license", "zlib license"),
+    "Artistic-2.0": ("artistic license 2.0",),
+    "EPL-2.0": ("eclipse public license 2.0 (epl-2.0)", "eclipse public license 2.0"),
 }
 _ALIASES = {alias: spdx for spdx, names in _ALIAS_GROUPS.items()
             for alias in names}
+_KNOWN_IDS = frozenset(spdx.lower() for spdx in _ALIAS_GROUPS)
 
 # An operator only counts between whitespace or parentheses: "\b" also
 # matched at the hyphens of "GPL-2.0-or-later", cutting it into three tokens.
@@ -43,6 +49,33 @@ _TOKEN_SPLIT = re.compile(r"((?<![^\s()])(?:OR|AND|WITH)(?![^\s()])|[()])", re.I
 _OPERATORS = ("OR", "AND", "WITH", "(", ")")
 # GPL / LGPL / AGPL ids, whose "+" and deprecated bare forms have SPDX names.
 _GNU_ID = re.compile(r"(?i)([AL]?GPL-\d\.\d)(\+|-only|-or-later)?")
+
+
+# "GPL v3", "AGPLv3", "GNU Lesser General Public License v2.1 or later (LGPLv2.1+)": what people
+# and the trove classifiers write for those ids.
+_GNU_LOOSE = re.compile(
+    r"(?:the )?(?:gnu )?(?:(?P<kind>affero |lesser |library )?general public licen[sc]e|(?P<short>[al]?gpl))"
+    r"[ ,-]*(?:version )?v?\.? ?(?P<version>\d(?:\.\d)?)(?P<later>\+| ?-?(?:or|and)[ -](?:any )?later(?: version)?)?"
+    r"(?:-only| only)?(?: licen[sc]e)?(?: \([al]?gpl[ -]?v?\d(?:\.\d)?\+?\))?", re.IGNORECASE)
+_GNU_KINDS = {"affero ": "AGPL", "lesser ": "LGPL", "library ": "LGPL"}
+#: Families whose versions differ in what they allow: without one there is nothing to judge.
+_VAGUE = frozenset({"gpl", "lgpl", "agpl", "gnu", "gfdl", "mpl", "epl", "eupl", "cddl", "cc", "creative commons"})
+
+
+def _loose_gnu_id(text: str) -> Optional[str]:
+    """The SPDX id for a GNU licence written in words or shorthand, or ``None``."""
+    match = _GNU_LOOSE.fullmatch(text)
+    if match is None:
+        return None
+    family = (match.group("short") or _GNU_KINDS.get((match.group("kind") or "").lower(), "GPL")).upper()
+    version = match.group("version")
+    version = version if "." in version else f"{version}.0"
+    return f"{family}-{version}-{'or-later' if match.group('later') else 'only'}"
+
+
+def _is_vague(license_id: str) -> bool:
+    """Whether a normalized name still is no SPDX id: words, or a family without its version."""
+    return bool(re.search(r"\s", license_id)) or license_id.lower() in _VAGUE
 
 
 def _gnu_id(text: str) -> Optional[str]:
@@ -56,12 +89,12 @@ def _gnu_id(text: str) -> Optional[str]:
 
 def normalize_spdx(raw: str) -> str:
     """Normalize a single license token to a canonical SPDX id (best effort)."""
-    text = str(raw).strip()
-    if not text:
-        return ""
-    alias = _ALIASES.get(text.lower())
-    if alias:
-        return alias
+    text = str(raw).rpartition("::")[2].strip()      # "License :: OSI Approved :: MIT License"
+    return _ALIASES.get(text.lower()) or _gnu_id(text) or _loose_gnu_id(text) or _without_suffixes(text)
+
+
+def _without_suffixes(text: str) -> str:
+    """The id for a name with a ``+`` or the word "License" after it."""
     # "+" means "or later" and is taken off before any lookup: "GPLv3+" read
     # as the alias key "gplv3+", found nothing and came out "GPLv3", which a
     # GPL-3.0 deny list does not name. A " License" suffix is dropped first
@@ -149,13 +182,23 @@ def _key_set(values: Optional[Sequence[str]]) -> Set[str]:
     return {normalize_spdx(value).lower() for value in values} if values else set()
 
 
-def _satisfied(node: _Node, allow: Optional[Set[str]], deny: Set[str]) -> bool:
+def _leaf_verdict(license_id: str, allow: Optional[Set[str]], deny: Set[str]) -> str:
+    key = license_id.lower()
+    if key in deny or (allow is not None and key not in allow):
+        return "denied"
+    # A deny list cannot clear a name it has no way to compare: plain "GPL"
+    # passed one that denied every GPL there is.
+    return "unknown" if allow is None and deny and _is_vague(license_id) else "allowed"
+
+
+def _verdict(node: _Node, allow: Optional[Set[str]], deny: Set[str]) -> str:
+    """``allowed`` / ``denied`` / ``unknown`` for a parsed expression."""
     kind, value = node
     if isinstance(value, str):  # an ("id", spdx) leaf
-        key = value.lower()
-        return key not in deny and (allow is None or key in allow)
-    results = [_satisfied(child, allow, deny) for child in value]
-    return any(results) if kind == "or" else all(results)
+        return _leaf_verdict(value, allow, deny)
+    results = [_verdict(child, allow, deny) for child in value]
+    decisive, other = ("allowed", "denied") if kind == "or" else ("denied", "allowed")
+    return next((result for result in (decisive, "unknown") if result in results), other)
 
 
 def evaluate_license(license_str: str, *,
@@ -165,17 +208,21 @@ def evaluate_license(license_str: str, *,
 
     The expression is parsed: ``OR`` needs one acceptable choice, ``AND``
     needs all of them, and ``WITH`` is judged by its license. An empty or
-    malformed expression is ``unknown``.
+    malformed expression is ``unknown``, and so is a name that is no SPDX id
+    ("GPL" without a version, a sentence) when only ``deny`` is given.
     """
-    text = str(license_str or "")
-    if not text.strip():
+    text = str(license_str or "").strip()
+    if not text:
         return "unknown"
-    try:
-        tree = _ExpressionParser(text).parse()
-    except ValueError:
-        return "unknown"
-    allow_set = None if allow is None else _key_set(allow)
-    return "allowed" if _satisfied(tree, allow_set, _key_set(deny)) else "denied"
+    whole = normalize_spdx(text)
+    if whole.lower() in _KNOWN_IDS or _loose_gnu_id(text.rpartition("::")[2].strip()):
+        tree: _Node = ("id", whole)       # its name may hold "or later" or parentheses, which are no operators
+    else:
+        try:
+            tree = _ExpressionParser(text).parse()
+        except ValueError:
+            return "unknown"
+    return _verdict(tree, None if allow is None else _key_set(allow), _key_set(deny))
 
 
 def _component_license(component: Mapping[str, Any]) -> str:

@@ -1,87 +1,69 @@
+=================
+Run flows on time
+=================
+
+.. code-block:: python
+
+   import time
+   import je_auto_control as ac
+
+   ac.default_scheduler.add_job("backup.json", interval_seconds=3600)       # every hour
+   ac.default_scheduler.add_cron_job("report.json", "0 9 * * 1-5")          # 09:00 on weekdays
+   ac.default_scheduler.start()
+
+   while True:              # the scheduler runs while this program does
+       time.sleep(60)
+
+The window's **Scheduler** page does the same, and keeps going while the window is open.
+
+Intervals
 =========
-Scheduler
-=========
 
-AutoControl provides a wrapper around `APScheduler <https://apscheduler.readthedocs.io/>`_ for
-scheduling repetitive automation tasks.
+``add_job(script_path, interval_seconds, repeat=True, max_runs=None, job_id=None)`` runs the flow for the first time
+after one interval. ``repeat=False`` runs it once, and ``max_runs`` ends it after that many runs.
 
-Basic Example
-=============
+Cron
+====
 
-.. code-block:: python
+``add_cron_job(script_path, cron_expression, max_runs=None, job_id=None)`` takes the usual five fields, in local time:
 
-   from je_auto_control import SchedulerManager
+.. code-block:: text
 
-   def my_task():
-       print("Task executed!")
-       scheduler.remove_blocking_job(id="my_job")
-       scheduler.shutdown_blocking_scheduler()
+   minute  hour  day of month  month  day of week (0 = Sunday)
 
-   scheduler = SchedulerManager()
-   scheduler.add_interval_blocking_secondly(function=my_task, id="my_job")
-   scheduler.start_block_scheduler()
+   0 9 * * 1-5        09:00, Monday to Friday
+   */15 * * * *       every quarter of an hour
+   30 23 1 * *        23:30 on the first of the month
 
-Blocking vs Non-Blocking
-=========================
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Mode
-     - Description
-   * - Blocking
-     - ``start_block_scheduler()`` blocks the current thread. Use for standalone scheduler scripts.
-   * - Non-blocking
-     - ``start_nonblocking_scheduler()`` runs in a background thread. Use when you need the main thread for other work.
-
-Interval Scheduling
-===================
-
-Schedule a function to run at fixed intervals:
+Look at and change jobs
+=======================
 
 .. code-block:: python
 
-   # Every second
-   scheduler.add_interval_blocking_secondly(function=my_task, id="job1")
+   job = ac.default_scheduler.add_job("backup.json", 3600, job_id="backup")
 
-   # Every minute
-   scheduler.add_interval_blocking_minutely(function=my_task, id="job2")
+   for job in ac.default_scheduler.list_jobs():
+       print(job.job_id, job.runs, job.enabled)
 
-   # Every hour
-   scheduler.add_interval_blocking_hourly(function=my_task, id="job3")
+   ac.default_scheduler.set_enabled("backup", False)     # pause
+   ac.default_scheduler.remove_job("backup")
+   ac.default_scheduler.stop()
 
-   # Every day
-   scheduler.add_interval_blocking_daily(function=my_task, id="job4")
+Jobs run one after another, so a long one delays the others and never overlaps with itself. A paused job does not
+catch up on what it missed. Jobs are not kept when the program ends.
 
-   # Every week
-   scheduler.add_interval_blocking_weekly(function=my_task, id="job5")
+When a run fails
+================
 
-Non-blocking equivalents are available with ``add_interval_nonblocking_*`` methods.
-
-Cron Scheduling
-===============
+The scheduler goes on. The run history keeps the error and a screenshot:
 
 .. code-block:: python
 
-   scheduler.add_cron_blocking(function=my_task, id="cron_job", hour=9, minute=30)
+   print(ac.default_history_store.list_runs(limit=5))
 
-Removing Jobs
-=============
+Other ways to start a flow
+==========================
 
-.. code-block:: python
-
-   scheduler.remove_blocking_job(id="job1")
-   scheduler.remove_nonblocking_job(id="job2")
-
-Shutting Down
-=============
-
-.. code-block:: python
-
-   scheduler.shutdown_blocking_scheduler()
-   scheduler.shutdown_nonblocking_scheduler()
-
-.. tip::
-
-   See the :doc:`/API/utils/scheduler` for the complete API reference.
+- By a hotkey: ``ac.default_hotkey_daemon.bind("ctrl+alt+1", "hello.json")``, then ``.start()``.
+- By something on the screen, a file or an e-mail: :doc:`/Eng/doc/new_features/new_features_doc`.
+- By your system's own scheduler: let it call ``je_auto_control run flow.json``. That also survives a restart.

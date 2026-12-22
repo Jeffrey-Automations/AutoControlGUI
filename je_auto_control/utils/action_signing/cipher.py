@@ -44,17 +44,15 @@ KeyType = Optional[bytes | str]
 def _fernet_types() -> Tuple[Type["Fernet"], Type["InvalidToken"]]:
     """Return ``(Fernet, InvalidToken)``, or explain why encryption is off.
 
-    ``cryptography`` publishes no ``win_arm64`` wheel, so on Windows arm64 it
-    is absent by design rather than by accident -- see ``pyproject.toml``. A
-    bare ``ModuleNotFoundError`` there reads like a broken install, so name
-    what is missing and what it costs.
+    An environment can lack ``cryptography`` -- a ``--no-deps`` install, or a
+    platform with no wheel and no compiler. A bare ``ModuleNotFoundError``
+    does not say which feature is lost, so name it.
     """
     try:
         from cryptography.fernet import Fernet, InvalidToken
     except ImportError as error:
         raise CryptographyUnavailableError(
-            "Action-file encryption requires cryptography (pip install cryptography). "
-            "It has no Windows arm64 wheel, so encryption is unavailable there."
+            "Action-file encryption requires cryptography (pip install cryptography)."
         ) from error
     return Fernet, InvalidToken
 

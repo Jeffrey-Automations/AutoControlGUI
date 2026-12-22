@@ -8,11 +8,12 @@ remote calls.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Callable, Dict, List, Mapping, Optional, Set
 
 from je_auto_control.utils.dag.graph import (
@@ -38,6 +39,13 @@ STATUS_SKIPPED = "skipped"
 LOCAL_HOST = "local"
 
 
+def _json_ready(value: Any) -> Any:
+    try:
+        return json.loads(json.dumps(value, ensure_ascii=False, default=repr, skipkeys=True))
+    except (TypeError, ValueError, RecursionError):     # it contains itself
+        return repr(value)
+
+
 @dataclass
 class NodeResult:
     """Outcome of one node execution."""
@@ -52,10 +60,9 @@ class NodeResult:
     error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        data = asdict(self)
-        if not isinstance(self.result, (str, int, float, bool, list,
-                                          dict, type(None))):
-            data["result"] = repr(self.result)
+        """This outcome as JSON-ready values; what JSON has no form for, at any depth, becomes its ``repr``."""
+        data = {item.name: getattr(self, item.name) for item in fields(self)}
+        data["result"] = _json_ready(self.result)
         return data
 
 

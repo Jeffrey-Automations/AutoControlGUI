@@ -16,9 +16,9 @@ from typing import Any, Dict, List, Optional
 
 
 def _new_executor() -> Any:
-    """Return a fresh, isolated executor instance."""
-    from je_auto_control.utils.executor.action_executor import Executor
-    return Executor()
+    """Return a fresh executor with variables of its own and the running one's commands."""
+    from je_auto_control.utils.executor.child_executor import child_executor
+    return child_executor()
 
 
 def _command_of(action: Any) -> Optional[str]:

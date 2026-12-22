@@ -302,8 +302,10 @@ def match_template(template: ImageSource, *, haystack: Optional[ImageSource] = N
         # scores 1.0 at (0, 0): nothing to match at that scale.
         if scaled.shape[0] > hay.shape[0] or scaled.shape[1] > hay.shape[1] or _is_flat(scaled):
             continue
-        _, max_val, _, max_loc = cv2.minMaxLoc(stoppable_call(cv2.matchTemplate, hay, scaled,
-                                                                 metric))
+        scores = stoppable_call(cv2.matchTemplate, hay, scaled, metric)
+        if method == "sqdiff_normed":        # a difference: 0 is the perfect match
+            scores = 1.0 - scores
+        _, max_val, _, max_loc = cv2.minMaxLoc(scores)
         if max_val >= min_score and (best is None or max_val > best.score):
             best = Match(int(max_loc[0]) + origin_x, int(max_loc[1]) + origin_y,
                          scaled.shape[1], scaled.shape[0],
@@ -435,6 +437,9 @@ def _load_unchanged(source: ImageSource) -> Tuple[Any, bool]:
         if array is None:
             raise ValueError(f"could not read image: {source!r}")
         return array, True
+    if getattr(source, "mode", "RGB") not in ("RGB", "RGBA", "L"):
+        # Palette indices are not luminance, and "LA" has no colour code; both may be transparent.
+        source = source.convert("RGBA")
     return np.asarray(source), False
 
 
@@ -460,6 +465,33 @@ def _template_and_mask(template: ImageSource, mask: Optional[ImageSource]) -> Tu
     return gray, chosen
 
 
+#: Grey levels within which pixels count as one colour (antialiasing and codec noise stay inside).
+_ONE_COLOUR = 16
+
+
+def _silhouette_scores(hay: Any, template: Any, mask: Any) -> Any:
+    """Score map for a glyph of one colour, found by its shape.
+
+    Normalised correlation has nothing to go by in one colour: every flat
+    area scored 1.0, and the first of them was the answer. The score here is
+    the lower of two shares: of the glyph's solid pixels that have its
+    colour, and of its transparent pixels that do not.
+    """
+    import cv2
+    import numpy as np
+    solid = (mask == mask.max()).astype(np.float32)
+    clear = (mask == 0).astype(np.float32)
+    if not clear.any():
+        raise AutoControlFlatTemplateException(
+            "the masked part of the template is one colour and nothing around it is masked "
+            "out, so there is no shape to look for")
+    colour = float(np.median(template[solid > 0]))
+    same = (np.abs(hay.astype(np.float32) - colour) <= _ONE_COLOUR).astype(np.float32)
+    glyph = stoppable_call(cv2.matchTemplate, same, solid, cv2.TM_CCORR) / float(solid.sum())
+    around = stoppable_call(cv2.matchTemplate, 1.0 - same, clear, cv2.TM_CCORR) / float(clear.sum())
+    return np.minimum(glyph, around)
+
+
 def _masked_scores(template: ImageSource, mask: Optional[ImageSource],
                    haystack: Optional[ImageSource],
                    region: Optional[Sequence[int]]) -> Tuple[Any, Any, int, int]:
@@ -474,6 +506,8 @@ def _masked_scores(template: ImageSource, mask: Optional[ImageSource],
     hay, origin_x, origin_y = _haystack_gray_with_origin(haystack, region)
     if tmpl.shape[0] > hay.shape[0] or tmpl.shape[1] > hay.shape[1]:
         return None, tmpl, origin_x, origin_y
+    if msk is not None and msk.any() and int(np.ptp(tmpl[msk > 0])) <= _ONE_COLOUR:
+        return _silhouette_scores(hay, tmpl, msk), tmpl, origin_x, origin_y
     result = stoppable_call(cv2.matchTemplate, hay, tmpl, cv2.TM_CCORR_NORMED, mask=msk)
     return np.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0), tmpl, origin_x, origin_y
 
@@ -489,6 +523,7 @@ def match_masked(template: ImageSource, *, mask: Optional[ImageSource] = None,
     and ``template`` is RGBA, its alpha channel is the mask. This finds icons /
     buttons whose background is transparent or varies (a glyph over any colour)
     where a plain template would be dragged down by the irrelevant pixels.
+    A template whose opaque pixels are one colour is matched by its shape.
     Returns ``None`` when nothing clears ``min_score``.
     """
     import cv2

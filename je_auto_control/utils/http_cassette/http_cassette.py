@@ -12,8 +12,9 @@ Pure standard library (``json``); imports no ``PySide6``.
 import base64
 import binascii
 import json
+import threading
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.executor.action_redaction import SENSITIVE_ARGUMENT_NAMES
@@ -173,6 +174,8 @@ class Cassette:
                  interactions: Optional[Sequence[Mapping[str, Any]]] = None) -> None:
         self._interactions: List[Dict[str, Any]] = [
             dict(item) for item in (interactions or [])]
+        self._played: Set[int] = set()
+        self._lock = threading.Lock()
 
     @property
     def interactions(self) -> List[Dict[str, Any]]:
@@ -217,11 +220,20 @@ class Cassette:
 
     def replay(self, call: Mapping[str, Any], *,
                match_on: Sequence[str] = ("method", "url")) -> Dict[str, Any]:
-        """Return the recorded response for a matching ``call`` (no network)."""
+        """Return the recorded response for a matching ``call`` (no network).
+
+        Calls that match several interactions get them in the order they were
+        recorded, and the last one again after that, so a poll that saw
+        ``pending`` and then ``done`` replays as it went.
+        """
         _check_match_on(match_on)
-        for interaction in self._interactions:
-            if _matches(interaction.get("request", {}), call, match_on):
-                return _replayed(dict(interaction["response"]))
+        with self._lock:
+            matching = [index for index, interaction in enumerate(self._interactions)
+                        if _matches(interaction.get("request", {}), call, match_on)]
+            if matching:
+                index = next((item for item in matching if item not in self._played), matching[-1])
+                self._played.add(index)
+                return _replayed(dict(self._interactions[index]["response"]))
         raise CassetteMissError(
             f"no recorded interaction for {call.get('method')} {call.get('url')}")
 

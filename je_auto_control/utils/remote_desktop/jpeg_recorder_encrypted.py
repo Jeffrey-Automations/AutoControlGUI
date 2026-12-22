@@ -28,8 +28,7 @@ try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except ImportError as exc:  # pragma: no cover - platform-dependent wheel
     raise ImportError(
-        "Encrypted recording requires cryptography, which publishes no "
-        "Windows arm64 wheel: pip install cryptography"
+        "Encrypted recording requires cryptography: pip install cryptography"
     ) from exc
 
 _MANIFEST_FILENAME = "manifest.json"

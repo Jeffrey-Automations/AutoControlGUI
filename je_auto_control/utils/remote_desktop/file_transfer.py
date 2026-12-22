@@ -119,14 +119,14 @@ def new_transfer_id() -> str:
     return str(uuid.uuid4())
 
 
-def encode_begin(transfer_id: str, dest_path: str, size: int) -> bytes:
+def encode_begin(transfer_id: str, dest_path: str, size: int, *, receipt: bool = False) -> bytes:
+    """FILE_BEGIN's payload; ``receipt`` asks the other side to say what became of the file."""
     if len(transfer_id) != TRANSFER_ID_LEN:
         raise FileTransferError(_INVALID_TRANSFER_ID_MESSAGE)
-    return json.dumps({
-        "transfer_id": transfer_id,
-        "dest_path": str(dest_path),
-        "size": int(size),
-    }, ensure_ascii=False).encode("utf-8")
+    body: Dict[str, Any] = {"transfer_id": transfer_id, "dest_path": str(dest_path), "size": int(size)}
+    if receipt:
+        body["receipt"] = True
+    return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 
 def _valid_transfer_id(value: object) -> TypeGuard[str]:
@@ -150,6 +150,15 @@ def decode_begin(payload: bytes) -> Tuple[str, str, int]:
     if not isinstance(size, int) or isinstance(size, bool) or size < 0:
         raise FileTransferError("FILE_BEGIN missing valid size")
     return transfer_id, dest_path, size
+
+
+def receipt_for(payload: bytes) -> Optional[str]:
+    """The transfer this FILE_BEGIN starts, when its sender asked to be told how it ends."""
+    try:
+        transfer_id = decode_begin(payload)[0]
+        return transfer_id if _decode_json(payload).get("receipt") is True else None
+    except FileTransferError:
+        return None
 
 
 def encode_chunk(transfer_id: str, chunk: bytes) -> bytes:
@@ -239,12 +248,18 @@ class FileReceiver:
         self._on_complete = on_complete
         self._base_dir = base_dir
         self._active: Dict[str, _Incoming] = {}
+        self._reports: Dict[str, CompleteCallback] = {}
         # Transfers aborted before FILE_BEGIN registered them. A viewer that
         # disconnected while its begin was opening the part file had the
         # abort miss (nothing registered yet), and the part file and its open
         # handle were left behind for good.
         self._cancelled: "OrderedDict[str, bool]" = OrderedDict()
         self._lock = threading.Lock()
+
+    def report_to(self, transfer_id: str, callback: CompleteCallback) -> None:
+        """Also tell ``callback`` how the transfer about to begin ends."""
+        with self._lock:
+            self._reports[transfer_id] = callback
 
     def handle_begin(self, payload: bytes) -> None:
         transfer_id, dest_path, total_size = decode_begin(payload)
@@ -412,14 +427,17 @@ class FileReceiver:
 
     def _fire_complete(self, transfer_id: str, ok: bool,
                        error: Optional[str], dest_path: str) -> None:
-        if self._on_complete is None:
-            return
-        try:
-            self._on_complete(transfer_id, ok, error, dest_path)
-        except Exception:  # noqa: BLE001  # reason: callback isolation, a caller's handler must not kill the receive loop
-            autocontrol_logger.exception(
-                "remote_desktop FileReceiver.on_complete callback raised"
-            )
+        with self._lock:
+            report = self._reports.pop(transfer_id, None)
+        for callback in (self._on_complete, report):
+            if callback is None:
+                continue
+            try:
+                callback(transfer_id, ok, error, dest_path)
+            except Exception:  # noqa: BLE001  # reason: callback isolation, a caller's handler must not kill the receive loop
+                autocontrol_logger.exception(
+                    "remote_desktop FileReceiver.on_complete callback raised"
+                )
 
 
 @dataclass
@@ -432,7 +450,7 @@ class FileSendResult:
     bytes_sent: int = 0
 
 
-def _stop_check(cancelled: Optional[Callable[[], bool]]) -> Callable[[], bool]:
+def stop_check(cancelled: Optional[Callable[[], bool]]) -> Callable[[], bool]:
     """``cancelled``, or the calling thread's cancellation scope when none is given."""
     if cancelled is not None:
         return cancelled
@@ -453,7 +471,7 @@ def send_file(channel: Any, source_path: str, dest_path: str,
               on_progress: Optional[ProgressCallback] = None,
               chunk_size: int = DEFAULT_CHUNK_SIZE,
               transfer_id: Optional[str] = None, *,
-              cancelled: Optional[Callable[[], bool]] = None) -> FileSendResult:
+              cancelled: Optional[Callable[[], bool]] = None, receipt: bool = False) -> FileSendResult:
     """Stream ``source_path`` to ``dest_path`` over ``channel``.
 
     Synchronous: the caller's thread does the I/O. Wrap in a thread for
@@ -465,8 +483,11 @@ def send_file(channel: Any, source_path: str, dest_path: str,
     the receiver is sent a ``cancelled`` end, so it discards the part file,
     and :class:`concurrent.futures.CancelledError` is raised. Nothing is sent
     when it is cancelled before the first byte.
+
+    ``success`` means that everything was sent. ``receipt`` asks the receiver
+    to answer with what became of it, for a caller that listens on the channel.
     """
-    stopped = _stop_check(cancelled)
+    stopped = stop_check(cancelled)
     transfer_id = transfer_id or new_transfer_id()
     source = Path(os.path.expanduser(source_path))
     if not source.is_file():
@@ -475,7 +496,7 @@ def send_file(channel: Any, source_path: str, dest_path: str,
         raise CancelledError()
     total_size = source.stat().st_size
     channel.send_typed(MessageType.FILE_BEGIN,
-                       encode_begin(transfer_id, dest_path, total_size))
+                       encode_begin(transfer_id, dest_path, total_size, receipt=receipt))
     if on_progress is not None:
         on_progress(transfer_id, 0, total_size)
     bytes_sent = 0

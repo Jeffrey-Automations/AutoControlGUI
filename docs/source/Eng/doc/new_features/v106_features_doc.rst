@@ -31,7 +31,8 @@ Headless API
 the new version, raising ``VersionConflict`` on a stale write. ``get`` returns
 ``{value, version}``; ``delete`` is likewise guarded; ``save`` / ``load``
 persist as JSON. ``if_match_header`` / ``check_if_match`` bridge to real HTTP
-``If-Match`` writes alongside ``http_conditional``.
+``If-Match`` writes alongside ``http_conditional``; the header may list several
+entity tags, and weak ones (``W/"1"``) never match.
 
 Executor commands
 -----------------

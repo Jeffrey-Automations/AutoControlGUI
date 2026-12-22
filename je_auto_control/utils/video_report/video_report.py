@@ -12,7 +12,7 @@ fakes and **no** ``cv2``/``numpy`` dependency. The real path lazily imports
 Imports no ``PySide6``.
 """
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 STATUS_COLORS = {
     "ok": (40, 160, 40), "error": (40, 40, 200), "": (60, 60, 60),
@@ -59,9 +59,22 @@ def _default_drawer(frame: Any, caption: str, status: str) -> Any:
     color = STATUS_COLORS.get(status, STATUS_COLORS[""])
     banner_top = max(0, height - 60)
     cv2.rectangle(frame, (0, banner_top), (width, height), color, thickness=-1)
-    cv2.putText(frame, caption, (15, height - 20), cv2.FONT_HERSHEY_SIMPLEX,
-                0.7, (255, 255, 255), 2, cv2.LINE_AA)
+    if caption.isascii():
+        cv2.putText(frame, caption, (15, height - 20), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7, (255, 255, 255), 2, cv2.LINE_AA)
+    else:
+        _draw_unicode(frame, caption, (15, max(banner_top, height - 44)))
     return frame
+
+
+def _draw_unicode(frame: Any, caption: str, position: Tuple[int, int]) -> None:
+    """Draw ``caption`` in white onto the BGR ``frame``; OpenCV writes "??" for anything but ASCII."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from je_auto_control.utils.annotate.fonts import font_for
+    image = Image.fromarray(np.ascontiguousarray(frame))
+    ImageDraw.Draw(image).text(position, caption, fill=(255, 255, 255), font=font_for(caption, 24))
+    frame[:] = np.asarray(image)
 
 
 def render_overlay_frame(frame: Any, caption: str, status: str = "",

@@ -57,6 +57,7 @@ class SessionRecorder:
         self._container: Optional["av.container.OutputContainer"] = None
         self._stream: Optional["av.video.stream.VideoStream"] = None
         self._started = False
+        self._last_pts: Optional[int] = None
         self._closed = False
         self._flush = Completion.PENDING
         self._release = Completion.PENDING
@@ -80,6 +81,11 @@ class SessionRecorder:
             stream.width = max(2, frame.width & ~1)
             stream.height = max(2, frame.height & ~1)
             stream.pix_fmt = self._pixel_format
+            if frame.time_base:
+                # Received frames are stamped in 1/90000 s. Left at 1/fps, two
+                # of them could round to the same time, which mp4 and mkv
+                # refuse: the recording ended within seconds.
+                stream.codec_context.time_base = frame.time_base
         except BaseException:
             self._failures += ("recorder.setup",)
             raise
@@ -99,6 +105,10 @@ class SessionRecorder:
         with self._lock:
             if self._closed:
                 return
+            if frame.pts is not None:
+                if self._last_pts is not None and frame.pts <= self._last_pts:
+                    return              # a frame shown again: nothing to add to the file
+                self._last_pts = frame.pts
             try:
                 container, stream = self._open(frame)
                 for packet in stream.encode(frame):

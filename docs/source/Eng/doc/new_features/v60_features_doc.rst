@@ -35,7 +35,9 @@ Headless API
 2.0"`` → ``Apache-2.0``) to SPDX ids. ``evaluate_license`` returns ``allowed`` /
 ``denied`` / ``unknown``: a license in ``deny`` is never acceptable; without
 ``allow`` every other license is, and an empty ``allow`` list accepts none; a
-missing or malformed expression is ``unknown``. SPDX **expressions** are
+missing or malformed expression is ``unknown``. With only ``deny``, a name that
+cannot be compared — ``GPL`` without a version, a sentence — is ``unknown``
+too, not cleared. SPDX **expressions** are
 parsed — ``"MIT OR GPL-3.0-only"`` is a *choice* (allowed if any operand is
 allowed, even when another is denied), ``"MIT AND GPL-3.0-only"`` requires
 every operand, ``AND`` binds tighter than ``OR``, parentheses group, and

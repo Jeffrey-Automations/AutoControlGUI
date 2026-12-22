@@ -33,7 +33,8 @@ def percentile(values: Sequence[float], q: float,
     if q >= 100:
         return data[-1]
     if method == "nearest":
-        return data[max(0, math.ceil(q / 100 * len(data)) - 1)]
+        # q * n first: 7 / 100 * 100 is 7.000000000000001, one rank too high.
+        return data[max(0, math.ceil(q * len(data) / 100) - 1)]
     return _interpolated(data, q)
 
 
@@ -201,9 +202,10 @@ def cohens_d(a: Sequence[float], b: Sequence[float]) -> float:
     na, nb = len(a), len(b)
     var_a, var_b = statistics.variance(a), statistics.variance(b)
     pooled = math.sqrt(((na - 1) * var_a + (nb - 1) * var_b) / (na + nb - 2))
-    if pooled == 0:
-        return 0.0
-    return (statistics.fmean(b) - statistics.fmean(a)) / pooled
+    difference = statistics.fmean(b) - statistics.fmean(a)
+    if pooled == 0:                              # two constants: no spread to measure the gap in
+        return math.copysign(math.inf, difference) if difference else 0.0
+    return difference / pooled
 
 
 def chi_square_2x2(a_conv: int, a_fail: int, b_conv: int,

@@ -7,7 +7,8 @@ still read data written under the new schema?" — i.e. classify changes
 the Confluent/Avro backward / forward / full rules. This adds that classifier.
 
 Scope: the object-schema subset ``json_schema`` understands —
-``properties`` / ``required`` / ``type`` / ``enum``. Pure standard library;
+``properties`` / ``required`` / ``type`` / ``enum`` / ``items``, at any depth
+(``address.city``, ``orders[].id``). Pure standard library;
 imports no ``PySide6``. Each function is pure (two schema dicts in, report out),
 so it is fully deterministic in CI.
 """
@@ -108,14 +109,43 @@ def _diff_property(name: str, old_prop: Mapping[str, Any],
                    new_prop: Mapping[str, Any], old_req: Set[str],
                    new_req: Set[str]) -> List[SchemaChange]:
     changes = _diff_requiredness(name, old_req, new_req)
-    changes.extend(_diff_type(name, old_prop, new_prop))
-    changes.extend(_diff_enum(name, old_prop, new_prop))
+    changes.extend(_diff_value(name, old_prop, new_prop))
+    return changes
+
+
+def _diff_value(path: str, old: Any, new: Any) -> List[SchemaChange]:
+    """The changes in what a value at ``path`` may be, and in all that is inside it.
+
+    Only the top level was compared, so a field removed from a nested object,
+    or an array whose items changed type, was reported compatible.
+    """
+    if not isinstance(old, Mapping) or not isinstance(new, Mapping):
+        return []                                # true / false schemas: outside the subset
+    changes = _diff_type(path, old, new) + _diff_enum(path, old, new)
+    changes.extend(SchemaChange(f"{path}.{change.path}", change.kind, change.breaks)
+                   for change in _diff_fields(old, new))
+    if "items" in old and "items" in new:
+        changes.extend(_diff_value(f"{path}[]", old["items"], new["items"]))
     return changes
 
 
 def diff_schemas(old: Mapping[str, Any],
                  new: Mapping[str, Any]) -> List[SchemaChange]:
-    """Classify the changes from ``old`` to ``new`` as a list of changes."""
+    """Classify the changes from ``old`` to ``new`` as a list of changes.
+
+    A change inside a field has the path to it: ``address.city``, or
+    ``orders[].id`` for the items of an array. ``$`` is the document itself.
+    """
+    changes = _diff_fields(old, new)
+    if "type" in old and "type" in new:
+        changes.extend(_diff_type("$", old, new))
+    if "items" in old and "items" in new:
+        changes.extend(_diff_value("$[]", old["items"], new["items"]))
+    return changes
+
+
+def _diff_fields(old: Mapping[str, Any], new: Mapping[str, Any]) -> List[SchemaChange]:
+    """The changes in the fields of one object schema."""
     old_props, new_props = _properties(old), _properties(new)
     old_req, new_req = _required(old), _required(new)
     changes: List[SchemaChange] = []

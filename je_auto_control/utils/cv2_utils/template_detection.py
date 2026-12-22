@@ -27,6 +27,23 @@ def _shift(box: Sequence[int], origin: Tuple[int, int]) -> List[int]:
 #: TM_CCOEFF_NORMED is computed in float32: a pixel-identical match scores
 #: 0.99999905, so ``>= 1.0`` -- the default threshold -- never matched it.
 _SCORE_EPSILON = 1e-5
+#: On a low-contrast template the same rounding costs more than that, so a
+#: position this close is compared pixel by pixel; at most this many of them.
+_NEAR_IDENTICAL, _MAX_COMPARED = 0.02, 200
+
+
+def promote_identical(frame: Any, template: Any, scores: Any) -> Any:
+    """``scores`` with 1.0 wherever ``frame`` holds exactly ``template``."""
+    import numpy as np
+    rows, cols = np.nonzero((scores >= 1.0 - _NEAR_IDENTICAL) & (scores < 1.0 - _SCORE_EPSILON))
+    if not len(rows):
+        return scores
+    height, width = template.shape[:2]
+    for index in np.argsort(-scores[rows, cols], kind="stable")[:_MAX_COMPARED]:
+        top, left = int(rows[index]), int(cols[index])
+        if np.array_equal(frame[top:top + height, left:left + width], template):
+            scores[top, left] = 1.0
+    return scores
 
 
 def checked_threshold(detect_threshold: Any) -> float:
@@ -57,7 +74,7 @@ def _prepare(image: Any, detect_threshold: float,
     threshold = checked_threshold(detect_threshold)
     if isinstance(image, (str, os.PathLike)) and not os.path.isfile(image):
         raise ImageSearchInputException(f"template image not found: {image}")
-    # Still the door that names the missing wheel on Windows arm64.
+    # Still the door that names the wheel an environment is missing.
     require_je_open_cv()
     cv2 = require_cv2()
     template = _gray_template(cv2, image)
@@ -75,7 +92,8 @@ def _prepare(image: Any, detect_threshold: float,
         if template.shape[0] > frame.shape[0] or template.shape[1] > frame.shape[1]:
             raise ImageNotFoundException("template is larger than the searched area")
         # One native pass; a stop does not wait for it (see ``stoppable_call``).
-        scores = stoppable_call(cv2.matchTemplate, frame, template, cv2.TM_CCOEFF_NORMED)
+        scores = promote_identical(
+            frame, template, stoppable_call(cv2.matchTemplate, frame, template, cv2.TM_CCOEFF_NORMED))
     except cv2.error as error:
         # An input OpenCV cannot match (an empty frame, a pixel type it does
         # not take): the search never ran, so it is not an answer about the screen.
@@ -87,6 +105,17 @@ def _prepare(image: Any, detect_threshold: float,
     return (frame, scores), template, effective, (origin_x, origin_y)
 
 
+def plain_mode(image: Any) -> Any:
+    """A PIL image ``np.asarray`` reads as luminance or RGB(A); anything else as it is.
+
+    A palette ("P") image gave its palette *indices* as grey, and "LA" a
+    two-channel array ``cvtColor`` refuses.
+    """
+    if hasattr(image, "convert") and getattr(image, "mode", "RGB") not in ("RGB", "RGBA", "L", "1"):
+        return image.convert("RGB")
+    return image
+
+
 def _to_gray(cv2: Any, image: Any) -> Any:
     """``image`` (PIL image or array) as a 2-D ``uint8`` grayscale array.
 
@@ -95,7 +124,7 @@ def _to_gray(cv2: Any, image: Any) -> Any:
     list names.
     """
     import numpy as np
-    array = np.asarray(image)
+    array = np.asarray(plain_mode(image))
     if array.ndim == 3 and array.shape[2] == 1:
         array = array[:, :, 0]
     if array.ndim == 3:
@@ -109,6 +138,17 @@ def _to_gray(cv2: Any, image: Any) -> Any:
     return array
 
 
+def read_gray(cv2: Any, path: str) -> Any:
+    """The image file at ``path`` as grey, by the conversion the captured frame goes through.
+
+    ``IMREAD_GRAYSCALE`` leaves it to the PNG library, which rounds
+    differently and applies a gAMA chunk: a template saved from the screen
+    differed from the same pixels on screen by a level or more, and was not
+    found at the default threshold.
+    """
+    return cv2.cvtColor(read_image(path, cv2.IMREAD_COLOR), cv2.COLOR_BGR2GRAY)
+
+
 def _gray_template(cv2: Any, image: Any) -> Any:
     """Load ``image`` (path, PIL image or array) as a grayscale template.
 
@@ -118,7 +158,7 @@ def _gray_template(cv2: Any, image: Any) -> Any:
     """
     try:
         if isinstance(image, (str, os.PathLike)):
-            return read_image(os.fspath(image), cv2.IMREAD_GRAYSCALE)
+            return read_gray(cv2, os.fspath(image))
         return _to_gray(cv2, image)
     except (ValueError, TypeError, cv2.error) as error:
         raise ImageSearchInputException(f"cannot read template image: {image!r}") from error

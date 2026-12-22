@@ -6,8 +6,8 @@ twice -- ``pyproject.toml`` for the stable package, ``dev.toml`` for the dev
 one -- and resolved once in ``uv.lock``; all three have to agree.
 
 Raising it costs Intel Macs their prebuilt wheel (49.0.0 dropped
-``macosx_10_9_universal2``), and Windows arm64 has had none since 46.0.3. What
-those platforms get instead is an error that says so: every door onto
+``macosx_10_9_universal2``), so an environment can end up without it. What it
+gets then is an error that says so: every door onto
 ``cryptography`` raises :class:`CryptographyUnavailableError`, which is in the
 framework family and carries the install command.
 """
@@ -24,7 +24,6 @@ from je_auto_control.utils.exception.exceptions import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FLOOR = (50, 0, 0)
-ARM64_MARKER = "sys_platform != 'win32' or platform_machine != 'ARM64'"
 
 
 def _version(text: str) -> Tuple[int, ...]:
@@ -33,13 +32,11 @@ def _version(text: str) -> Tuple[int, ...]:
 
 @pytest.mark.parametrize("manifest", ["pyproject.toml", "dev.toml"])
 def test_crypto_floor_is_fifty(manifest: str) -> None:
-    """Both manifests declare the floor, and keep the Windows arm64 marker."""
+    """Both manifests declare the floor, for every platform."""
     text = (ROOT / manifest).read_text(encoding="utf-8")
-    declared = re.findall(r'^\s*"cryptography>=([\d.]+);\s*([^"]+)"', text, re.M)
+    declared = re.findall(r'^\s*"cryptography>=([\d.]+)"', text, re.M)
     assert len(declared) == 1, f"{manifest} must require cryptography exactly once"
-    minimum, marker = declared[0]
-    assert _version(minimum) >= FLOOR
-    assert marker.strip() == ARM64_MARKER
+    assert _version(declared[0]) >= FLOOR
 
 
 def test_the_lock_resolves_at_or_above_the_floor() -> None:

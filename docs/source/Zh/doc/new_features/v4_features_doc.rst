@@ -1,6 +1,6 @@
-==========================================
-新功能 (2026-06-17) — 自動化工具箱
-==========================================
+==============================
+像人的輸入、簽章與更多流程工具
+==============================
 
 三十多個自動化原語,涵蓋輸入擬真、視覺、流程控制、觸發器、視窗管理與
 檔案安全——另加「可還原(資源回收桶)刪除」與「錄製編輯器 Undo」。每項
@@ -19,11 +19,13 @@ Builder 項目。視覺與視窗功能的 geometry / IO 操作皆可注入,因�
 像真人一樣移動游標與打字——適合 demo、擬真自動化,以及會偵測機械式時序
 的應用。路徑與延遲產生器在給定 ``seed`` 時為純函式且可重現::
 
-    from je_auto_control import move_mouse_humanized, type_text_humanized
+    from je_auto_control import (
+        HumanizedMotion, move_mouse_humanized, type_text_humanized,
+    )
 
     # 曲線、eased Bezier 路徑,含 overshoot 與 jitter。
     move_mouse_humanized(800, 400, duration_s=0.5,
-                         motion=None, seed=None)
+                         motion=HumanizedMotion(overshoot=0.1, seed=1))
 
     # 逐字打字,每字隨機微延遲。
     type_text_humanized("Hello, world", base_delay=0.05,
@@ -107,7 +109,8 @@ Builder 項目。視覺與視窗功能的 geometry / IO 操作皆可注入,因�
   取消最大化(不啟用它),因此會停在存下的大小,而不是保留最大化狀態。最大化時存下
   的視窗會記為 ``"maximized": true`` 並存它還原後的矩形,預設以該矩形的一般視窗
   回來;``restore_window_layout(path, maximize=True)`` 會再把它們最大化,在 Windows
-  上會逐一啟用這些視窗,不加這個選項就不會啟用任何視窗。
+  上會逐一啟用這些視窗,不加這個選項就不會啟用任何視窗。在 X11 上這些呼叫透過視窗
+  管理員進行;它不提供最大化視窗還原後的矩形,所以存下的是當時的大小。
   ``AC_save_window_layout`` / ``AC_restore_window_layout``(``maximize``)。
 * **貼齊 / 平鋪** — ``snap_window(title, "left")`` 把視窗移到主螢幕\ *工作區*\
   (螢幕扣掉工作列)的一半(left / right / top / bottom)、四分之一(四個角)
@@ -156,7 +159,7 @@ Builder 項目。視覺與視窗功能的 geometry / IO 操作皆可注入,因�
 
   三個都沒設時行為完全不變:簽章仍是每位使用者的 HMAC。強制驗章的端點遷移步驟:在
   簽章機產生金鑰組;在端點設定公鑰變數與遷移變數;用私鑰把每個檔案重簽一次;最後取消
-  遷移變數。金鑰組簽章需要 ``cryptography`` —— 沒有該套件的平台(Windows arm64)上,
+  遷移變數。金鑰組簽章需要 ``cryptography`` —— 沒有安裝該套件時,
   這些呼叫會拋出帶安裝提示的 ``CryptographyUnavailableError``,HMAC 簽章仍可使用。
   被強制驗章拒絕的檔案會拋出 ``AutoControlSignatureException``(屬於
   ``AutoControlException``);REST 的 ``POST /execute_file`` 以 403 回應,MCP 的

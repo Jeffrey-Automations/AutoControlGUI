@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Checkpoint & Resume
-==================================================
+========================================
+Checkpoints: go on after an interruption
+========================================
 
 Durable execution for long action lists, plus a ``py.typed`` marker so the
 package's inline type hints are honored by type checkers. Pure standard

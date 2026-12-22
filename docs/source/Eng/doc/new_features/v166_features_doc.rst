@@ -34,8 +34,8 @@ Headless API
 nearest value box in the requested directions (within ``max_gap``), returning
 ``{label, value, direction, gap, label_box, value_box}``. ``match_labels_to_widgets`` assigns
 each widget to its nearest label by centre distance. ``checkbox_state`` returns
-``"checked"`` / ``"unchecked"`` from the dark-pixel fill ratio of the box (image is injectable
-— path / ndarray / PIL).
+``"checked"`` / ``"unchecked"`` from what stands out inside the outline against the box's own
+background, on light and dark pages alike (image is injectable — path / ndarray / PIL).
 
 Executor commands
 -----------------

@@ -20,11 +20,11 @@ backend 進行無頭測試;真正的 UIA 呼叫位於 Windows 後端。不匯入
 .. code-block:: python
 
     from je_auto_control import (find_control_text, select_control_text,
-                                 control_text_attributes, type_text)
+                                 control_text_attributes, write)
 
     if find_control_text("TODO", name="Editor"):
         select_control_text("TODO", name="Editor")    # 選取範圍現在涵蓋 "TODO"
-        type_text("DONE")                              # 取代它
+        write("DONE")                                  # 取代它
 
     control_text_attributes(name="Editor")
     # {"font_name": "Consolas", "font_size": 11.0, "bold": True,

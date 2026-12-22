@@ -125,7 +125,7 @@ def test_a_known_path_with_the_other_method_is_a_405_with_allow(rest):
     assert headers["Allow"] == "POST"
     status, headers, _ = _call(rest, "POST", "/health", body=b"{}")
     assert status == 405
-    assert headers["Allow"] == "GET"
+    assert headers["Allow"] == "GET, HEAD"
     status, _, _ = _call(rest, "GET", "/nope")
     assert status == 404
 

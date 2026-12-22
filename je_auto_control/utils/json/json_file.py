@@ -4,11 +4,24 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, List
 
-from je_auto_control.utils.exception.exception_tags import cant_find_json_error_message, cant_save_json_error_message
+from je_auto_control.utils.exception.exception_tags import (
+    cant_find_json_error_message, cant_read_json_error_message, cant_save_json_error_message,
+)
 from je_auto_control.utils.exception.exceptions import AutoControlJsonActionException
 from je_auto_control.utils.json_store.json_store import atomic_write_text
 
 _lock = Lock()
+
+
+def _why_unreadable(json_file_path: str, error: Exception) -> str:
+    """What is wrong with an action file that exists; it was said not to be found."""
+    if isinstance(error, json.JSONDecodeError):
+        return f"{json_file_path} is not valid JSON: {error}"
+    if isinstance(error, UnicodeDecodeError):
+        return f"{json_file_path} is not UTF-8 text: {error}"
+    if isinstance(error, RecursionError):
+        return f"{json_file_path} is nested too deeply"
+    return f"{cant_read_json_error_message}: {json_file_path}: {error}"
 
 
 def read_action_json(json_file_path: str) -> List[List[Dict[str, Dict[str, str]]]]:
@@ -26,11 +39,11 @@ def read_action_json(json_file_path: str) -> List[List[Dict[str, Dict[str, str]]
                 # utf-8-sig: Notepad saves UTF-8 with a BOM, which utf-8 refused.
                 with open(json_file_path, encoding="utf-8-sig") as read_file:
                     return json.load(read_file)
-            raise AutoControlJsonActionException(cant_find_json_error_message)
+            raise AutoControlJsonActionException(f"{cant_find_json_error_message}: {json_file_path}")
         # ValueError covers JSONDecodeError and UnicodeDecodeError (a file that
         # is not UTF-8), which used to escape as a raw decode error.
-        except (OSError, ValueError) as error:
-            raise AutoControlJsonActionException(f"{cant_find_json_error_message}: {repr(error)}") from error
+        except (OSError, ValueError, RecursionError) as error:
+            raise AutoControlJsonActionException(_why_unreadable(json_file_path, error)) from error
 
 
 def read_executable_action_json(json_file_path: str) -> List[List[Dict[str, Dict[str, str]]]]:
@@ -44,15 +57,15 @@ def read_executable_action_json(json_file_path: str) -> List[List[Dict[str, Dict
     """
     from je_auto_control.utils.action_signing.signer import read_signed_action_bytes
     if not Path(json_file_path).is_file():
-        raise AutoControlJsonActionException(cant_find_json_error_message)
+        raise AutoControlJsonActionException(f"{cant_find_json_error_message}: {json_file_path}")
     try:
         data = read_signed_action_bytes(json_file_path)
         # utf-8-sig, as read_action_json: a file saved from Notepad carries
         # a BOM, and `validate` passed a file that every runner refused.
         return json.loads(data.decode("utf-8-sig"))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         # ValueError covers JSONDecodeError and UnicodeDecodeError.
-        raise AutoControlJsonActionException(f"{cant_find_json_error_message}: {repr(error)}") from error
+        raise AutoControlJsonActionException(_why_unreadable(json_file_path, error)) from error
 
 
 def write_action_json(json_save_path: str, action_json: List[Any] | Dict[str, Any]) -> None:

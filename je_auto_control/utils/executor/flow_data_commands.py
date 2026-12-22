@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Mapping
 
 from je_auto_control.utils.exception.exceptions import AutoControlActionException
 from je_auto_control.utils.executor.flags import as_bool
+from je_auto_control.utils.script_vars.interpolate import lookup_variable
 
 if TYPE_CHECKING:
     import datetime
@@ -98,7 +99,7 @@ def exec_assert_var(executor: Any, args: Mapping[str, Any]) -> Dict[str, Any]:
     from je_auto_control.utils.assertion import assert_variable
     name = args["name"]
     return assert_variable(
-        executor.variables.get_value(name), op=str(args.get("op", "eq")),
+        lookup_variable(name, executor.variables), op=str(args.get("op", "eq")),
         expected=args.get("value"), name=name,
         raise_on_fail=as_bool(args.get("raise_on_fail", True)),
     ).to_dict()
@@ -234,7 +235,7 @@ def exec_transform_var(executor: Any,
                        args: Mapping[str, Any]) -> Dict[str, Any]:
     """Apply a string transform to a variable (in place or into ``into``)."""
     name = args["name"]
-    value = str(executor.variables.get_value(name, ""))
+    value = str(lookup_variable(name, executor.variables, ""))
     result = _transform_string(value, str(args.get("op", "strip")), args)
     target = args.get("into", name)
     executor.variables.set(target, result)

@@ -18,6 +18,7 @@ git ranges and full CVSS-vector scoring are intentionally out of scope.
 Pure standard library (``re``); imports no ``PySide6``.
 """
 import re
+import urllib.parse
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.sarif import make_finding
@@ -33,8 +34,11 @@ _SEVERITY_LEVELS = {
 _PURL_ECOSYSTEM = {
     "pypi": "PyPI", "npm": "npm", "cargo": "crates.io", "golang": "Go",
     "maven": "Maven", "gem": "RubyGems", "nuget": "NuGet",
-    "composer": "Packagist",
+    "composer": "Packagist", "github": "GitHub Actions",
 }
+# How OSV spells a package that has a namespace, by ecosystem ("/" elsewhere).
+_NAMESPACE_SEPARATOR = {"Maven": ":"}
+_NAMESPACED = frozenset({"npm", "Maven", "Go", "Packagist", "GitHub Actions"})
 
 
 _RELEASE_RE = re.compile(r"\d+(?:\.\d+)*")
@@ -57,8 +61,10 @@ _PRE_FINAL = (-1, 0)
 def _pep440_pre(tokens: List[str]) -> Tuple[Tuple[int, Any], ...]:
     """Identifiers of a PEP 440 pre-release such as ``a1`` or ``rc2.dev3``."""
     rest, marker = _split_dev(tokens[1:])
-    if not rest or not rest[0].isdigit():
-        rest = ["0"] + rest     # PEP 440: an omitted number is 0, so 1.0b is 1.0b0
+    if not rest or rest[0] in ("post", "rev", "r"):
+        # PEP 440: an omitted number is 0, so 1.0b is 1.0b0. SemVer's
+        # alpha.beta has none to omit, and sorts above alpha.1.
+        rest = ["0"] + rest
     return ((0, _PRE_LETTERS[tokens[0]]),) + tuple(_identifier(t) for t in rest) + (marker,)
 
 
@@ -120,8 +126,31 @@ def version_key(version: str) -> Tuple[Tuple[int, ...], int, Tuple[Tuple[int, An
     return ((epoch,) + release, phase, identifiers)
 
 
-def _normalize_name(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", str(name).strip().lower())
+def _normalize_name(name: str, ecosystem: str = "") -> str:
+    """``name`` for comparison; only Python packages treat ``-``, ``_`` and ``.`` alike (PEP 503)."""
+    text = str(name).strip().lower()
+    if ecosystem.lower() in ("", "pypi"):
+        return re.sub(r"[-_.]+", "-", text)
+    return text.replace("_", "-") if ecosystem.lower() == "crates.io" else text
+
+
+def _osv_name(component: Mapping[str, Any], ecosystem: str) -> str:
+    """The component's name as OSV writes it: ``group:artifact``, ``@scope/name``, ``vendor/name``.
+
+    An SBOM keeps the namespace apart, in ``group`` and in the purl. With the
+    name alone log4j-core matched no advisory, and ``@angular/core`` matched
+    those of an unrelated ``core``.
+    """
+    name = str(component.get("name", ""))
+    if ecosystem not in _NAMESPACED:
+        return name
+    namespace = str(component.get("group") or "")
+    match = re.match(r"pkg:[^/]+/([^?#]+)", str(component.get("purl") or ""))
+    if match:
+        path = urllib.parse.unquote(re.sub(r"@[^@/]*$", "", match.group(1)))
+        namespace = path.rpartition("/")[0] or namespace
+    separator = _NAMESPACE_SEPARATOR.get(ecosystem, "/")
+    return name if not namespace or name.startswith(namespace + separator) else f"{namespace}{separator}{name}"
 
 
 def _ecosystem_from_purl(purl: str) -> str:
@@ -164,9 +193,10 @@ def is_affected(version: str, osv_range: Mapping[str, Any]) -> bool:
 
 
 def _package_matches(package: Mapping[str, Any], ecosystem: str, name: str) -> bool:
-    if _normalize_name(package.get("name", "")) != _normalize_name(name):
-        return False
     package_eco = str(package.get("ecosystem", ""))
+    kind = ecosystem or package_eco
+    if _normalize_name(package.get("name", ""), kind) != _normalize_name(name, kind):
+        return False
     return not (ecosystem and package_eco and package_eco.lower() != ecosystem.lower())
 
 
@@ -181,6 +211,8 @@ def _affected_entry_hits(entry: Mapping[str, Any], ecosystem: str,
 
 def _advisory_hits(advisory: Mapping[str, Any], ecosystem: str,
                    name: str, version: str) -> bool:
+    if advisory.get("withdrawn"):
+        return False                    # OSV: published by mistake, or a duplicate
     return any(_affected_entry_hits(entry, ecosystem, name, version)
                for entry in advisory.get("affected", []))
 
@@ -244,10 +276,10 @@ def scan_components(components: Sequence[Mapping[str, Any]],
     base = list(advisories or [])
     findings: List[Dict[str, Any]] = []
     for component in components:
-        name = str(component.get("name", ""))
         version = str(component.get("version", ""))
         ecosystem = str(component.get("ecosystem", "")) or \
             _ecosystem_from_purl(component.get("purl", ""))
+        name = _osv_name(component, ecosystem)
         records = base + list(fetcher(ecosystem, name) or []) if fetcher else base
         findings.extend(match_package(ecosystem, name, version, records))
     return findings

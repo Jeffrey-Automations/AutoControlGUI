@@ -1,32 +1,23 @@
-====================
-File Processing API
-====================
+============
+Action files
+============
 
-Utility functions for working with action files.
+.. function:: read_action_json(json_file_path)
 
-----
+   Reads an action file and returns its steps.
 
-get_dir_files_as_list
-=====================
+.. function:: write_action_json(json_save_path, action_json)
 
-.. function:: get_dir_files_as_list(dir_path=os.getcwd(), default_search_file_extension=".json")
+   Writes steps to an action file.
 
-   Walks a directory and returns all files matching the given extension.
+.. function:: get_dir_files_as_list(dir_path=None, default_search_file_extension=".json")
 
-   :param str dir_path: Directory path to search. Defaults to the current working directory.
-   :param str default_search_file_extension: File extension to filter by (e.g., ``".json"``).
-   :returns: List of matching file paths. Empty list if no files found.
-   :rtype: list[str]
+   The full paths of the files with this ending, from the folder and the folders in it, in sorted order.
 
-   **Example:**
+   :param str dir_path: the folder; without one, the current folder
 
-   .. code-block:: python
+   A link that leads out of the folder is not followed.
 
-      from je_auto_control import get_dir_files_as_list
+.. function:: create_project_dir(project_path=None, parent_name="AutoControl", overwrite=False)
 
-      # Get all JSON files in a directory
-      files = get_dir_files_as_list("./actions/")
-      print(files)  # ['./actions/step1.json', './actions/step2.json']
-
-      # Search for Python files instead
-      py_files = get_dir_files_as_list("./scripts/", ".py")
+   Makes a folder with example flows and scripts. See :doc:`/Eng/doc/create_project/create_project_doc`.

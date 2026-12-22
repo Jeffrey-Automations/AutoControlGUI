@@ -6,6 +6,7 @@ summary call and current list prices, huge integers in row validation, and
 the Student t quantile for tiny alpha.
 """
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -55,12 +56,16 @@ def test_a_regex_text_assertion_ignores_case_by_default(monkeypatch):
     assert not assert_text("saved", regex=True, ignore_case=False, raise_on_fail=False).passed
 
 
-def test_the_stable_clock_starts_at_the_first_matching_frame():
-    from je_auto_control.utils.smart_waits.waits import Frame, wait_until_screen_stable
-    frame = Frame(width=4, height=4, pixels=bytes(48))
-    outcome = wait_until_screen_stable(timeout_s=0.5, poll_interval_s=0.2,
-                                       stable_for_s=0.4, sampler=lambda region: frame)
+def test_the_stable_clock_starts_at_the_first_matching_frame(monkeypatch):
+    from je_auto_control.utils.smart_waits import waits
+    now = [100.0]
+    monkeypatch.setattr(waits, "time", SimpleNamespace(
+        monotonic=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds)))
+    frame = waits.Frame(width=4, height=4, pixels=bytes(48))
+    outcome = waits.wait_until_screen_stable(timeout_s=0.5, poll_interval_s=0.25,
+                                             stable_for_s=0.5, sampler=lambda region: frame)
     assert outcome.succeeded
+    assert outcome.samples_taken == 3
 
 
 def test_the_documented_cost_summary_call_works_and_prices_are_current():

@@ -130,11 +130,11 @@ Background work in a tab
 ------------------------
 
 A tab that waits on a network peer or a device starts that work through
-``je_auto_control.gui.task_controller`` instead of a bare thread:
+``je_auto_control.gui.tab_task_controller`` instead of a bare thread:
 
 .. code-block:: python
 
-   from je_auto_control.gui.task_controller import CancellationToken, task_controller
+   from je_auto_control.gui.tab_task_controller import CancellationToken, task_controller
 
    def fetch(url: str, token: CancellationToken) -> dict:
        token.raise_if_cancelled()

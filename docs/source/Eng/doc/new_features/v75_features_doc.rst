@@ -34,7 +34,9 @@ body, timeout) without touching the network; ``urllib_transport`` performs it.
 ``Cassette.record`` stores one request/response pair; ``replay`` returns the
 recorded response for a request matching ``match_on`` (``("method", "url")`` by
 default, optionally ``"body"`` and ``"headers"``; any other name raises
-``ValueError``) and raises ``CassetteMissError`` when nothing matches.
+``ValueError``) and raises ``CassetteMissError`` when nothing matches. Several
+matching recordings are played in order and the last one again after that, so
+polling replays as it went.
 Credential headers (``Authorization``, ``Cookie``, ``Set-Cookie``,
 ``Proxy-Authorization``, ``X-Api-Key``, ``X-Auth-Token``) are recorded as
 ``<redacted>`` and not compared. ``replay_transport`` / ``recording_transport`` return drop-in

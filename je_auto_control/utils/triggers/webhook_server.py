@@ -36,8 +36,8 @@ from urllib.parse import parse_qs, urlparse
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.http_headers import (
-    INVALID_CONTENT_LENGTH, ChunkedBodyError, LocalThreadingHTTPServer, is_chunked, log_safe,
-    parse_content_length, read_chunked_body,
+    INVALID_CONTENT_LENGTH, ChunkedBodyError, LocalThreadingHTTPServer, declares_body, drop_unread_body,
+    is_chunked, log_safe, parse_content_length, read_chunked_body,
 )
 from je_auto_control.utils.json.json_file import read_executable_action_json
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
@@ -67,7 +67,6 @@ _FIRE_LOCK_TIMEOUT_S = 120.0
 # typical "client sent slightly too much" cases; beyond that we close
 # and accept the TCP RST.
 _DRAIN_CAP_MULTIPLE = 4
-_DRAIN_CHUNK_BYTES = 64 * 1024
 
 
 def _decode_body(raw: bytes) -> str:
@@ -155,14 +154,12 @@ class _WebhookHandler(BaseHTTPRequestHandler):
         length = parse_content_length(self.headers)
         if length == INVALID_CONTENT_LENGTH:
             # A malformed header is a client error and must be answered.
-            self.send_error(HTTPStatus.BAD_REQUEST, "invalid Content-Length")
+            self._refuse(HTTPStatus.BAD_REQUEST, "invalid Content-Length")
             return None
         if length <= 0:
             return ""
         if length > _MAX_BODY_BYTES:
-            self._reject_with_drain(
-                HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "body too large", length,
-            )
+            self._refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "body too large")
             return None
         return _decode_body(self.rfile.read(length))
 
@@ -175,26 +172,14 @@ class _WebhookHandler(BaseHTTPRequestHandler):
             status = (HTTPStatus.REQUEST_ENTITY_TOO_LARGE if error.too_large
                       else HTTPStatus.BAD_REQUEST)
             self.close_connection = True
-            self.send_error(status, str(error))
+            self._refuse(status, str(error))
             return None
 
-    def _reject_with_drain(self, status: HTTPStatus, message: str,
-                           length: int) -> None:
-        """Send ``status`` then discard the request body before closing.
-
-        Without the drain Windows TCP sends RST (not FIN) when the
-        socket closes with unread bytes in the receive buffer; the
-        client surfaces that as WinError 10053 *before* it can read
-        the response, masking the 4xx status.
-        """
+    def _refuse(self, status: HTTPStatus, message: str) -> None:
+        """Answer ``status`` to a request whose body was not, or not wholly, read."""
         self.send_error(status, message)
-        cap = min(max(int(length), 0), _MAX_BODY_BYTES * _DRAIN_CAP_MULTIPLE)
-        remaining = cap
-        while remaining > 0:
-            chunk = self.rfile.read(min(remaining, _DRAIN_CHUNK_BYTES))
-            if not chunk:
-                break
-            remaining -= len(chunk)
+        if declares_body(self.headers):
+            drop_unread_body(self.connection, _MAX_BODY_BYTES * _DRAIN_CAP_MULTIPLE)
 
     def _collect_headers(self) -> Dict[str, str]:
         return {key.lower(): value for key, value in self.headers.items()}
@@ -214,17 +199,12 @@ class _WebhookHandler(BaseHTTPRequestHandler):
         except ValueError:  # an absolute-form target such as ``http://[``
             self.send_error(HTTPStatus.BAD_REQUEST, "invalid request target")
             return
-        declared_length = parse_content_length(self.headers)
         trigger = registry.match(parsed.path, method)
         if trigger is None:
-            self._reject_with_drain(
-                HTTPStatus.NOT_FOUND, "no webhook bound", declared_length,
-            )
+            self._refuse(HTTPStatus.NOT_FOUND, "no webhook bound")
             return
         if not registry.authorize(trigger, self.headers.get("Authorization")):
-            self._reject_with_drain(
-                HTTPStatus.UNAUTHORIZED, "bad token", declared_length,
-            )
+            self._refuse(HTTPStatus.UNAUTHORIZED, "bad token")
             return
         body = self._read_body()
         if body is None:

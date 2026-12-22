@@ -92,6 +92,7 @@ class TemplateFrameLocator:
         return replace(result, fallback_used=True, timings_ms=timings)
 
     def _match(self, view: _FrameView) -> Optional[Point]:
+        from je_auto_control.utils.cv2_utils.template_detection import promote_identical
         cv2 = require_cv2()
         frame, template = _gray(view.png), _gray(self.template)
         if float(template.std()) == 0:
@@ -100,7 +101,8 @@ class TemplateFrameLocator:
         if height > frame.shape[0] or width > frame.shape[1]:
             return None
         # pylint: disable-next=no-member  # reason: optional OpenCV exports these C extension symbols at runtime
-        scores = stoppable_call(cv2.matchTemplate, frame, template, cv2.TM_CCOEFF_NORMED)
+        scores = promote_identical(
+            frame, template, stoppable_call(cv2.matchTemplate, frame, template, cv2.TM_CCOEFF_NORMED))
         # pylint: disable-next=no-member  # reason: optional OpenCV exports this C extension symbol at runtime
         _low, score, _low_at, (x, y) = cv2.minMaxLoc(scores)
         if score < min(self.threshold, 1.0 - 1e-5):

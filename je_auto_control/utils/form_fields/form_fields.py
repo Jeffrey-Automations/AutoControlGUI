@@ -110,8 +110,21 @@ def match_labels_to_widgets(labels: Sequence[Box],
     return pairs
 
 
+#: How far in the outline of a checkbox may reach, as a share of its side.
+_OUTLINE_SHARE = 0.2
+#: Grey levels a tick differs from its box by, and a filled box from the page.
+_MARK_CONTRAST, _FILL_CONTRAST = 40, 72
+_WHITE = 230
+
+
 def checkbox_state(image: Any, box: Box, *, fill_threshold: float = 0.15) -> str:
-    """Return ``"checked"`` / ``"unchecked"`` from the dark-pixel fill ratio of ``box``."""
+    """Return ``"checked"`` / ``"unchecked"`` for the checkbox drawn in ``box``.
+
+    Read inside the outline, against the box's own background, so the theme
+    does not matter: a tick or dot is at least ``fill_threshold`` of the inside
+    standing out from the rest of it, and a box filled with one colour counts
+    as checked when that colour is not white and stands out from the page.
+    """
     import numpy as np
     from je_auto_control.utils.visual_match.visual_match import _to_gray
     left, top, right, bottom = _box_bounds(box)
@@ -124,5 +137,18 @@ def checkbox_state(image: Any, box: Box, *, fill_threshold: float = 0.15) -> str
     patch = gray[top:bottom, left:right]
     if patch.size == 0:
         return "unchecked"
-    filled = float(np.count_nonzero(patch < 128)) / patch.size
-    return "checked" if filled >= float(fill_threshold) else "unchecked"
+    inset_y, inset_x = (max(1, round(_OUTLINE_SHARE * side)) for side in patch.shape)
+    inside = patch[inset_y:-inset_y, inset_x:-inset_x]
+    if inside.size == 0:
+        inside = patch
+    ground = float(np.median(inside))
+    marked = float(np.count_nonzero(np.abs(inside.astype(np.int16) - ground) > _MARK_CONTRAST)) / inside.size
+    if marked >= float(fill_threshold):
+        return "checked"
+    around = np.concatenate([gray[max(0, top - 2):top, left:right].ravel(), gray[bottom:bottom + 2, left:right].ravel(),
+                             gray[top:bottom, max(0, left - 2):left].ravel(),
+                             gray[top:bottom, right:right + 2].ravel()])
+    beside = float(np.median(around)) if around.size else 255.0
+    # A white inside is an empty box, on a dark page as well.
+    filled = ground < _WHITE and abs(ground - beside) > _FILL_CONTRAST
+    return "checked" if filled else "unchecked"

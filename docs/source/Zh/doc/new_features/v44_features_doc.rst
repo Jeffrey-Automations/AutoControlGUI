@@ -17,8 +17,8 @@
     from je_auto_control import VoiceRouter
 
     router = VoiceRouter(threshold=0.7)
-    router.register("save file", [["AC_hotkey", {"keys": ["ctrl", "s"]}]])
-    router.register("close window", [["AC_close_window", {}]])
+    router.register("save file", [["AC_hotkey", {"key_code_list": ["ctrl", "s"]}]])
+    router.register("close window", [["AC_close_window", {"title_substring": "Notepad"}]])
 
     router.dispatch("save the file")     # 模糊比對 -> 執行儲存動作
 

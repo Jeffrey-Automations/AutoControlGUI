@@ -12,21 +12,26 @@ Two layers of checking:
    arguments as a list, except that a flow-control block command
    (``AC_loop``, ``AC_sleep`` ...) takes an object only.
 
-Diagnostics are returned in the LSP wire shape — the server hands
+A schema problem is marked on the action it is about. Diagnostics are
+returned in the LSP wire shape — the server hands
 them straight to ``textDocument/publishDiagnostics``.
 """
 from __future__ import annotations
 
 import json
-from typing import AbstractSet, Any, Dict, List, Optional
+import re
+from typing import AbstractSet, Any, Dict, List, Optional, Tuple
 
 from autocontrol_lsp.server.commands import (
     block_command_names, known_action_names,
 )
+from autocontrol_lsp.server.documents import range_of
 
 
 _SEVERITY_ERROR = 1
 _SEVERITY_WARNING = 2
+_DECODER = json.JSONDecoder()
+_SPACE = re.compile(r"[ \t\r\n]*")
 
 
 def diagnostics_for(text: str) -> List[Dict[str, Any]]:
@@ -34,38 +39,68 @@ def diagnostics_for(text: str) -> List[Dict[str, Any]]:
     try:
         data = json.loads(text or "")
     except json.JSONDecodeError as error:
-        return [_parse_error_diagnostic(error)]
-    return _schema_diagnostics(data)
+        return [_problem(text, (error.pos, error.pos + 1), _SEVERITY_ERROR, f"invalid JSON: {error.msg}")]
+    except RecursionError:
+        return [_problem(text, (0, 1), _SEVERITY_ERROR, "invalid JSON: nested too deeply")]
+    return _schema_diagnostics(text, data)
 
 
-def _parse_error_diagnostic(error: json.JSONDecodeError) -> Dict[str, Any]:
-    line = max(0, int(error.lineno) - 1)
-    column = max(0, int(error.colno) - 1)
-    return {
-        "range": {
-            "start": {"line": line, "character": column},
-            "end": {"line": line, "character": column + 1},
-        },
-        "severity": _SEVERITY_ERROR,
-        "source": "autocontrol-lsp",
-        "message": f"invalid JSON: {error.msg}",
-    }
+def _problem(text: str, span: Tuple[int, int], severity: int, message: str) -> Dict[str, Any]:
+    return {"range": range_of(text, *span), "severity": severity,
+            "source": "autocontrol-lsp", "message": message}
 
 
-def _schema_diagnostics(data: Any) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
+def _schema_diagnostics(text: str, data: Any) -> List[Dict[str, Any]]:
     actions = _unwrap(data)
     if actions is None:
-        out.append(_root_must_be_list_diagnostic())
-        return out
+        return [_problem(text, (0, 1), _SEVERITY_ERROR,
+                         "action file must be a JSON list of [name, params] entries")]
     known = set(known_action_names())
     blocks = block_command_names()
-    for index, entry in enumerate(actions):
-        problem = _check_entry(entry, known, blocks)
-        if problem is None:
-            continue
-        out.append(_diagnostic_for_entry(index, problem))
-    return out
+    problems = [(index, _check_entry(entry, known, blocks)) for index, entry in enumerate(actions)]
+    if not any(problem for _index, problem in problems):
+        return []
+    spans = _entry_spans(text)
+    return [_problem(text, spans[index], _SEVERITY_WARNING, f"action[{index}]: {problem}")
+            for index, problem in problems if problem]
+
+
+def _entry_spans(text: str) -> List[Tuple[int, int]]:
+    """Where each action of a file that parsed starts and ends in ``text``."""
+    at = _skip_space(text, 0)
+    if text[at] == "{":
+        at = _wrapped_list_at(text, at)
+    spans = []
+    at = _skip_space(text, at + 1)
+    while text[at] != "]":
+        end = _DECODER.raw_decode(text, at)[1]
+        spans.append((at, end))
+        at = _next_item(text, end)
+    return spans
+
+
+def _wrapped_list_at(text: str, at: int) -> int:
+    """Index of the value of ``auto_control`` in the object at ``at``; the last one counts."""
+    found = at
+    at = _skip_space(text, at + 1)
+    while text[at] != "}":
+        key, end = _DECODER.raw_decode(text, at)
+        at = _skip_space(text, _skip_space(text, end) + 1)
+        if key == "auto_control":
+            found = at
+        at = _next_item(text, _DECODER.raw_decode(text, at)[1])
+    return found
+
+
+def _next_item(text: str, end: int) -> int:
+    """Index of the item after the one that ended at ``end``, or of the closing bracket."""
+    at = _skip_space(text, end)
+    return _skip_space(text, at + 1) if text[at] == "," else at
+
+
+def _skip_space(text: str, at: int) -> int:
+    space = _SPACE.match(text, at)
+    return space.end() if space else at
 
 
 def _unwrap(data: Any) -> Optional[List[Any]]:
@@ -111,30 +146,6 @@ def _check_params(name: str, params: Any,
     if isinstance(params, (dict, list)):
         return None
     return "params must be an object (keyword arguments) or a list (positional)"
-
-
-def _diagnostic_for_entry(index: int, message: str) -> Dict[str, Any]:
-    return {
-        "range": {
-            "start": {"line": 0, "character": 0},
-            "end": {"line": 0, "character": 1},
-        },
-        "severity": _SEVERITY_WARNING,
-        "source": "autocontrol-lsp",
-        "message": f"action[{index}]: {message}",
-    }
-
-
-def _root_must_be_list_diagnostic() -> Dict[str, Any]:
-    return {
-        "range": {
-            "start": {"line": 0, "character": 0},
-            "end": {"line": 0, "character": 1},
-        },
-        "severity": _SEVERITY_ERROR,
-        "source": "autocontrol-lsp",
-        "message": "action file must be a JSON list of [name, params] entries",
-    }
 
 
 __all__ = ["diagnostics_for"]

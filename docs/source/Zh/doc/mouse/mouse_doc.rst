@@ -1,97 +1,79 @@
-========
-滑鼠控制
-========
-
-AutoControl 提供模擬滑鼠操作的功能，包括點擊、定位、捲動及拖曳操作。
-
-取得滑鼠按鍵表
-==============
-
-取得所有可用的滑鼠按鍵名稱：
-
-.. code-block:: python
-
-   from je_auto_control import mouse_table
-
-   print(mouse_table)
-
-.. tip::
-
-   完整的滑鼠按鍵列表請參考 :doc:`/API/special/mouse_keys`。
-
-按下與釋放
-==========
-
-按住滑鼠按鍵，延遲後釋放：
-
-.. code-block:: python
-
-   from time import sleep
-   from je_auto_control import press_mouse, release_mouse
-
-   press_mouse("mouse_right")
-   sleep(1)
-   release_mouse("mouse_right")
-
-點擊
+====
+滑鼠
 ====
 
-按下並立即釋放滑鼠按鍵：
-
 .. code-block:: python
 
-   from je_auto_control import click_mouse
+   import je_auto_control as ac
 
-   # 在目前位置右鍵點擊
-   click_mouse("mouse_right")
+   ac.set_mouse_position(500, 300)
+   ac.click_mouse("mouse_left")
+   ac.click_mouse("mouse_right", x=800, y=400)      # 先移動到該處
+   print(ac.get_mouse_position())
 
-   # 在指定座標左鍵點擊
-   click_mouse("mouse_left", x=500, y=300)
+座標從主螢幕的左上角算起。位在主螢幕左側或上方的螢幕，座標是負的。有小數的座標會取最接近的像素。
 
-   # 雙擊：在同一點連點兩下，間隔 60 毫秒
-   click_mouse("mouse_left", x=500, y=300, clicks=2, interval=0.06)
+按鍵
+====
 
-Windows 與 X11 依兩次點擊的時間差與位移判定雙擊，所以 ``interval`` 要小於系統的雙擊判定時間
-（Windows 預設 500 毫秒）。macOS 的應用程式讀的是事件上帶的點擊次數，所以在 macOS 上第 n 次點擊的
-點擊次數欄位（``kCGMouseEventClickState``）會設成 n；``interval`` 比系統的雙擊間隔還長時，每一下都當成
-單擊送出。
+``mouse_left``、``mouse_right`` 與 ``mouse_middle`` 在每個平台都能使用；Windows 與 X11 另有 ``mouse_x1`` 與 ``mouse_x2``。
+``ac.mouse_keys_table`` 有你這台電腦接受的名稱，:doc:`/API/special/mouse_keys` 列出每個平台。
 
-游標位置
+連點兩下
 ========
 
-取得及設定滑鼠游標位置：
+.. code-block:: python
+
+   ac.click_mouse("mouse_left", x=500, y=300, clicks=2, interval=0.06)
+
+Windows 與 X11 依兩次點擊的時間與距離判斷是否為連點，所以 ``interval`` 要小於系統的連點時間，Windows 預設是 500 毫秒。
+macOS 的程式則讀取事件裡的點擊次數；AutoControl 會填好它，而 ``interval`` 大於系統的連點時間時，每次點擊都算單擊。
+
+按住與拖曳
+==========
 
 .. code-block:: python
 
-   from je_auto_control import get_mouse_position, set_mouse_position
+   ac.press_mouse("mouse_left", x=200, y=200)
+   ac.set_mouse_position(600, 400)
+   ac.release_mouse("mouse_left")
 
-   # 取得目前位置
-   x, y = get_mouse_position()
-   print(f"滑鼠位置: ({x}, {y})")
+   ac.tween_drag((200, 200), (600, 400))                    # 相同的拖曳，逐步移動
+   ac.drag_path([(200, 200), (400, 250), (600, 400)])       # 經過多個點
 
-   # 移動滑鼠到 (100, 100)
-   set_mouse_position(100, 100)
+許多程式只接受逐步移動的拖曳，這時請用 ``tween_drag``。
 
 捲動
 ====
 
-捲動滑鼠滾輪：
-
 .. code-block:: python
 
-   from je_auto_control import mouse_scroll
+   ac.mouse_scroll(5)                    # 向上
+   ac.mouse_scroll(-5)                   # 向下
+   ac.mouse_scroll(-5, x=400, y=300)     # 指標先移到該處
 
-   # 向上捲動 5 格；負值向下
-   mouse_scroll(scroll_value=5)
-   mouse_scroll(scroll_value=-5)
+在 X11 與 Wayland 上，``scroll_direction`` 指定正數的方向：``"scroll_up"`` （預設）、``"scroll_down"``、``"scroll_left"`` 或
+``"scroll_right"``。
 
-每個平台都一樣：正值往上、負值往下。要在指定位置捲動就傳 ``x``／``y``：帶小數的
-座標會四捨五入到最近的像素，不是有限數值的座標會在游標移動之前丟出
+在 JSON 檔中
+============
+
+``AC_set_mouse_position``、``AC_click_mouse``、``AC_press_mouse``、``AC_release_mouse``、``AC_mouse_scroll`` 與
+``AC_get_mouse_position`` 使用相同的參數：
+
+.. code-block:: json
+
+   [["AC_click_mouse", {"mouse_keycode": "mouse_left", "x": 500, "y": 300}]]
+
+錯誤
+====
+
+按鍵名稱不存在時，拋出 ``AutoControlCantFindKeyException``。座標不是有限的數字時，在指標移動之前就拋出
 ``AutoControlMouseException``。
 
-.. note::
+另請參閱
+========
 
-   在 X11 與 Wayland 上，``scroll_direction`` 指定「正值」的方向：
-   ``"scroll_up"``\ （預設）、``"scroll_down"``、``"scroll_left"``、``"scroll_right"``。
-   預設值原本是 ``"scroll_down"``，所以 ``mouse_scroll(5)`` 在那裡往下、在 Windows 與
-   macOS 往上；要維持舊行為請明確傳 ``scroll_direction="scroll_down"``。
+- :doc:`/Zh/doc/image/image_doc` 點擊圖片，而不是座標。
+- :doc:`/Zh/doc/new_features/v4_features_doc` 有看起來像人操作的移動方式。
+- :doc:`/Zh/doc/background_desktop/background_desktop_doc` 不佔用你的指標就能點擊。

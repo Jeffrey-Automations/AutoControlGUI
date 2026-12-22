@@ -18,6 +18,9 @@ from je_auto_control.gui.adaptive.surfaces import EmptyState
 #: Dynamic property set on a view that already has an overlay, or that must not get one.
 NO_EMPTY_STATE = "_jeNoEmptyState"
 
+#: Pixels round the overlay's two lines and between them; the view's own frame already sets it apart.
+_SIDE_MARGIN, _END_MARGIN, _LINE_GAP = 8, 4, 4
+
 _MODEL_SIGNALS = ("rowsInserted", "rowsRemoved", "modelReset", "layoutChanged")
 
 
@@ -31,8 +34,13 @@ class _EmptyOverlay(QObject):
         self.state = EmptyState(message_key, hint_key, view.viewport())
         self.state.setObjectName("EmptyViewState")
         self.state.hint.setWordWrap(True)
+        layout = self.state.layout()
+        if layout is not None:
+            layout.setContentsMargins(_SIDE_MARGIN, _END_MARGIN, _SIDE_MARGIN, _END_MARGIN)
+            layout.setSpacing(_LINE_GAP)
         self.state.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         view.viewport().installEventFilter(self)
+        self.state.installEventFilter(self)
         self.refresh()
 
     def _alive(self) -> bool:
@@ -45,9 +53,13 @@ class _EmptyOverlay(QObject):
         return isValid(self._view) and isValid(self.state)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802  # reason: Qt override
-        """Re-place the overlay when the viewport resizes; notice a replaced model when it paints."""
+        """Re-place the overlay when the view resizes or its text changes; notice a replaced model as it paints."""
         if not self._alive():
             return False                    # nothing of the view is left to watch or pass on
+        if watched is self.state:
+            if event.type() == QEvent.Type.LayoutRequest:       # its text changed: another language
+                self.refresh()
+            return False
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Paint):
             if event.type() != QEvent.Type.Paint or self._view.model() is not self._model:
                 self.refresh()
@@ -63,11 +75,26 @@ class _EmptyOverlay(QObject):
             self._rewire(model)
         empty = model is None or model.rowCount() == 0
         if empty:
-            viewport = self._view.viewport()
-            height = min(self.state.sizeHint().height(), viewport.height())
-            self.state.setGeometry(0, max(0, (viewport.height() - height) // 2), viewport.width(), height)
+            empty = self._place()
         if self.state.isVisibleTo(self._view.viewport()) != empty:
             self.state.setVisible(empty)
+
+    def _place(self) -> bool:
+        """Centre as much of the overlay as fits whole: both lines, the message alone, or (``False``) nothing."""
+        viewport, state = self._view.viewport(), self.state
+        inner = viewport.width() - 2 * _SIDE_MARGIN
+        # In a narrow view the message wraps too, and its size hint only knows one line.
+        message = (max(state.message.heightForWidth(inner), state.message.sizeHint().height())
+                   + 2 * _END_MARGIN)
+        both = message + _LINE_GAP + max(state.hint.heightForWidth(inner), state.hint.minimumSizeHint().height())
+        with_hint = bool(state.hint.text()) and both <= viewport.height()
+        if state.hint.isVisibleTo(state) != with_hint:
+            state.hint.setVisible(with_hint)
+        height = both if with_hint else message
+        if height > viewport.height():
+            return False
+        state.setGeometry(0, (viewport.height() - height) // 2, viewport.width(), height)
+        return True
 
     def _model_changed(self, *_args: object) -> None:
         self.refresh()

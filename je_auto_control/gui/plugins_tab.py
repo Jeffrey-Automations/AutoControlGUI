@@ -42,6 +42,9 @@ def _load_work(path: str) -> Dict[str, Callable[..., Any]]:
 class PluginsTab(TranslatableMixin, QWidget):
     """Pick a directory of plugins, register their ``AC_*`` callables."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "_dir_input"}
+
     #: Checked against the active RBAC role when the page is shown.
     REQUIRED_COMMANDS = (_COMMAND,)
 

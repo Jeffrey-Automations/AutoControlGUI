@@ -29,7 +29,7 @@ class _MetricsHandler(http.server.BaseHTTPRequestHandler):
     timeout = 30.0
 
     def do_GET(self) -> None:  # noqa: N802 BaseHTTPRequestHandler protocol
-        if self.path not in ("/", "/metrics"):
+        if self.path.partition("?")[0] not in ("/", "/metrics"):
             self.send_error(404, "Not Found")
             return
         registry: MetricRegistry = getattr(

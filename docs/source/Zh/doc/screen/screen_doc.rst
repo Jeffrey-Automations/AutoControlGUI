@@ -1,66 +1,56 @@
-========
-螢幕操作
-========
-
-AutoControl 提供截圖與取得螢幕資訊的功能。
-
-截圖
+====
+畫面
 ====
 
-擷取目前螢幕畫面並儲存為檔案：
-
 .. code-block:: python
 
-   from je_auto_control import screenshot
+   import je_auto_control as ac
 
-   # 全螢幕截圖
-   screenshot("my_screenshot.png")
+   width, height = ac.screen_size()
+   ac.screenshot("screen.png")
+   ac.screenshot("part.png", screen_region=[100, 100, 500, 400])    # 左、上、右、下
+   red, green, blue = ac.get_pixel(500, 300)
 
-   # 擷取特定區域 [x1, y1, x2, y2]
-   screenshot("region.png", screen_region=[100, 100, 500, 400])
+``screenshot`` 也會傳回圖片，所以可以不給檔名。不指定 ``screen_region`` 時擷取主螢幕。
 
-``screen_region`` 用的是滑鼠座標。在 Windows 上它可以落在任何一個螢幕——位於
-主螢幕左側或上方的螢幕座標是負的，例如 ``screen_region=[-1920, 0, -1720, 100]``
-——回傳的影像一律是 ``x2 - x1`` 乘 ``y2 - y1``：區域超出桌面的部分是黑色，整個
-區域都不在任何螢幕上則丟出 ``AutoControlScreenException``。不帶
-``screen_region`` 時擷取主螢幕。
+區域使用的座標與滑鼠相同，在 Windows 上可以位於任何一個螢幕。圖片一定和區域一樣大：落在所有螢幕之外的部分是黑色。區域沒有碰到任何螢幕時，拋出
+``AutoControlScreenException``。
 
-Windows 的座標與 DPI
---------------------
-
-``import je_auto_control`` 會把行程設成 **per-monitor DPI 感知（v2）**；Windows
-版本太舊，或行程的感知已經被決定（嵌入的 host 程式、manifest）時，退回系統感知。
-per-monitor 的意思是每個螢幕都用自己的實體像素：一個 1920x1080 的螢幕，不論縮放
-設定是多少，對滑鼠、對 ``screenshot``、對視窗函式都是 1920 寬，擷取到的影像也
-不會被縮放。
-
-在此之前行程是\ *系統*\ 感知，縮放比例與主螢幕不同的螢幕會被 Windows 虛擬化：
-它看起來是實際大小的「主螢幕縮放 ÷ 該螢幕縮放」倍（主螢幕 100%、旁邊 125% 的
-1920x1080 螢幕會變成 1536x864），截到的是縮過的模糊影像。在這種螢幕上錄下的
-座標、從它裁出來的樣板影像，都是在虛擬化的空間裡取得的，必須重錄；距離該螢幕
-左上角 ``(dx, dy)`` 的點，現在位於 ``(dx, dy) × 該螢幕縮放 ÷ 主螢幕縮放``。
-主螢幕以及縮放與主螢幕相同的螢幕不受影響。
-
-螢幕尺寸
+等待畫面
 ========
 
-取得目前螢幕解析度：
+.. code-block:: python
+
+   ac.wait_until_screen_stable(timeout_s=10)
+   ac.wait_until_pixel_changes(x=500, y=300, timeout_s=10)
+   outcome = ac.wait_until_color(region=[100, 100, 200, 200], target_rgb=[0, 160, 0], timeout_s=10)
+   print(outcome.succeeded, outcome.reason)
+
+時間到時不會拋出錯誤，請檢查 ``succeeded``。
+
+多個螢幕
+========
 
 .. code-block:: python
 
-   from je_auto_control import screen_size
+   for monitor in ac.enumerate_monitors():
+       print(monitor)
 
-   width, height = screen_size()
-   print(f"螢幕解析度: {width} x {height}")
+在 Windows 上，匯入套件會讓程式能分別感知每個螢幕的 DPI：不論縮放比例是多少，每個螢幕都使用自己的實際像素，圖片也不會被縮放。用 0.0.228 或更早的版本，
+在有縮放的第二螢幕上製作的錄製內容與圖片，需要重新製作。
 
-取得像素顏色
+在 JSON 檔中
 ============
 
-取得指定座標的像素顏色：
+.. code-block:: json
 
-.. code-block:: python
+   [
+     ["AC_screenshot", {"file_path": "part.png", "screen_region": [100, 100, 500, 400]}],
+     ["AC_wait_pixel", {"x": 500, "y": 300, "rgb": [0, 160, 0], "timeout": 10}]
+   ]
 
-   from je_auto_control import get_pixel
+另請參閱
+========
 
-   color = get_pixel(500, 300)
-   print(f"(500, 300) 的像素顏色: {color}")
+- :doc:`/Zh/doc/image/image_doc` 與 :doc:`/Zh/doc/ocr_backends/ocr_backends_doc` 在圖片中尋找東西。
+- :doc:`/Zh/doc/new_features/v136_features_doc` 計算跨螢幕的位置。

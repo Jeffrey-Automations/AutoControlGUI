@@ -1,6 +1,6 @@
-===================================================
-New Features (2026-06-19) — Unattended Reliability
-===================================================
+==================================================
+Two-factor codes, file dialogs and locked sessions
+==================================================
 
 Three practitioner-pain fixes for unattended and login automation: mint
 2FA codes, drive native file dialogs, and refuse to act on a locked

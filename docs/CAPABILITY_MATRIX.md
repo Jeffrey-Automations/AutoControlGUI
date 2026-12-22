@@ -39,7 +39,7 @@ This matrix records the **stability tier** and **verification level** of every m
 ### Linux X11 (`x11-verification` CI)
 - Verified against a real **Xvfb** server and **openbox** window manager using independent ground-truth tools (`xev`, ImageMagick `import`, `xdotool`, `xdpyinfo`, `xwininfo`, `xprop`) over both 1-monitor and 2-monitor layouts.
 - Asserts that XTest-injected events arrive with `synthetic NO` (whereas `post_key_to_window` / `post_click_to_window` intentionally send `XSendEvent` `synthetic YES` traffic).
-- Window rectangles report the full frame (border + title bar, matching Win32 `GetWindowRect`), moves use `_NET_MOVERESIZE_WINDOW` for reparenting window managers, `get_pixel` decodes 15/16-bit RGB555/RGB565 visuals alongside 24/32-bit BGR(X), and X11 hotkey grabs detect async `BadAccess` via `CatchError` + `disp.sync()`.
+- Window rectangles report the full frame (border + title bar, matching Win32 `GetWindowRect`), moves use `_NET_MOVERESIZE_WINDOW` for reparenting window managers, window layouts, snapping and per-window capture go through the same backend, `get_pixel` decodes 15/16-bit RGB555/RGB565 visuals alongside 24/32-bit BGR(X), `write` takes each character's key and modifiers from the server's keymap (and lends an unused keycode to characters no key has), and a hotkey another client holds is refused with its partial grabs released. CI checks these against real X servers: US, German and French keymaps, 24-, 16- and 15-bit visuals (`docker/x11_input_verify.py`).
 - Plain `import je_auto_control` defers opening X displays, resolving server keycodes, starting the RECORD listener, and selecting `uinput` until actually used.
 
 ### Linux Wayland (`wayland-verification` & `ei-lifecycle` CI)
@@ -60,7 +60,7 @@ This matrix records the **stability tier** and **verification level** of every m
 
 ### ARM64 (`ubuntu-22.04-arm`, `macos-15`, `windows-11-arm`)
 - Linux ARM64 and Apple Silicon macOS pass the smoke matrix.
-- On **Windows ARM64**, `opencv-python >= 5.1.0.95` ships a `win_arm64` wheel so image matching works natively; `cryptography` has no `win_arm64` wheel at AutoControl's security floor (`>= 50.0.0`), so vault/encryption/signing features raise a clear missing-wheel error.
+- On **Windows ARM64**, `opencv-python >= 5.1.0.95` and `cryptography >= 51.0.0` ship `win_arm64` wheels, so image matching and the vault/encryption/signing features install like on x64; the smoke matrix runs both. The `webrtc` extra installs as well, with a pure-Python CRC32C.
 
 ---
 

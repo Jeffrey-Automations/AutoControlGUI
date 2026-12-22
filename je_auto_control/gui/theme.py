@@ -12,6 +12,9 @@ from typing import Any, Dict, Optional
 
 FONT_FAMILY = ('"Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Helvetica Neue", '
                '"Noto Sans", "Microsoft JhengHei UI", "PingFang TC", "Noto Sans CJK TC", sans-serif')
+#: Action lists, results and logs, where columns and brackets have to line up.
+CODE_FAMILY = ('"Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Noto Sans Mono", '
+               '"Microsoft JhengHei UI", "PingFang TC", "Noto Sans CJK TC", monospace')
 
 
 @dataclass(frozen=True)
@@ -31,23 +34,29 @@ class ThemeTokens:
     selection: str
     hover: str
     danger: str
+    danger_text: str = "#ffffff"
     success: str = "#3fb950"
     warning: str = "#d29922"
-    radius: int = 6
-    radius_large: int = 10
+    radius: int = 4
+    radius_large: int = 6
     spacing: int = 8
     font_family: str = FONT_FAMILY
+    code_family: str = CODE_FAMILY
 
 
+# Graphite with a teal accent: red is kept for what is recording, running or
+# wrong, so nothing else on screen may come near it.
 DARK = ThemeTokens(
-    name="dark", window="#16181d", surface="#1d2026", surface_raised="#262a32", border="#343944",
-    text="#e7e9ee", text_muted="#9aa1ae", accent="#5b9dff", accent_hover="#7ab0ff", accent_text="#0c1220",
-    selection="#2c4470", hover="#2b303a", danger="#ff6b6b", success="#3fb950", warning="#e3b341",
+    name="dark", window="#15191a", surface="#1c2223", surface_raised="#263032", border="#354143",
+    text="#e6ebea", text_muted="#98a6a5", accent="#4fc3b5", accent_hover="#74d4c8", accent_text="#06201c",
+    selection="#1f4a46", hover="#2a3536", danger="#ff7b72", danger_text="#2b0b08",
+    success="#8bcf7a", warning="#e6b450",
 )
 LIGHT = ThemeTokens(
-    name="light", window="#f4f5f8", surface="#ffffff", surface_raised="#eceef3", border="#d3d7df",
-    text="#1c2029", text_muted="#5f6775", accent="#2563eb", accent_hover="#1d4fd0", accent_text="#ffffff",
-    selection="#d4e2ff", hover="#e6e9f0", danger="#c62828", success="#1a7f37", warning="#9a6700",
+    name="light", window="#eff2f1", surface="#ffffff", surface_raised="#e4e9e8", border="#c9d1d0",
+    text="#182120", text_muted="#546361", accent="#0a766a", accent_hover="#085f55", accent_text="#ffffff",
+    selection="#c9e9e4", hover="#e0e7e5", danger="#b3261e", danger_text="#ffffff",
+    success="#2e7d32", warning="#8a5a00",
 )
 THEMES: Dict[str, ThemeTokens] = {DARK.name: DARK, LIGHT.name: LIGHT}
 DEFAULT_THEME = DARK.name
@@ -113,6 +122,8 @@ QPushButton:pressed, QToolButton:pressed {{ background-color: {selection}; }}
 QPushButton:default {{ background-color: {accent}; color: {accent_text}; border-color: {accent}; }}
 QPushButton:default:hover {{ background-color: {accent_hover}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {text_muted}; background-color: {window}; }}
+QLineEdit QToolButton {{ padding: 0; min-height: 0; border: 0; background: transparent; }}
+QLineEdit QToolButton:hover {{ background-color: {hover}; }}
 QTabBar QToolButton {{ padding: 0; min-height: 0; border-radius: {small}px; }}
 
 QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateTimeEdit, QTimeEdit {{
@@ -142,6 +153,12 @@ QGroupBox::title {{ subcontrol-origin: padding; subcontrol-position: top left; l
 QGroupBox QLabel, QGroupBox QCheckBox, QGroupBox QRadioButton, QGroupBox QPushButton,
 QGroupBox QLineEdit, QGroupBox QComboBox, QGroupBox QAbstractItemView {{ font-weight: normal; }}
 QFrame[role="card"] {{ background-color: {surface}; border: 1px solid {border}; border-radius: {radius_large}px; }}
+QFrame[role="card"] QAbstractItemView, QGroupBox QAbstractItemView, QFrame[role="card"] QTextEdit,
+QGroupBox QTextEdit, QFrame[role="card"] QPlainTextEdit, QGroupBox QPlainTextEdit {{
+    background-color: {window}; alternate-background-color: {surface}; border-color: transparent; }}
+QFrame[role="card"] QTextEdit:focus, QGroupBox QTextEdit:focus, QFrame[role="card"] QPlainTextEdit:focus,
+QGroupBox QPlainTextEdit:focus {{ border-color: {accent}; }}
+QTextEdit[role="code"], QPlainTextEdit[role="code"] {{ font-family: {code_family}; }}
 QWidget[role="bare"] {{ background: transparent; }}
 QLabel[role="pageTitle"] {{ font-weight: 600; color: {text}; }}
 QLabel[role="pageSubtitle"], QLabel[role="hint"] {{ color: {text_muted}; }}
@@ -176,15 +193,42 @@ QProgressBar {{ background-color: {surface_raised}; border: 0; border-radius: {s
 QProgressBar::chunk {{ background-color: {accent}; border-radius: {small}px; }}
 QStatusBar {{ background-color: {window}; border-top: 1px solid {border}; color: {text_muted}; }}
 
+#CommandBar {{ background-color: {window}; border-bottom: 1px solid {border}; }}
+#CommandBar QPushButton {{ background-color: transparent; border-color: transparent; padding: {half}px 12px; }}
+#CommandBar QPushButton:hover {{ background-color: {hover}; }}
+#CommandBar QPushButton:pressed {{ background-color: {selection}; }}
+#CommandBar QPushButton:focus {{ border-color: {accent}; }}
+#CommandBar QPushButton[role="primary"] {{ background-color: {accent}; border-color: {accent}; font-weight: 600; }}
+#CommandBar QPushButton[role="primary"]:hover {{ background-color: {accent_hover}; }}
+#CommandBar QPushButton[role="primary"]:focus {{ border-color: {text}; }}
+#RunLight {{ background: transparent; color: {text_muted}; }}
+#RunLight[lit="true"] {{ color: {danger}; }}
+#RunStatus {{ background: transparent; }}
+QPushButton#StopButton {{ background-color: {danger}; color: {danger_text}; border-color: {danger};
+    font-weight: 600; padding: 2px 12px; }}
+QPushButton#StopButton:hover, QPushButton#StopButton:focus {{ border-color: {text}; }}
+QPushButton#StopButton:disabled {{ background-color: transparent; color: {text_muted}; border-color: {border};
+    font-weight: 400; }}
+QLabel#StatusLamp {{ color: {text_muted}; }}
+QLabel#StatusLamp[state="running"], QLabel#StatusLamp[state="live"] {{ color: {success}; font-weight: 600; }}
+QLabel#StatusLamp[state="starting"], QLabel#StatusLamp[state="connecting"] {{ color: {warning}; }}
+QLabel#StatusLamp[state="error"] {{ color: {danger}; font-weight: 600; }}
+#CommandPalette {{ background-color: {surface}; border: 1px solid {accent}; }}
+#CommandPalette QListWidget {{ border: 0; }}
+#CommandPalette QLineEdit {{ background-color: {window}; padding: {spacing}px; }}
+QPushButton#HomeLink {{ background: transparent; border: 1px solid transparent; text-align: left;
+    padding: {half}px {half}px; }}
+QPushButton#HomeLink:hover {{ background-color: {hover}; }}
+QPushButton#HomeLink:focus {{ border-color: {accent}; }}
 #FeatureHome {{ background-color: {window}; }}
 #FeatureHomeBrand {{ font-weight: 600; color: {text}; }}
 #FeatureHomeSearch {{ background-color: {surface}; padding: {half}px {spacing}px; min-width: 200px; }}
 #FeatureHomeEmpty {{ color: {text_muted}; padding: {wide}px; }}
-#FeatureCard QPushButton#FeatureTile {{ background-color: {window}; border: 1px solid {border};
-    border-radius: {radius_large}px; padding: {half}px {wide}px; }}
-#FeatureCard QPushButton#FeatureTile:hover {{ background-color: {hover}; border-color: {accent}; }}
+#FeatureCard QPushButton#FeatureTile {{ background: transparent; border: 1px solid transparent; text-align: left;
+    padding: {half}px {half}px; }}
+#FeatureCard QPushButton#FeatureTile:hover {{ background-color: {hover}; }}
 #FeatureCard QPushButton#FeatureTile:focus {{ border-color: {accent}; }}
-#FeatureCard QPushButton#FeatureTile[open="true"] {{ border-color: {accent}; color: {accent}; font-weight: 600; }}
+#FeatureCard QPushButton#FeatureTile[open="true"] {{ color: {accent}; font-weight: 600; }}
 QToolButton#WorkspaceCornerButton {{ background: transparent; border: 0; border-radius: {radius}px;
     padding: {half}px; margin: 0 {half}px; }}
 QToolButton#WorkspaceCornerButton:hover {{ background-color: {hover}; }}

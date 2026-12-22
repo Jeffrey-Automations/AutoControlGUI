@@ -26,8 +26,8 @@ Headless API
     from je_auto_control import grade_contrast, dominant_pair, region_contrast
 
     # If you already know the colours:
-    grade_contrast((90, 90, 90), (255, 255, 255))
-    # {'ratio': 3.9, 'aa': False, 'aaa': False, 'aa_large': True, ...}
+    grade_contrast((120, 120, 120), (255, 255, 255))
+    # {'ratio': 4.415, 'aa': False, 'aaa': False, 'aa_large': True, ...}
 
     # If you only have a region of the screen, sample and grade it:
     report = region_contrast(region=[x, y, w, h])

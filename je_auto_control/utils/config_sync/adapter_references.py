@@ -17,7 +17,7 @@ from je_auto_control.utils.secrets_scan.secrets_scan import is_secret_key, scan_
 
 _TAG = '$autocontrol_ref'
 _NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]{0,127}')
-_VARIABLE = re.compile(r'\$\{[A-Za-z_][\w.]*\}')
+_VARIABLE = re.compile(r'\$\{[^\W\d][\w.]*\}')
 _SECRET = re.compile(r'\$\{secrets\.([A-Za-z_][A-Za-z0-9_.]*)\}')
 _REFERENCE_FIELDS = {'secret_env', 'api_key_env', 'secret_name', 'vault_name'}
 _LOCAL_FIELDS = {'device_id', 'device_index', 'device_serial', 'serial', 'udid', 'android_serial', 'ios_udid',

@@ -104,15 +104,25 @@ def read_workbook(path: str, sheet: str = "") -> List[Dict[str, Any]]:
         filename=existing, read_only=True, data_only=True))
     try:
         with _as_action_errors(f"cannot read workbook {path}"):
-            worksheet = workbook[sheet] if sheet else workbook.active
-            rows_iter = worksheet.iter_rows(values_only=True)
-            header = next(rows_iter, None)
-            if header is None:
-                return []
-            keys = [str(cell) for cell in header]
-            return [dict(zip(keys, values)) for values in rows_iter]
+            return sheet_rows(workbook[sheet] if sheet else workbook.active)
     finally:
         workbook.close()
+
+
+def sheet_rows(worksheet: Any) -> List[Dict[str, Any]]:
+    """A read-only worksheet's rows as dicts; the first row supplies the keys.
+
+    The size a file declares for a sheet is only a hint, and some programs
+    leave ``A1`` there: read by it, a full sheet came back empty.
+    """
+    worksheet.reset_dimensions()
+    rows_iter = worksheet.iter_rows(values_only=True)
+    header = next(rows_iter, None)
+    if header is None:
+        return []
+    keys = [str(cell) for cell in header]
+    # Without a declared size a row ends at its last cell; the rest are empty.
+    return [dict(zip(keys, (*values, *([None] * (len(keys) - len(values)))))) for values in rows_iter]
 
 
 def write_workbook(path: str, rows: List[Dict[str, Any]],
@@ -132,24 +142,26 @@ def write_workbook(path: str, rows: List[Dict[str, Any]],
         # Keys missing from the first row were dropped from every row.
         keys = list(dict.fromkeys(key for row in rows for key in row))
         with _as_action_errors(f"cannot write workbook {path}"):
-            _append_as_data(worksheet, keys)
-            for row in rows:
-                _append_as_data(worksheet, [row.get(key) for key in keys])
+            _append_as_data(worksheet, 1, keys)
+            for number, row in enumerate(rows, 2):
+                _append_as_data(worksheet, number, [row.get(key) for key in keys])
     target = Path(path).expanduser()
     workbook.save(str(target))
     return str(target.resolve())
 
 
-def _append_as_data(worksheet: Any, values: List[Any]) -> None:
-    """Append a row, keeping strings that look like formulas as text.
+def _append_as_data(worksheet: Any, number: int, values: List[Any]) -> None:
+    """Append row ``number``, keeping strings that look like formulas as text.
 
     openpyxl turns any string starting with "=" into a formula, so a scraped
     value such as ``=HYPERLINK(...)`` or ``=cmd|...`` ran in the spreadsheet.
     """
     worksheet.append(values)
-    for cell in worksheet[worksheet.max_row]:
-        if cell.data_type == "f":
-            cell.data_type = "s"
+    # ``worksheet.max_row`` looks at every cell written so far: per row, that
+    # made 4000 rows take 9 s.
+    for column, value in enumerate(values, 1):
+        if isinstance(value, str) and value.startswith("="):
+            worksheet.cell(number, column).data_type = "s"
 
 
 # --- Word (.docx) ---------------------------------------------------------

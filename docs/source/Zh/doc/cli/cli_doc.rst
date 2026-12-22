@@ -1,141 +1,140 @@
-============
-命令列介面
-============
-
-AutoControl 可以直接從命令列執行自動化腳本。
-
-子命令 ``python -m je_auto_control.cli run script.json`` 可加上 ``--var name=value``
-與 ``--dry-run``。每次呼叫都有獨立變數範圍，不論是否傳入 ``--var``；種子與動作寫入的
-變數在成功或出錯後都會捨棄，包含在同一個 Python 行程中重複呼叫與預演。
-
-擷取與查閱動作日誌
-==================
+======
+命令列
+======
 
 .. code-block:: bash
 
-   python -m je_auto_control.cli run script.json --journal run.jsonl --journal-run-id example
-   python -m je_auto_control.cli journal run.jsonl --run-id example --limit 100
+   je_auto_control run flow.json
 
-``run --journal PATH`` 附加結構化生命週期快照，保留原有 stdout 紀錄與動作失敗的退出碼，
-也支援 ``--dry-run`` 與 ``--var``。未傳入 ``--journal-run-id ID`` 時會產生新的 run ID；
-該選項必須搭配 ``--journal``。此操作不會自動建立 history 列或資料庫。
+電腦的指令稿資料夾不在 ``PATH`` 時，``python -m je_auto_control.cli`` 是同一個程式。每個子指令都可以用 ``--help`` 查看說明。
 
-``journal PATH`` 驗證整份檔案，再以 JSON 陣列按附加順序輸出遮罩後的快照。
-``--run-id`` 篩選指定執行；``--limit`` 在篩選後限制輸出筆數，允許 1–10,000，預設 100。
-驗證仍會讀取整份檔案。開始與結束快照分開呈現，未完成項目不會被推定成功。
-檔案不存在時回傳空陣列且不建立檔案；已提交的資料損壞時在任何 JSON 輸出前報錯。
-查閱會再次套用日誌遮罩規則，不修改來源檔。兩個入口皆沿用既有的允許根目錄檢查；
-預設範圍以外的位置可透過 ``AUTOCONTROL_ALLOWED_PATH_ROOTS`` 設定。
+.. list-table::
+   :header-rows: 1
+   :widths: 26 74
 
-明確記錄手動執行歷史
-------------------------
+   * - 子指令
+     - 作用
+   * - ``run``
+     - 執行流程
+   * - ``validate``、``lint``
+     - 不執行流程，只檢查指令名稱。兩者相同。
+   * - ``fmt``
+     - 用標準縮排重寫流程；``--check`` 只回報
+   * - ``list-commands``
+     - 列出 ``AC_*`` 指令；``--filter window`` 縮小範圍，``--json`` 輸出 JSON
+   * - ``record``
+     - 把滑鼠與鍵盤操作錄製成流程
+   * - ``codegen``
+     - 把流程變成 pytest、Python 或 Robot Framework 的測試
+   * - ``journal``
+     - 顯示一次有記錄的執行做了什麼
+   * - ``start-server``、``start-rest``
+     - 啟動供其他程式使用的伺服器
+   * - ``users``
+     - 管理伺服器的使用者
+   * - ``agent-task``
+     - 操作代理服務，請看 :doc:`/Zh/doc/ai_agents/ai_agents_doc`
+   * - ``failure-bundle``
+     - 把紀錄檔、截圖與診斷資料打包成 ZIP 檔，並移除機密
+   * - ``list-jobs``
+     - 列出它自己行程中的排程工作，所以只有從 Python 呼叫時才有用
+   * - ``version``
+     - 顯示版本
 
-.. code-block:: bash
+子指令成功時結束碼是 0，失敗時是 1，所以可以用在指令稿與 CI 中。
 
-   python -m je_auto_control.cli run script.json --history
-   python -m je_auto_control.cli run script.json --history --history-db history.sqlite --journal run.jsonl
-   python -m je_auto_control.cli run script.json --history --dry-run
-
-``--history`` 在預設 Run History store 建立手動擁有者。``--history-db PATH``
-必須搭配該旗標，沿用允許根目錄檢查，離開時關閉 custom store，不會切換 GUI 的預設 store。
-既有或巢狀 journal 擷取會連結到此擁有者；原本 stdout 紀錄、變數範圍與失敗 exit code
-保持不變。executor 記錄的失敗，以及傳遞出的錯誤／取消，會結算為 ``error``。
-預覽使用 ``cli.preview``，實際執行使用 ``cli.run``；沒有選用 history 時，包含僅使用
-journal 的情況，都不會開啟 history 資料庫。
-
-執行單一動作檔案
-================
-
-.. code-block:: bash
-
-   python -m je_auto_control --execute_file "path/to/actions.json"
-
-   # 簡寫
-   python -m je_auto_control -e "path/to/actions.json"
-
-執行資料夾內所有檔案
-====================
-
-.. code-block:: bash
-
-   python -m je_auto_control --execute_dir "path/to/action_files/"
-
-   # 簡寫
-   python -m je_auto_control -d "path/to/action_files/"
-
-資料夾（含子資料夾）裡每個 ``.json`` 檔都會執行，依路徑排序；指向資料夾外的連結不會跟進。
-
-直接執行 JSON 字串
-==================
-
-.. code-block:: bash
-
-   python -m je_auto_control --execute_str '[["AC_screenshot", {"file_path": "test.png"}]]'
-
-放行動作檔要載入的套件
-======================
-
-``AC_add_package_to_executor`` 與 ``AC_add_package_to_callback_executor`` 會拒絕沒有被放行的套件。
-從命令列放行的方式有兩種：環境變數 ``JE_AUTOCONTROL_ALLOWED_PACKAGES``\ （以逗號分隔的套件名稱，含子模組），
-對上面的旗標、``start-server``、``start-rest`` 與 MCP server 等所有入口都適用；以及 ``je_auto_control run``
-的 ``--allow-package NAME``\ （可重複），只對該次執行有效。
-
-.. code-block:: bash
-
-   JE_AUTOCONTROL_ALLOWED_PACKAGES=time,my_plugins python -m je_auto_control -e "path/to/actions.json"
-
-   python -m je_auto_control.cli run script.json --allow-package time --allow-package my_plugins
-
-建立專案範本
-============
-
-.. code-block:: bash
-
-   python -m je_auto_control --create_project "path/to/my_project"
-
-   # 簡寫
-   python -m je_auto_control -c "path/to/my_project"
-
-啟動 GUI
+執行流程
 ========
 
 .. code-block:: bash
 
-   python -m je_auto_control
+   je_auto_control run flow.json --dry-run                          # 只顯示步驟，不做任何事
+   je_auto_control run flow.json --var count=10 --var name=Ann
+   je_auto_control run flow.json --allow-package time --allow-package my_plugins
 
-.. note::
+``--var`` 的值會盡可能當作 JSON 讀取，所以上面的 ``count`` 是數字。每次執行都有自己的變數，結束後就會清除。
 
-   啟動 GUI 需要安裝 ``[gui]`` 額外套件：
-   ``pip install je_auto_control[gui]``
+``--allow-package`` 指定流程可以載入的 Python 套件，請看 :doc:`/Zh/doc/keyword_and_executor/keyword_and_executor_doc`。
 
-啟動 TCP socket 伺服器
-======================
+每個步驟的結果都會顯示出來。有步驟失敗時，結束碼是 1。
+
+留下執行紀錄
+============
 
 .. code-block:: bash
 
-   python -m je_auto_control.cli start-server --host 127.0.0.1 --port 9938
+   je_auto_control run flow.json --history                          # 寫入視窗顯示的執行歷史
+   je_auto_control run flow.json --journal run.jsonl                # 把每個步驟寫入檔案
+   je_auto_control journal run.jsonl --limit 100
 
-客戶端每條連線都必須先送 ``AUTH <token>``。token 依序取 ``--token``、
-``$JE_AUTOCONTROL_SOCKET_TOKEN``，都沒有則隨機產生；它以僅擁有者可讀的方式寫入
-``--token-file``（預設 ``~/.je_auto_control/socket_server_<port>.token``），指令會印出
-這個路徑，伺服器停止時刪除檔案。RBAC 下只接受使用者 token，也不寫檔。``--no-auth``
-恢復不驗證的協定，並記錄一則警告：任何連得到伺服器的程序都能執行任何指令。握手與
-限制見 Socket 伺服器說明。
+``--history-db PATH`` 把歷史寫到另一個檔案。``--journal-run-id ID`` 替日誌中的這次執行取名，``journal --run-id ID`` 只顯示那次執行。
 
-管理 RBAC 使用者
+步驟開始與結束時，日誌各有一筆，所以只有一筆的步驟沒有做完。已知的機密在寫入時與讀取時都會遮住。檔案不存在時得到空的清單，檔案損壞時得到錯誤。
+
+這兩個檔案都必須位於允許的資料夾：目前的資料夾、你的家目錄或暫存資料夾。要使用其他資料夾，請設定 ``AUTOCONTROL_ALLOWED_PATH_ROOTS``。
+
+錄製與產生程式碼
 ================
 
 .. code-block:: bash
 
-   python -m je_auto_control.cli users --users users.json add alice --role admin
-   python -m je_auto_control.cli users --users users.json list
-   python -m je_auto_control.cli users --users users.json set-role bob operator
-   python -m je_auto_control.cli users --users users.json rotate-token bob
-   python -m je_auto_control.cli users --users users.json remove bob
+   je_auto_control record flow.json --duration 10
+   je_auto_control codegen flow.json --target pytest -o test_flow.py
+   je_auto_control codegen flow.json --target robot -o flow.robot
 
-RBAC 啟用時 REST API 與 MCP server 的使用者（見維運層章節的「角色」）。``--users`` 指定
-存放檔，預設取自 ``JE_AUTOCONTROL_RBAC_USERS``；``--json``\ （放在子指令之前）以 JSON
-輸出結果。``add``\ （``--role viewer|operator|admin``、``--name``、``--tag``）與
-``rotate-token`` 只印出 token 一次——它不會被存下來，之後無法再顯示。最後一位 admin
-不能被移除或降級；``remove`` 找不到使用者時結束碼為 1。
-``python -m je_auto_control.utils.rbac`` 接受相同的參數，只是不需要開頭的 ``users``。
+不加 ``--duration`` 時，按 Enter 停止錄製。``codegen --failure-bundle`` 會讓產生的測試在失敗時存下診斷檔案。
+
+啟動伺服器
+==========
+
+.. code-block:: bash
+
+   je_auto_control start-rest --port 9939
+   je_auto_control start-server --port 9938
+
+兩者都只接受這台電腦的連線，並顯示存放權杖的檔案路徑：``~/.je_auto_control/rest_server_<port>.token`` 與
+``socket_server_<port>.token``。只有你的帳號能讀取，伺服器停止時會刪除。
+
+.. code-block:: bash
+
+   curl -H "Authorization: Bearer $(cat ~/.je_auto_control/rest_server_9939.token)" \
+        -H "Content-Type: application/json" \
+        -d '{"actions": [["AC_screen_size"]]}' http://127.0.0.1:9939/execute
+
+用瀏覽器時，開啟 ``http://127.0.0.1:9939/dashboard``；``/docs`` 列出所有端點。socket 伺服器請看
+:doc:`/Zh/doc/socket_driver/socket_driver_doc`。
+
+要自己決定權杖，請用 ``--token`` 或環境變數：REST 是 ``AC_TOKEN``，socket 伺服器是 ``JE_AUTOCONTROL_SOCKET_TOKEN``。``--token-file`` 可更改檔案路徑。
+
+按 Ctrl+C 或要求程式結束，都會停止伺服器。已被其他伺服器使用的連接埠會被拒絕。
+
+使用者
+======
+
+.. code-block:: bash
+
+   export JE_AUTOCONTROL_RBAC_USERS=users.json
+   je_auto_control users add alice --role admin
+   je_auto_control users add bob --role operator
+   je_auto_control users list
+   je_auto_control users set-role bob viewer
+   je_auto_control users rotate-token bob
+   je_auto_control users remove bob
+
+``add`` 與 ``rotate-token`` 只顯示一次權杖。設定這個變數後，伺服器只接受這些使用者的權杖，每位使用者能做的事由角色決定：``viewer``、``operator`` 或
+``admin``。最後一位管理員無法移除。請看 :doc:`/Zh/doc/operations_layer/operations_layer_doc`。
+
+舊式旗標
+========
+
+``python -m je_auto_control`` 用旗標執行流程。它有一項子指令沒有的功能，就是建立專案：
+
+.. code-block:: bash
+
+   python -m je_auto_control --create_project path/to/project
+   python -m je_auto_control --execute_file flow.json
+   python -m je_auto_control --execute_dir flows/          # 每個 .json 檔，包含子資料夾，依名稱排序
+   python -m je_auto_control --execute_str '[["AC_screen_size"]]'
+
+它一定要有旗標，否則會以錯誤結束。它不會開啟視窗；開啟視窗請用
+``python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"``。

@@ -22,6 +22,7 @@ from je_auto_control.utils.agent.backends.base import (
     compact_history, final_answer, image_block, needs_compaction, offered_tool_names,
     require_offered, summarise_steps,
 )
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS, incomplete_reason
 
 
 _DEFAULT_MODEL = "claude-opus-4-7"
@@ -41,7 +42,7 @@ class AnthropicAgentBackend(AgentBackend):
                  client: Optional[Any] = None,
                  api_key: Optional[str] = None,
                  model: str = _DEFAULT_MODEL,
-                 max_tokens: int = 1024,
+                 max_tokens: int = MAX_REPLY_TOKENS,
                  system_prompt_builder: Optional[Any] = None) -> None:
         if not tools:
             raise AgentBackendError(
@@ -221,15 +222,14 @@ def _attr(block: Any, name: str) -> Any:
     return getattr(block, name, None)
 
 
-_TRUNCATION_STOP_REASONS = frozenset({"max_tokens", "refusal"})
 #: The longest tool result kept in the conversation.
 _MAX_RESULT_CHARS = 4000
 
 
 def _raise_if_truncated(response: Any) -> None:
     """Reject an incomplete turn instead of treating it as a final answer."""
-    stop_reason = _attr(response, "stop_reason")
-    if stop_reason in _TRUNCATION_STOP_REASONS:
+    stop_reason = incomplete_reason(response)
+    if stop_reason is not None:
         raise AgentBackendError(
             f"anthropic response was incomplete (stop_reason={stop_reason!r})",
         )

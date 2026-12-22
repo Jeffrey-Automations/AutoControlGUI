@@ -137,6 +137,9 @@ def test_bdd_register_pytest_bdd_steps_wires_every_step():
     assert "AutoControl is ready" in given_calls
     assert any("I type" in tpl for tpl in when_calls)
     assert any("I see image" in tpl for tpl in then_calls)
+    # pytest-bdd defines a step in the module this many levels up: the caller's.
+    calls = [*mock_module.given.call_args_list, *mock_module.when.call_args_list, *mock_module.then.call_args_list]
+    assert {call.kwargs.get("stacklevel") for call in calls} == {2}
 
 
 def test_bdd_register_behave_steps_noop_without_behave():

@@ -52,6 +52,20 @@ def _default_setter(widget: QWidget) -> str:
     return "setText"
 
 
+def caption(text: str) -> str:
+    """``text`` for a button, a menu or a box title, where a lone ``&`` would underline the next letter."""
+    return text.replace("&", "&&")
+
+
+def _as_shown(widget: QWidget, setter: str, text: str) -> str:
+    """``text`` the way ``widget`` has to be given it."""
+    if isinstance(widget, QLabel) and widget.property("role") == "sectionTitle":
+        return text.rstrip(" :\uff1a")          # some titles share the text of the label in front of a field
+    if isinstance(widget, QGroupBox) and setter == "setTitle":
+        return caption(text.rstrip(" :\uff1a"))
+    return caption(text) if isinstance(widget, QAbstractButton) and setter == "setText" else text
+
+
 class TranslatableMixin:
     """Provides ``_tr(...)`` / ``retranslate()`` for a widget-building class."""
 
@@ -64,8 +78,7 @@ class TranslatableMixin:
         if not hasattr(self, "_tr_registry"):
             self._tr_init()
         resolved = setter or _default_setter(widget)
-        translated = language_wrapper.translate(key, key)
-        getattr(widget, resolved)(translated)
+        getattr(widget, resolved)(_as_shown(widget, resolved, language_wrapper.translate(key, key)))
         # None stands for ``self``: see the module docstring.
         self._tr_registry.append((None if widget is self else widget, key, resolved))
         return widget
@@ -103,7 +116,8 @@ class TranslatableMixin:
         for widget, key, setter in getattr(self, "_tr_registry", []):
             target = self if widget is None else widget
             try:
-                getattr(target, setter)(language_wrapper.translate(key, key))
+                if isinstance(target, QWidget):
+                    getattr(target, setter)(_as_shown(target, setter, language_wrapper.translate(key, key)))
             except RuntimeError:
                 # Widget destroyed; leave it for a future cleanup pass.
                 continue

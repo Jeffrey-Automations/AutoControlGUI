@@ -724,7 +724,7 @@ def AC_audit_log_verify() -> Dict[str, Any]:
     ...
 
 def AC_auto_threshold(template: str, region: Any = ..., method: str = ...) -> Dict[str, Any]:
-    """Adapter: Otsu-derived accept threshold for a template (+ separability)."""
+    """Adapter: the accept threshold a frame suggests for a template (+ separability)."""
 
 def AC_background_desktop_capture(
     session: str,
@@ -2340,7 +2340,7 @@ def AC_match_auto(
     region: Any = ...,
     method: str = ...,
 ) -> Dict[str, Any]:
-    """Adapter: matches above the auto-derived (Otsu) threshold, one per region."""
+    """Adapter: matches above the automatic threshold, one per region."""
 
 def AC_match_color(
     template: str,

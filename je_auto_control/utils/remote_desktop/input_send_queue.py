@@ -45,6 +45,7 @@ def set_send_timeout(sock: socket.socket, seconds: float) -> bool:
     ``socket.settimeout`` covers both directions, and the viewer's receiver
     waits for frames without one. ``SO_SNDTIMEO`` is the send half alone: a
     write the peer does not drain fails with ``OSError`` after ``seconds``.
+    Over TLS it only does so on Windows; see :mod:`~.bounded_writer`.
     """
     if sys.platform == "win32":
         value = struct.pack("L", max(1, int(seconds * 1000)))

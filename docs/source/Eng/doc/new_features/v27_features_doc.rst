@@ -1,6 +1,6 @@
-========================================================
-New Features (2026-06-19) — Heal Analytics & Secret Scan
-========================================================
+=================================
+Repair statistics and secret scan
+=================================
 
 Two pure-standard-library audit/analysis tools: aggregate the self-healing
 log into drift metrics, and scan action JSON for hardcoded secrets. Full

@@ -83,6 +83,7 @@ from je_auto_control.utils.executor.run_control import (
     ExecutionStopped, active_executions, checkpoint, note_command, stop_execution,
     stoppable_run,
 )
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS
 from je_auto_control.utils.llm.planner import (
     plan_actions as llm_plan_actions,
     run_from_description as llm_run_from_description,
@@ -778,7 +779,7 @@ def _run_agent(goal: str,
                max_steps: int = 25,
                wall_seconds: float = 300.0,
                model: Optional[str] = None,
-               max_tokens: int = 1024) -> Dict[str, Any]:
+               max_tokens: int = MAX_REPLY_TOKENS) -> Dict[str, Any]:
     """Executor adapter: drive the closed-loop ``AgentLoop`` against ``goal``.
 
     ``backend`` selects between the production backends (Anthropic /
@@ -1201,8 +1202,8 @@ def _computer_use(goal: str,
                   display_number: Optional[int] = None,
                   max_steps: int = 25,
                   wall_seconds: float = 300.0,
-                  model: str = "claude-opus-4-7",
-                  max_tokens: int = 1024) -> Dict[str, Any]:
+                  model: str = "claude-opus-5",
+                  max_tokens: int = MAX_REPLY_TOKENS) -> Dict[str, Any]:
     """Executor adapter: run Anthropic Computer-Use to achieve ``goal``."""
     from je_auto_control.utils.agent.computer_use import (
         result_to_dict, run_computer_use,
@@ -1989,7 +1990,7 @@ def _ac_ios_dump_source(url: Optional[str] = None) -> str:
 def _llm_plan_for_executor(description: str,
                            examples: Optional[List[Dict[str, Any]]] = None,
                            model: Optional[str] = None,
-                           max_tokens: int = 2048) -> List[List[Any]]:
+                           max_tokens: int = MAX_REPLY_TOKENS) -> List[List[Any]]:
     """Executor adapter: plan without executing, using current command set."""
     return llm_plan_actions(
         description,
@@ -2003,7 +2004,7 @@ def _llm_plan_for_executor(description: str,
 def _llm_run_for_executor(description: str,
                           examples: Optional[List[Dict[str, Any]]] = None,
                           model: Optional[str] = None,
-                          max_tokens: int = 2048) -> Dict[str, Any]:
+                          max_tokens: int = MAX_REPLY_TOKENS) -> Dict[str, Any]:
     """Executor adapter: plan and execute, as the caller this thread already serves (so no ``owner``)."""
     return llm_run_from_description(
         description,
@@ -4350,7 +4351,7 @@ def _match_with_trust(template: str, min_score: Any = 0.0, scales: Any = None,
 
 def _auto_threshold(template: str, region: Any = None,
                     method: str = "ccoeff_normed") -> Dict[str, Any]:
-    """Adapter: Otsu-derived accept threshold for a template (+ separability)."""
+    """Adapter: the accept threshold a frame suggests for a template (+ separability)."""
     import json
     from je_auto_control.utils.match_autothresh import auto_threshold
     if isinstance(region, str):
@@ -4361,7 +4362,7 @@ def _auto_threshold(template: str, region: Any = None,
 
 def _match_auto(template: str, floor: Any = 0.5, max_results: Any = 20,
                 region: Any = None, method: str = "ccoeff_normed") -> Dict[str, Any]:
-    """Adapter: matches above the auto-derived (Otsu) threshold, one per region."""
+    """Adapter: matches above the automatic threshold, one per region."""
     import json
     from je_auto_control.utils.match_autothresh import match_auto
     if isinstance(region, str):
@@ -8619,10 +8620,18 @@ def _unique_key(record: Dict[str, Any], key: str) -> str:
     """
     if key not in record:
         return key
-    suffix = 2
-    while f"{key} #{suffix}" in record:
-        suffix += 1
-    return f"{key} #{suffix}"
+    # Suffixes are given out in order, so the last one is found by doubling
+    # and halving: counting up made a list of 20,000 equal steps take minutes.
+    taken, free = 1, 2
+    while f"{key} #{free}" in record:
+        taken, free = free, free * 2
+    while free - taken > 1:
+        middle = (taken + free) // 2
+        if f"{key} #{middle}" in record:
+            taken = middle
+        else:
+            free = middle
+    return f"{key} #{free}"
 
 
 def reset_recorded_failures() -> None:

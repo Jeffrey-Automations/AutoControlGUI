@@ -22,7 +22,7 @@ from je_auto_control.utils.remote_desktop.clipboard_sync import (
 )
 from je_auto_control.utils.remote_desktop.delta_frames import DeltaFrameGate
 from je_auto_control.utils.remote_desktop.file_transfer import (
-    FileTransferError, decode_begin,
+    FileTransferError, decode_begin, encode_end, receipt_for,
 )
 from je_auto_control.utils.remote_desktop.host_access import (
     PERMISSION_DENIED, PERMISSION_FULL,
@@ -47,6 +47,9 @@ _FILE_MSG_TYPES = frozenset({
 
 #: Messages a view-only viewer may not send, besides INPUT.
 _CONTROL_MSG_TYPES = frozenset({MessageType.CLIPBOARD, *_FILE_MSG_TYPES})
+
+#: How long a viewer may take no data before its connection is ended.
+_SEND_TIMEOUT_S = 10.0
 
 #: A host-initiated send (chat, clipboard, file) run on the viewer's own thread.
 OutgoingJob = Callable[[MessageChannel], None]
@@ -130,6 +133,9 @@ class _ClientHandler:
             raise
         finally:
             watchdog.cancel()
+        # A viewer that stops reading gives its slot back: its sender thread
+        # used to wait for it until the host stopped.
+        self._channel.limit_sends(_SEND_TIMEOUT_S)
         self.authenticated = True
         # The initial cursor + frame are seeded from _send_loop (the
         # per-client sender thread), not here: start() runs on this
@@ -150,8 +156,8 @@ class _ClientHandler:
             )
             self._audio_sender_thread.start()
 
-    def _send_initial_frame(self) -> None:
-        """Forward the most recent encoded frame so new clients aren't blank.
+    def _send_initial_frame(self) -> int:
+        """Forward the most recent encoded frame so new clients aren't blank; return its number.
 
         Motion-dedup in :meth:`_capture_loop` means a static desktop
         only bumps ``_latest_seq`` once; replaying that frame to the
@@ -159,13 +165,14 @@ class _ClientHandler:
         host moves something.
         """
         with self._host._frame_cond:
-            frame = self._host._latest_frame
+            frame, sequence = self._host._latest_frame, self._host._latest_seq
         if frame is None:
-            return
+            return 0
         try:
             self._channel.send_typed(MessageType.FRAME, frame)
         except (OSError, ProtocolError):
             pass
+        return sequence
 
     def push_audio(self, chunk: bytes) -> None:
         """Enqueue a PCM chunk for delivery; oldest dropped if queue is full."""
@@ -306,7 +313,8 @@ class _ClientHandler:
             {"host_id": self._host.host_id,
              "resume_token": resume_token,
              "resume_ttl": self._host._resume_store.ttl,
-             "codec": self._host._codec_provider.name},
+             "codec": self._host._codec_provider.name,
+             "file_receipts": True},
             ensure_ascii=False,
         ).encode("utf-8")
         self._channel.send_typed(MessageType.AUTH_OK, ok_payload)
@@ -330,9 +338,7 @@ class _ClientHandler:
         # JPEG frames stand alone and only the newest is sent; a delta-coded
         # stream goes through a gate that keeps it decodable (delta_frames).
         gate = None if self._host._delta_history is None else DeltaFrameGate()
-        if gate is None:
-            self._send_initial_frame()
-        last_sent = 0
+        last_sent = self._send_initial_frame() if gate is None else 0
         while True:
             outgoing, delta_frames, last_sent = self._next_streamed(last_sent, gate)
             if self._shutdown.is_set():
@@ -453,6 +459,20 @@ class _ClientHandler:
                 self.stop()
                 raise
 
+    def _refuse_control(self, msg_type: MessageType, payload: bytes) -> None:
+        """Drop what a view-only viewer may not do, and say so where it asked for an answer.
+
+        Setting the host clipboard or writing files on it is control, not viewing: a file
+        dropped in the Startup folder is full control at the next logon.
+        """
+        autocontrol_logger.info(
+            "remote_desktop unprivileged viewer %s sent %s; dropped",
+            self._address, msg_type.name,
+        )
+        refused = receipt_for(payload) if msg_type is MessageType.FILE_BEGIN else None
+        if refused is not None:
+            self._send_file_receipt(refused, False, "this session is view-only", "")
+
     def _route_incoming(self, msg_type: MessageType, payload: bytes) -> None:
         """Dispatch one received message to the matching handler."""
         if msg_type is MessageType.PING:
@@ -464,13 +484,7 @@ class _ClientHandler:
                 self._handle_input_payload(payload)
             return
         if msg_type in _CONTROL_MSG_TYPES and self.permission != PERMISSION_FULL:
-            # Setting the host clipboard or writing files on it is control,
-            # not viewing: a file dropped in the Startup folder is full
-            # control at the next logon.
-            autocontrol_logger.info(
-                "remote_desktop unprivileged viewer %s sent %s; dropped",
-                self._address, msg_type.name,
-            )
+            self._refuse_control(msg_type, payload)
             return
         if msg_type is MessageType.CLIPBOARD:
             self._handle_clipboard_payload(payload)
@@ -494,7 +508,10 @@ class _ClientHandler:
         receiver = self._host._ensure_file_receiver()
         try:
             if msg_type is MessageType.FILE_BEGIN:
-                self._transfer_ids.add(decode_begin(payload)[0])
+                transfer_id = decode_begin(payload)[0]
+                self._transfer_ids.add(transfer_id)
+                if receipt_for(payload) is not None:
+                    receiver.report_to(transfer_id, self._send_file_receipt)
                 receiver.handle_begin(payload)
             elif msg_type is MessageType.FILE_CHUNK:
                 receiver.handle_chunk(payload)
@@ -505,6 +522,11 @@ class _ClientHandler:
                 "remote_desktop bad file message from %s: %r",
                 self._address, error,
             )
+
+    def _send_file_receipt(self, transfer_id: str, ok: bool, error: Optional[str], _dest_path: str) -> None:
+        """Tell the viewer whether its file is in place (see ``upload_receipts``)."""
+        reply = encode_end(transfer_id, "ok" if ok else "error", None if ok else error or "not written")
+        self.push_outgoing("file receipt", lambda channel: channel.send_typed(MessageType.FILE_END, reply))
 
     def _handle_usb_list_request(self) -> None:
         """Phase 6.9: enumerate the host's USB devices and ship the list back.

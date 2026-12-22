@@ -5,7 +5,7 @@ Unattended automation that can reach arbitrary hosts is an exfiltration risk.
 ``EgressPolicy`` lets an operator pin which hosts the headless HTTP client may
 talk to. It is consulted by every
 :func:`~je_auto_control.utils.http_client.http_client.http_request` call (and
-therefore by ``AC_http`` and every feature built on it), so locking egress down
+therefore by ``AC_http_request`` and every feature built on it), so locking egress down
 covers the whole framework at once.
 
 The policy supports an **allow** list (default-deny — only matching hosts pass)

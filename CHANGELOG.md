@@ -2,6 +2,132 @@
 
 ## [Unreleased]
 
+- Computer use sends each Claude model the tool version it accepts. Opus 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2,
+  Haiku 4.5 and Sonnet 4.5 were refused by the API.
+- `run_computer_use`, `AC_computer_use`, `ac_computer_use` and the Computer Use page use `claude-opus-5` unless told
+  otherwise, as documented; it was `claude-opus-4-7`.
+- `max_tokens` is 8192 by default for the Claude agents and the planner (it was 1024 and 2048), because newer models
+  spend part of it on thinking.
+- Finding by description raises `VLMRequestError` when Claude did not finish its reply, instead of "not found".
+- The cost estimate knows the Claude models up to Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2.
+- MCP over HTTP, revision 2026-07-28: closing the connection cancels the running `tools/call`. Earlier revisions
+  still need `notifications/cancelled`.
+- The MCP server answers JSON-RPC batches.
+- The REST and MCP servers answer a body over the limit with 413 instead of 400, and accept chunked bodies. The
+  REST server answers `HEAD`.
+- A client whose request is refused while it is still sending gets the answer instead of a reset connection, from
+  the REST, MCP and webhook servers.
+- Loading an action file with broken JSON says where the mistake is; it used to say "Cannot find JSON file".
+- Language server: problems are marked on the action they are about, `textDocument/hover` answers `null` when there
+  is nothing to show, and `exit` without `shutdown` ends with code 1.
+- `AC_if_var` and the other commands that take a variable's name read dotted paths (`row.email`). A name no
+  variable has is still compared as null, and the log says so.
+- `${...}` can hold any variable's name, with letters of any script or spaces. A name made of letters, digits,
+  `_` and `.` that no variable has is an error in every script; `${姓名}` used to be typed as it stands.
+- `AC_inc_var` refuses text; `"1"` and `"1"` became `"11"`.
+- `hotkey` and `AC_hotkey` take `"ctrl+shift+s"` or `"ctrl, shift, s"` as well as a list.
+- `AC_run_resumable`, `AC_debug_trace` and `AC_run_device_matrix` know the commands and macros your program added.
+- `AC_run_state_machine`: `if_var_eq` compares the run's variable when the context has none of that name.
+- Jobs and triggers that are removed, disabled or stopped during a pass do not run in it.
+- `register_pytest_bdd_steps` defines the steps in the module that calls it; pytest-bdd never found them.
+- X11: `stop_record_timeline()` returns releases, the wheel and times, as on Windows and macOS; it returned an
+  empty list. `stop_record()` lists what was pressed in that order, where it listed releases.
+- X11: `mouse_x1` and `mouse_x2`, the back and forward buttons.
+- `match_auto` and `auto_threshold` find the threshold between the target and what resembles it. It used to be
+  near 0, so `match_auto` returned everything above `floor`. `n_above` counts places instead of pixels, and
+  `separability` is on a new scale: below 0.25 means the target is probably not there.
+- `serialize_observation`, `observation_index` and `delta_observation` keep dialogs and alerts by default.
+- `run_dag(...).to_dict()` is JSON at every depth; an object inside a list or dict becomes its `repr`.
+- `list-jobs` says on stderr that a shell has no jobs, because they live in the program that added them.
+- `callback_function(..., callback_param_method="args")` with a dict passes the values, as documented; it passed
+  the names.
+- A new project's `executor_folder.py` leaves out `bad_*.json`, which is refused on purpose, so the example no
+  longer always fails.
+- `start-rest`: `--token` and `--token-file`, and `$AC_TOKEN` is read; the token is kept in
+  `~/.je_auto_control/rest_server_<port>.token` while the server runs. It used to be random and never shown.
+- Windows: a second REST, MCP, webhook, metrics, remote-desktop, relay or USB/IP server on a port in use is
+  refused instead of starting and never receiving a request.
+- `start-server` exits after `quit_server`; `start-server` and `start-rest` stop cleanly on SIGTERM.
+- Remote desktop viewer: a write the host does not read is reported as a timeout on Python 3.11 too, instead
+  of as an unexpected end of the connection.
+- GUI: each page shows its commands in a bar above it (Ctrl+Enter runs the main one), a light names what
+  is running on any page and one Stop (Ctrl+4) ends it, Ctrl+K searches commands and features from
+  anywhere, and Home offers starting points, recent scripts and switches for the background engines.
+- GUI: open tabs, recent scripts and the language are remembered. The first start uses the system's
+  language when it is one of the four available.
+- GUI: a new dark and light look, and features grouped by task.
+- Remote desktop viewer: while the remote screen has the keyboard, Ctrl+W, Ctrl+K, Tab and the window's
+  other shortcuts go to the remote computer.
+- Background desktop: on ARM64 Windows, x64 and x86 programs are pictured without their code being
+  rewritten, which now and then ended a 32-bit one with an illegal instruction.
+- Background desktop: 32-bit programs on ARM64 Windows, and x64 ones started by an ARM64 Python, are
+  pictured from inside like native ones.
+- A WebRTC host sends its screen and microphone only after the viewer has been let in.
+- `RemoteDesktopViewer.send_file` returns `success=False` with the reason when the host did not store the file.
+- `RemoteDesktopViewer.connect` takes `approval_timeout` (65 s) for the host's user, separate from
+  `timeout`; `cancel_connect()` ends the wait.
+- A viewer that takes no data for 10 s is disconnected, and a peer that vanished is noticed within half a
+  minute. Large messages on slow lines no longer end the connection.
+- Session recordings to MP4 and MKV no longer end when frames arrive close together.
+- X11: scripts that move the pointer and read its position from two threads no longer hang.
+- The USB/IP server answers other endpoints while a read waits, and cancels reads the client unlinks.
+- `scan_components` matches packages by the name OSV gives them (`group:artifact`, `@scope/name`,
+  `vendor/name`), which findings now show, and skips withdrawn advisories.
+- `send_email` returns `refused`, and `sent` is `False` when the server turned any recipient down.
+- `http_request` carries out a redirected PUT, PATCH, DELETE and 307/308 POST; a redirect it cannot
+  follow is `ok: False`. Bodies are decoded by the charset they declare, and URLs may hold any text.
+- The email trigger gives the HTML text of a mail that has no plain one, also with attachments, and
+  `search_criteria` may hold non-ASCII text.
+- `evaluate_license` reads names such as "GPL v3" and "AGPLv3". With only a deny list, a name it cannot
+  compare (plain "GPL") is `unknown` instead of `allowed`.
+- `redact_pii_text` masks an IBAN or card number whatever follows it.
+- `check_compatibility` compares nested objects and array items; `psi` sees drift away from constant
+  data; `Cassette.replay` plays repeated calls in the order they were recorded.
+- `read_workbook` and Excel data sources read sheets whose declared size is wrong. `write_workbook` no
+  longer slows down with the square of the row count.
+- `rtf_to_text` reads TextEdit paragraphs, tables and fonts with another character set; `read_qr_codes`
+  reads Shift-JIS; `read_barcodes` reads large codes. Code-128 was never supported by OpenCV and is no
+  longer listed.
+- A template image saved from the screen is found again at the default threshold. The file and the
+  screen were turned grey by two libraries that round differently, so an identical button could score
+  just under 1.0 and be reported missing, and `wait_until_image_gone` could succeed while it was there.
+- `match_template(method="sqdiff_normed")` returns the best place, not the worst. `match_masked` finds a
+  one-colour icon on transparency by its shape; it matched any flat area. Palette and grey-with-alpha
+  PIL images are matched by their colours.
+- `checkbox_state` reads the inside of the box against its own background, so empty boxes no longer
+  read as checked because of their outline, and dark themes work. `fill_threshold` is now the share of
+  the inside that stands out, not of dark pixels.
+- On X11, windows can be moved to negative positions, `show_window_by_title` with `SW_RESTORE` un-maximizes,
+  and `save_window_layout`, `restore_window_layout`, `snap_window` and `capture_window` work; they
+  silently did nothing outside Windows. macOS and Wayland do what their window backend can, or say so.
+- Waiting for a still screen, comparing with a golden image, `match_auto` and `ac_diff_screenshots` are
+  4 to 500 times faster at 4K. `wait_until_screen_stable` used to time out on a 4K screen that was still.
+- Captions of step videos and labels of annotated screenshots show Chinese, Japanese and Korean text.
+- Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
+  with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
+  a hardware codec was switched on. Earlier aiortc releases work as before.
+- A remote-desktop viewer on Linux or macOS no longer waits for ever, over TLS, on a host that stopped
+  reading: its 10 s send limit had no effect there, so sending a file or the clipboard could hang. A
+  write that fails now also closes the connection, since half a message is already on the wire.
+- A native ARM64 program launched on a background desktop no longer crashes now and then as it starts.
+  The ARM64 frame hook went through every module's imports whenever the program loaded one, while the
+  program was still loading and freeing others. The x64 and x86 libraries hook differently and were not
+  affected.
+- X11 hotkeys register again. Since 1.2.9 every hotkey was refused on a real X server, and its first
+  grab stayed held: the check for a refused grab called a method python-Xlib does not have there.
+- `write` types the right characters on every X11 keyboard layout. It assumed a US keyboard, so German
+  typed `q` for `@` and French typed `&é"` for `123`, both reported as success. The key and its Shift or
+  AltGr now come from the server's keymap. Characters no key has (other scripts, emoji, `^` where the
+  layout only has the dead key) are typed too, through keycodes the keymap leaves unused; the `uinput`
+  backend cannot press those and still raises. `write("\b")` presses Backspace instead of backslash.
+- `post_key_to_window` finds third-level (AltGr) characters on X11, and `get_pixel` reads the right
+  colour on 15- and 16-bit X servers, whose replies are padded to four bytes.
+- Windows ARM64 installs `cryptography` again: 51.0.0 is the first release at our security floor with
+  a `win_arm64` wheel, so the environment marker is gone and the secret vault, action-file
+  encryption, Ed25519 signing, ACME/TLS and encrypted recording work there. The errors raised when
+  `cryptography` is absent no longer blame Windows ARM64. `uv.lock` moves to `cryptography` 51.0.1.
+  The `[webrtc]` extra installs there too (checked on Python 3.14), with a slower pure-Python CRC32C.
+
 - The `gui` extra and the development and CI pins are a single `PySide6==6.12.1` again, on every
   Python version. Python 3.11 had been kept on 6.11.2 because its CI squares aborted at exit under
   6.12.0 (a `None` refcount underflow); `uv.lock` now records one PySide6 6.12.1.

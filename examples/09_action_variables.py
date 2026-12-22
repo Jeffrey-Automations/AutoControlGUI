@@ -14,7 +14,7 @@ def main() -> None:
     actions = [
         ["AC_set_mouse_position", {"x": "${target_x}", "y": "${target_y}"}],
         ["AC_click_mouse", {"mouse_keycode": "mouse_left"}],
-        ["AC_type_keyboard", {"keys_string": "${greeting}"}],
+        ["AC_write", {"write_string": "${greeting}"}],
         ["AC_screenshot", {"file_path": "${output_path}"}],
     ]
 

@@ -211,6 +211,8 @@ def _main(argv: Optional[List[str]] = None) -> int:
             print(f"{target}: {error}", file=sys.stderr)
             exit_code = 1
             continue
+        if isinstance(actions, dict) and isinstance(actions.get("auto_control"), list):
+            actions = actions["auto_control"]       # the other form an action file may have
         for issue in lint_actions(actions):
             print(
                 f"{target}:{issue.index}: {issue.severity}: "

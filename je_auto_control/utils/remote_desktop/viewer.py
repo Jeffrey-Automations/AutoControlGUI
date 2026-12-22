@@ -1,6 +1,7 @@
 """TCP viewer that receives JPEG frames and forwards input messages."""
 import collections
 import json
+import math
 import socket
 import ssl
 import threading
@@ -11,6 +12,9 @@ from typing import Any, Callable, Deque, Dict, Mapping, Optional, Tuple
 from je_auto_control.utils.exception.control_signals import raise_caused_run_interruption
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.remote_desktop.auth import compute_response
+from je_auto_control.utils.remote_desktop.auth_reply import (
+    APPROVAL_TIMEOUT_S, auth_ok_body, resume_info, text_field, wait_for_answer,
+)
 from je_auto_control.utils.remote_desktop.clipboard_sync import (
     ClipboardEchoGuard, ClipboardSyncError, decode as decode_clipboard, encode_image,
     encode_text,
@@ -19,15 +23,15 @@ from je_auto_control.utils.remote_desktop.file_transfer import (
     FileReceiver, FileSendResult, FileTransferError, ProgressCallback, default_download_dir, send_file,
 )
 from je_auto_control.utils.remote_desktop.host_id import validate_host_id
-from je_auto_control.utils.remote_desktop.input_send_queue import (
-    InputSendQueue, set_send_timeout,
-)
+from je_auto_control.utils.remote_desktop.input_send_queue import InputSendQueue
 from je_auto_control.utils.remote_desktop.protocol import (
     AuthenticationError, MessageType, ProtocolError,
 )
+from je_auto_control.utils.remote_desktop.socket_liveness import drop_dead_peer
 from je_auto_control.utils.remote_desktop.transport import (
     MessageChannel, TcpMessageChannel,
 )
+from je_auto_control.utils.remote_desktop.upload_receipts import UploadReceipts
 
 FrameCallback = Callable[[bytes], None]
 AudioCallback = Callable[[bytes], None]
@@ -39,40 +43,6 @@ ErrorCallback = Callable[[Exception], None]
 
 _DEFAULT_CONNECT_TIMEOUT_S = 5.0
 _NOT_CONNECTED_MESSAGE = "viewer is not connected"
-
-
-def _auth_ok_body(payload: bytes) -> Dict[str, Any]:
-    """The AUTH_OK JSON object; ``{}`` for an empty or unreadable payload."""
-    try:
-        body = json.loads(payload.decode("utf-8")) if payload else {}
-    except (ValueError, RecursionError):   # also the int-digit and nesting limits
-        return {}
-    return body if isinstance(body, dict) else {}
-
-
-def _extract_host_id(payload: bytes) -> Optional[str]:
-    """Pull ``host_id`` out of an AUTH_OK payload (JSON or empty)."""
-    value = _auth_ok_body(payload).get("host_id")
-    return value if isinstance(value, str) else None
-
-
-def _extract_resume_info(payload: bytes) -> Tuple[Optional[str], Optional[float]]:
-    """Pull ``(resume_token, resume_ttl)`` from an AUTH_OK JSON payload."""
-    body = _auth_ok_body(payload)
-    token = body.get("resume_token")
-    ttl = body.get("resume_ttl")
-    token = token if isinstance(token, str) else None
-    try:
-        ttl = float(ttl) if isinstance(ttl, (int, float)) else None
-    except OverflowError:   # an integer no float can hold
-        ttl = None
-    return token, ttl
-
-
-def _extract_codec(payload: bytes) -> Optional[str]:
-    """Phase 6.8: pull the negotiated codec name from AUTH_OK JSON."""
-    codec = _auth_ok_body(payload).get("codec")
-    return codec if isinstance(codec, str) else None
 
 
 class RemoteDesktopViewer:
@@ -149,6 +119,10 @@ class RemoteDesktopViewer:
         self._receiver: Optional[threading.Thread] = None
         self._connected = False
         self._input_queue: Optional[InputSendQueue] = None
+        self._connect_cancelled = threading.Event()
+        # Whether the host reports what became of an upload, and those it still owes.
+        self._host_reports_files = False
+        self._uploads = UploadReceipts()
         # Phase 6.9: latest USB device list pushed by the host in
         # response to a USB_LIST_REQUEST. Reader threads write,
         # callers block on the event until a fresh reply arrives.
@@ -190,9 +164,13 @@ class RemoteDesktopViewer:
         """Phase 6.8: codec name announced in AUTH_OK (``"jpeg"`` / ``"h264"`` / ``"hevc"``)."""
         return self._negotiated_codec
 
-    def connect(self, timeout: float = _DEFAULT_CONNECT_TIMEOUT_S) -> None:
+    def connect(self, timeout: float = _DEFAULT_CONNECT_TIMEOUT_S, *,
+                approval_timeout: float = APPROVAL_TIMEOUT_S) -> None:
         """Open the (optionally TLS) connection and complete the auth handshake.
 
+        ``timeout`` bounds each step up to the host's answer to the login;
+        the answer itself may take ``approval_timeout`` seconds, since the
+        host may be asking its user. :meth:`cancel_connect` ends that wait.
         Spawns a receiver thread on success. Raises
         :class:`AuthenticationError` if the handshake fails.
         """
@@ -208,11 +186,12 @@ class RemoteDesktopViewer:
         # budget is ample; callers needing longer simply pass a larger
         # timeout.
         raw_sock.settimeout(float(timeout))
+        drop_dead_peer(raw_sock)
         sock = raw_sock
         try:
             sock = self._maybe_wrap_tls(raw_sock)
             channel = self._build_channel(sock)
-            self._handshake(channel)
+            self._handshake(channel, max(float(timeout), float(approval_timeout)))
         except BaseException:  # reason: re-raised; no failure may leave the connection open
             # Both: wrap_socket() detaches raw_sock, and closing only that
             # one left the TLS connection open.
@@ -239,6 +218,10 @@ class RemoteDesktopViewer:
         )
         self._receiver.start()
 
+    def cancel_connect(self) -> None:
+        """Have a :meth:`connect` that waits for the host's user give up, from another thread."""
+        self._connect_cancelled.set()
+
     def _maybe_wrap_tls(self, raw_sock: socket.socket) -> socket.socket:
         """Return a TLS-wrapped socket when an ssl_context was configured."""
         if self._ssl_context is None:
@@ -260,7 +243,7 @@ class RemoteDesktopViewer:
         """Give this connection its input writer; bound its blocking writes."""
         sock = getattr(channel, "sock", None)
         if sock is not None:
-            set_send_timeout(sock, self.SEND_TIMEOUT_S)
+            channel.limit_sends(self.SEND_TIMEOUT_S)
 
         def send(payload: bytes) -> None:
             channel.send_typed(MessageType.INPUT, payload)
@@ -279,7 +262,9 @@ class RemoteDesktopViewer:
 
         self._input_queue = InputSendQueue(
             send, failed, abort=abort, limit=self.INPUT_QUEUE_LIMIT,
-            stall_timeout_s=self.SEND_TIMEOUT_S)
+            # The channel times its own writes, and knows a slow line from a
+            # stuck one; from here, a large file ahead of a click looked stuck.
+            stall_timeout_s=self.SEND_TIMEOUT_S if sock is None else math.inf)
 
     def disconnect(self, timeout: float = 2.0) -> None:
         """Close the connection and join the receiver thread."""
@@ -401,15 +386,20 @@ class RemoteDesktopViewer:
                   cancelled: Optional[Callable[[], bool]] = None) -> FileSendResult:
         """Stream ``source_path`` to ``dest_path`` on the host.
 
-        Returns the :class:`FileSendResult`. Synchronous: callers wanting
+        Returns the :class:`FileSendResult`; its ``success`` means that the
+        host put the file in place, or, from a host too old to say so, that
+        everything was sent. Synchronous: callers wanting
         a non-blocking upload should run this in a worker thread. It stops at
         the next chunk once ``cancelled()`` is true, or once the calling
         thread's cancellation scope is cancelled (see :func:`send_file`).
         """
-        if not self._connected or self._channel is None:
+        channel = self._channel
+        if not self._connected or channel is None:
             raise ConnectionError(_NOT_CONNECTED_MESSAGE)
-        return send_file(self._channel, source_path, dest_path,
-                         on_progress=on_progress, cancelled=cancelled)
+        if not self._host_reports_files or threading.current_thread() is self._receiver:
+            return send_file(channel, source_path, dest_path, on_progress=on_progress, cancelled=cancelled)
+        return self._uploads.send(channel, source_path, dest_path, on_progress=on_progress, cancelled=cancelled,
+                                  connected=lambda: self._connected and self._receive_active(channel))
 
     def _handle_file_payload(self, msg_type: MessageType,
                              payload: bytes) -> None:
@@ -461,7 +451,7 @@ class RemoteDesktopViewer:
 
     # internals ----------------------------------------------------------
 
-    def _handshake(self, channel: MessageChannel) -> None:
+    def _handshake(self, channel: MessageChannel, approval_timeout: float) -> None:
         msg_type, payload = channel.read_typed()
         if msg_type is not MessageType.AUTH_CHALLENGE:
             raise AuthenticationError(
@@ -472,13 +462,14 @@ class RemoteDesktopViewer:
         except ValueError as error:
             raise AuthenticationError(f"unusable AUTH_CHALLENGE: {error}") from error
         channel.send_typed(MessageType.AUTH_RESPONSE, response)
+        wait_for_answer(channel, approval_timeout, self._connect_cancelled)
         msg_type, payload = channel.read_typed()
         if msg_type is MessageType.AUTH_OK:
-            self._remote_host_id = _extract_host_id(payload)
-            token, ttl = _extract_resume_info(payload)
-            self._resume_token = token
-            self._resume_ttl = ttl
-            self._negotiated_codec = _extract_codec(payload)
+            body = auth_ok_body(payload)
+            self._remote_host_id = text_field(body, "host_id")
+            self._resume_token, self._resume_ttl = resume_info(body)
+            self._negotiated_codec = text_field(body, "codec")
+            self._host_reports_files = body.get("file_receipts") is True
             self._verify_host_id(self._remote_host_id)
             return
         if msg_type is MessageType.AUTH_FAIL:
@@ -617,6 +608,8 @@ class RemoteDesktopViewer:
 
     def _on_recv_file(self, payload: bytes,
                       msg_type: MessageType) -> None:
+        if msg_type is MessageType.FILE_END and self._uploads.settle(payload):
+            return
         self._handle_file_payload(msg_type, payload)
 
     def _on_recv_ping(self, payload: bytes,

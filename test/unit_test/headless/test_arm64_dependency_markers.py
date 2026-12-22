@@ -1,71 +1,25 @@
-"""The Windows arm64 dependency markers must stay exactly as measured. No Qt.
+"""No dependency with a Windows arm64 wheel may be marked off that platform. No Qt.
 
-`cryptography` publishes no `win_arm64` wheel at our security floor, so
-`pip install` used to fail on Windows arm64 before a single line of this
-package ran. Nothing in the package imports it at import time, so the whole
-blocker lived in `pyproject.toml`'s dependency list, and a PEP 508 marker is
-the entire fix. `opencv-python` and `je_open_cv` carried the same marker until
-opencv-python 5.1.0.95 shipped a cp37-abi3 `win_arm64` wheel; they are
-unmarked again, and the windows-11-arm smoke square runs cv2 itself.
-
-Three things can silently undo it, and each has a test here:
-
-1. Dropping the marker from `cryptography`.
-2. Writing a marker that does not mean what it looks like. PEP 508 has no
-   boolean `not`, so the condition is spelled `A or B`; getting that wrong
-   silently excludes far more than one platform.
-3. Marking a package that is not a blocker. Pillow was named as one for a
-   while and never was; OpenCV stopped being one. Marking either off would
-   cost Windows arm64 screenshots or image matching for no reason at all.
-
-pip evaluates markers against the *running* interpreter — `--platform` only
-changes wheel-compatibility tags — so a local dry-run cannot prove any of
-this. Evaluating the marker directly can, and does not need the runner.
+Windows arm64 lost packages twice for want of a `win_arm64` wheel:
+`opencv-python` and `je_open_cv` until opencv-python 5.1.0.95, `cryptography`
+until 51.0.0. Each carried a PEP 508 marker meanwhile, and all are unmarked
+again. Marking one off now would cost that platform a working feature for
+nothing, and pip would say nothing about it: the install succeeds and the
+feature is missing. The windows-11-arm smoke square runs both wheels.
 """
 import pathlib
 import re
-from typing import Dict, List
+from typing import List
 
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 
-# The one marker, spelled exactly as pyproject.toml spells it.
-ARM64_MARKER = "sys_platform != 'win32' or platform_machine != 'ARM64'"
-
-# Absent from Windows arm64 because upstream publishes no wheel there.
-MARKED = ("cryptography",)
-
-# Present everywhere, including Windows arm64. Pillow is on this list on
-# purpose: it was once named a blocker and never was one. OpenCV and
-# je_open_cv were marked off until opencv-python 5.1.0.95 shipped win_arm64.
-UNMARKED = ("pillow", "mss", "defusedxml", "opencv-python", "je_open_cv")
+# Present everywhere, including Windows arm64.
+UNMARKED = ("pillow", "mss", "defusedxml", "opencv-python", "je_open_cv", "cryptography")
 
 # A marker that names the platform. A Python-version marker is not one.
 _PLATFORM_MARKER = re.compile(r"\b(sys_platform|platform_machine|platform_system|os_name)\b")
-
-ENVIRONMENTS: Dict[str, Dict[str, str]] = {
-    "windows arm64": {
-        "sys_platform": "win32", "platform_machine": "ARM64",
-        "platform_system": "Windows",
-    },
-    "windows x86-64": {
-        "sys_platform": "win32", "platform_machine": "AMD64",
-        "platform_system": "Windows",
-    },
-    "linux arm64": {
-        "sys_platform": "linux", "platform_machine": "aarch64",
-        "platform_system": "Linux",
-    },
-    "macos arm64": {
-        "sys_platform": "darwin", "platform_machine": "arm64",
-        "platform_system": "Darwin",
-    },
-    "freebsd x86-64": {
-        "sys_platform": "freebsd14", "platform_machine": "amd64",
-        "platform_system": "FreeBSD",
-    },
-}
 
 
 def _dependencies() -> List[str]:
@@ -96,32 +50,9 @@ def _requirements(name: str) -> List[str]:
     ]
 
 
-def _requirement(name: str) -> str:
-    """Return the single requirement string whose distribution is ``name``."""
-    matches = _requirements(name)
-    assert len(matches) == 1, f"{name}: expected one requirement, got {matches}"
-    return matches[0]
-
-
-@pytest.mark.parametrize("name", MARKED)
-def test_the_unavailable_wheels_are_marked_off_windows_arm64(name: str) -> None:
-    """Each marked requirement carries the arm64 marker, spelled the one way."""
-    requirement = _requirement(name)
-    assert ";" in requirement, (
-        f"{name} lost its environment marker. Without it, pip resolves "
-        f"{name} on Windows arm64, where no wheel exists, and the install "
-        f"fails before any of this package runs."
-    )
-    marker = requirement.split(";", 1)[1].strip()
-    assert marker == ARM64_MARKER, (
-        f"{name} carries {marker!r}, not the shared arm64 marker "
-        f"{ARM64_MARKER!r}. Keep one spelling so the markers move together."
-    )
-
-
 @pytest.mark.parametrize("name", UNMARKED)
 def test_the_available_wheels_are_not_marked_off_anything(name: str) -> None:
-    """Pillow, mss, defusedxml and the image stack ship for arm64 and carry no platform marker.
+    """Each of these installs on Windows arm64 and carries no platform marker.
 
     A requirement may be split by Python version, but no line may depend on
     the platform.
@@ -132,31 +63,13 @@ def test_the_available_wheels_are_not_marked_off_anything(name: str) -> None:
         marker = requirement.split(";", 1)[1] if ";" in requirement else ""
         assert not _PLATFORM_MARKER.search(marker), (
             f"{name} was marked off a platform ({requirement!r}), but it "
-            f"publishes a win_arm64 wheel and was never a blocker. Marking it "
+            f"publishes a win_arm64 wheel. Marking it "
             f"costs that platform a working feature for nothing."
         )
 
 
 def test_a_platform_marker_on_an_unmarked_package_is_caught() -> None:
     """The check above sees platform names and lets Python versions through."""
-    assert _PLATFORM_MARKER.search(ARM64_MARKER)
+    assert _PLATFORM_MARKER.search("sys_platform != 'win32' or platform_machine != 'ARM64'")
     assert _PLATFORM_MARKER.search("platform_system=='Darwin'")
     assert not _PLATFORM_MARKER.search("python_version >= '3.11'")
-
-
-@pytest.mark.parametrize("label,environment", sorted(ENVIRONMENTS.items()))
-def test_the_marker_excludes_exactly_one_platform(
-        label: str, environment: Dict[str, str]) -> None:
-    """Windows arm64 loses the marked requirements; every other platform keeps them."""
-    markers = pytest.importorskip(
-        "packaging.markers",
-        reason="packaging is not installed; the spelling test still guards this",
-    )
-    wanted = label != "windows arm64"
-    for name in MARKED:
-        requirement = _requirement(name)
-        marker = markers.Marker(requirement.split(";", 1)[1].strip())
-        assert marker.evaluate(environment) is wanted, (
-            f"on {label}, {name} evaluates to {not wanted} — expected "
-            f"{wanted}. The marker excludes the wrong set of platforms."
-        )

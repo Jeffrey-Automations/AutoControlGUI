@@ -206,3 +206,49 @@ def test_the_executor_command_passes_maximize_through(monkeypatch):
                         lambda layout, maximize=False: seen.update(layout=layout, maximize=maximize) or 1)
     assert action_executor._restore_window_layout([], maximize=True) == {"restored": 1}
     assert seen == {"layout": [], "maximize": True}
+
+
+# --- platforms whose window backend does the work ------------------------------
+
+class _FakeBackend:
+    def __init__(self):
+        self.rects = {1: (10, 20, 210, 120), 2: (0, 0, 800, 600), 3: (5, 5, 50, 50)}
+        self.shown = []
+
+    def is_minimized(self, window_id):
+        return window_id == 3
+
+    def is_maximized(self, window_id):
+        return window_id == 2
+
+    def window_rect(self, window_id):
+        return self.rects[window_id]
+
+    def move(self, window_id, x, y, width, height):
+        self.rects[window_id] = (x, y, x + width, y + height)
+        return True
+
+    def show(self, window_id, code):
+        self.shown.append((window_id, code))
+
+
+def test_layouts_and_snaps_go_through_the_window_backend_off_windows(monkeypatch):
+    from je_auto_control.utils.window_capture import window_capture as module
+    from je_auto_control.wrapper import auto_control_window as windows
+    backend = _FakeBackend()
+    listed = [(1, "Editor"), (2, "Browser"), (3, "Hidden")]
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    monkeypatch.setattr(windows, "get_backend", lambda: backend)
+    monkeypatch.setattr(windows, "list_windows", lambda titled_only=False: listed)
+    layout = module.save_window_layout()
+    assert layout == [{"title": "Editor", "x": 10, "y": 20, "width": 200, "height": 100},
+                      {"title": "Browser", "x": 0, "y": 0, "width": 800, "height": 600, "maximized": True}]
+    saved = dict(backend.rects)
+    backend.move(1, 400, 400, 30, 30)
+    assert module.restore_window_layout(layout, maximize=True) == 2
+    assert backend.rects == saved
+    assert backend.shown == [(2, 3)]
+    assert module.get_window_geometry("Editor") == (10, 20, 200, 100)
+    assert module.get_window_geometry("Hidden") is None
+    assert module.snap_window("Editor", "left", screen_size=lambda: (1000, 500))
+    assert backend.rects[1] == (0, 0, 500, 500)

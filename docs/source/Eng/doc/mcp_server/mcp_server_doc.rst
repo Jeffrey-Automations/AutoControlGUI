@@ -58,7 +58,7 @@ Registering with Claude Code
 
    claude mcp add autocontrol -- je_auto_control_mcp
 
-Or add it to your project's ``.claude/mcp.json``.
+Or add it to your project's ``.mcp.json``.
 
 Starting Programmatically
 -------------------------
@@ -66,6 +66,7 @@ Starting Programmatically
 .. code-block:: python
 
    import je_auto_control as ac
+   from je_auto_control.utils.mcp_server import PluginWatcher
 
    # Default stdio server (blocks until stdin closes)
    ac.start_mcp_stdio_server()
@@ -73,7 +74,7 @@ Starting Programmatically
    # Or custom registry with plugin hot-reload
    tools = ac.build_default_tool_registry(read_only=False, aliases=True)
    server = ac.MCPServer(tools=tools)
-   watcher = ac.PluginWatcher(server, "./plugins")
+   watcher = PluginWatcher(server, "./plugins")
    watcher.start()
    server.serve_stdio()
 
@@ -113,7 +114,8 @@ Tool annotations, validation & cancellation
 * Every ``tools/call`` runs as a stoppable run (``mcp-…``). ``notifications/cancelled`` (answered
   with ``-32800``) or ``ac_stop_execution`` halts action lists between steps, wakes polling/gesture
   sleeps, terminates ``ac_shell`` process trees, closes active HTTP sockets, and stops waiting on
-  slow image/OCR/VLM/accessibility calls.
+  slow image/OCR/VLM/accessibility calls. Over HTTP with revision 2026-07-28, closing the connection
+  cancels the call.
 
 Resources, Prompts & Sampling
 =============================
@@ -258,9 +260,10 @@ Drop ``*.py`` files exposing top-level ``AC_*`` callables into a watched folder:
 .. code-block:: python
 
    import je_auto_control as ac
+   from je_auto_control.utils.mcp_server import PluginWatcher
 
    server = ac.MCPServer()
-   watcher = ac.PluginWatcher(server, directory="./plugins", poll_seconds=2.0)
+   watcher = PluginWatcher(server, directory="./plugins", poll_seconds=2.0)
    watcher.start()
 
 Changes emit ``notifications/tools/list_changed``. Plugin tools default to mutating; a plugin author

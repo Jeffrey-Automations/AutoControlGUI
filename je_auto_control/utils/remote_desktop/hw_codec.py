@@ -130,6 +130,16 @@ def _open_codec_context(target: str, frame: av.VideoFrame, target_bitrate: int,
         return _open_configured("libx264", *shape)
 
 
+def _requested_bitrate(encoder: H264Encoder, target_bitrate: Optional[int], default: int) -> int:
+    """Return the bit rate aiortc asks for.
+
+    aiortc 1.18 passes it with each frame; earlier releases keep it on the encoder.
+    """
+    if target_bitrate is not None:
+        return target_bitrate
+    return getattr(encoder, "target_bitrate", default)
+
+
 def install_hardware_codec(codec_name: str) -> bool:
     """Make aiortc's H264Encoder use ``codec_name`` instead of libx264.
 
@@ -155,9 +165,11 @@ def install_hardware_codec(codec_name: str) -> bool:
 
         target = codec_name
 
-        def patched(self: H264Encoder, frame: av.VideoFrame, force_keyframe: bool) -> Iterator[bytes]:
+        def patched(self: H264Encoder, frame: av.VideoFrame, force_keyframe: bool,
+                    target_bitrate: Optional[int] = None) -> Iterator[bytes]:
+            bitrate = _requested_bitrate(self, target_bitrate, aiortc_h264.DEFAULT_BITRATE)
             # Replicate aiortc's reset-on-shape-change but with hw codec.
-            if _shape_changed(self.codec, frame, self.target_bitrate):
+            if _shape_changed(self.codec, frame, bitrate):
                 self.buffer_data = b""
                 self.buffer_pts = None
                 self.codec = None
@@ -167,8 +179,7 @@ def install_hardware_codec(codec_name: str) -> bool:
             )
             if self.codec is None:
                 self.codec = _open_codec_context(
-                    target, frame, self.target_bitrate,
-                    aiortc_h264.MAX_FRAME_RATE,
+                    target, frame, bitrate, aiortc_h264.MAX_FRAME_RATE,
                 )
             data_to_send = b"".join(
                 bytes(p) for p in self.codec.encode(frame)

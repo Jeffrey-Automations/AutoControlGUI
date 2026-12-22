@@ -1,6 +1,7 @@
 """Frames read from inside a program the background desktop launched (Windows only)."""
 import ctypes
 import os
+import platform
 import struct
 import subprocess  # nosec B404  # reason: compiles the test targets with MSVC from fixed arguments
 import sys
@@ -272,7 +273,8 @@ def test_the_vulkan_layers_export_what_the_loader_asks_for(vk_layer):
     import json
     if not vk_layer.shipped():
         pytest.skip("the Vulkan layer is not built (scripts/build_frame_hook.py)")
-    layer = ctypes.WinDLL(str(vk_layer.LAYER))
+    layer = ctypes.WinDLL(str(vk_layer.ARM64_FOLDER / "ac_vk_layer_arm64.dll" if _NATIVE == "arm64"
+                              else vk_layer.LAYER))
     for name in ("vkNegotiateLoaderLayerInterfaceVersion", "vkGetInstanceProcAddr", "vkGetDeviceProcAddr"):
         assert getattr(layer, name)
     arches = set()
@@ -290,6 +292,8 @@ def test_each_library_is_built_for_its_machine(vk_layer):
     from je_auto_control.utils.background_desktop import _framehook, _inject
     expected = {_framehook.LIBRARY: 0, _framehook.LIBRARY_32: _inject.MACHINE_I386,
                 _framehook.LIBRARY_ARM64: _inject.MACHINE_ARM64, vk_layer.LAYER: 0,
+                _framehook.EMULATED / _framehook.LIBRARY.name: 0,
+                _framehook.EMULATED / _framehook.LIBRARY_32.name: _inject.MACHINE_I386,
                 vk_layer.NATIVE / "ac_vk_layer_x86.dll": _inject.MACHINE_I386,
                 vk_layer.ARM64_FOLDER / "ac_vk_layer_arm64.dll": _inject.MACHINE_ARM64}
     built = {library: machine for library, machine in expected.items() if library.is_file()}
@@ -314,7 +318,7 @@ def test_an_arm64_program_is_given_the_arm64_layer_folder(vk_layer, monkeypatch)
 
 def test_an_executable_says_its_machine(tmp_path):
     from je_auto_control.utils.background_desktop import _inject
-    assert _inject.image_machine(sys.executable) == 0
+    assert _inject.image_machine(sys.executable) == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0)
     assert _inject.image_machine(str(tmp_path / "missing.exe")) == 0
     not_pe = tmp_path / "text.exe"
     not_pe.write_bytes(b"MZ" + b"\0" * 100)
@@ -334,7 +338,33 @@ def test_load_library_is_found_in_a_kernel32_by_its_export_table():
     wow64 = system / "SysWOW64" / "kernel32.dll"
     if wow64.is_file():
         assert _inject.export_rva(wow64.read_bytes(), "LoadLibraryW") > 0
-    assert _inject.machine_of(os.getpid()) == 0                 # this Python is a 64-bit program
+    assert _inject.machine_of(os.getpid()) == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0)
+
+
+def test_an_export_is_found_in_a_programs_memory_as_in_its_own():
+    from je_auto_control.utils.background_desktop import _inject
+    kernel32 = _inject._kernel32()
+    process = kernel32.OpenProcess(0x0410, False, os.getpid())
+    try:
+        for library, name in (("kernel32.dll", b"LoadLibraryW"), ("ntdll.dll", b"RtlExitUserThread")):
+            base = kernel32.GetModuleHandleW(library)
+            assert _inject._export_in(kernel32, process, base, name.decode()) == kernel32.GetProcAddress(base, name)
+        own = _inject._Foreign(_inject._header_machine(ctypes.string_at(base, 4096)), 3, _inject._NO_LIMIT)
+        assert _inject._ntdll_base(kernel32, process, own) == base
+    finally:
+        kernel32.CloseHandle(process)
+
+
+#: What a program built for this machine is: on ARM64 Windows the ARM64 libraries are what is tested.
+_NATIVE = "arm64" if platform.machine().upper() == "ARM64" else "x64"
+#: Set where the GPU programs are known to run (CI's ARM64 square): there a skip would hide a failure.
+_REQUIRED = "AUTOCONTROL_TEST_REQUIRE_GPU_PROGRAMS"
+
+
+def _unavailable(reason: str):
+    if os.environ.get(_REQUIRED) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason)
 
 
 _TARGETS = Path(__file__).resolve().parent / "gpu_targets"
@@ -349,17 +379,17 @@ _TARGET_BUILDS = {
 
 @pytest.fixture(scope="module")
 def gpu_targets(tmp_path_factory):
-    """The GPU test programs, compiled 64-bit and 32-bit with MSVC; skipped where there is none."""
+    """The GPU test programs, compiled for this machine and 32-bit with MSVC; skipped where there is none."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
     try:
         import build_frame_hook as build
     finally:
         sys.path.pop(0)
     if not build.VSWHERE.exists():
-        pytest.skip("MSVC is not installed")
+        _unavailable("MSVC is not installed")
     out = tmp_path_factory.mktemp("gpu_targets")
     environment = {**os.environ, "PATH": f"{os.environ.get('PATH', '')};{build.VSWHERE.parent}"}
-    for arch in ("x64", "x86"):
+    for arch in (_NATIVE, "x86"):
         folder = out / arch
         folder.mkdir()
         steps = [f'call {build._vcvars(arch)} >nul']
@@ -371,26 +401,26 @@ def gpu_targets(tmp_path_factory):
         result = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True,  # nosec B603 B607
                                 text=True, errors="replace", env=environment, timeout=300, check=False)
         if result.returncode != 0:
-            pytest.skip(f"the {arch} GPU test programs did not compile: {result.stdout[-300:]}")
+            _unavailable(f"the {arch} GPU test programs did not compile: {(result.stdout + result.stderr)[-900:]}")
     return out
 
 
 _GPU_CASES = [  # label, architecture, program, arguments after the title and the seconds
-    ("gl", "x64", "gl_clear", []),
-    ("d3d9", "x64", "d3d9_clear", ["0"]),
-    ("d3d9ex", "x64", "d3d9_clear", ["1"]),
-    ("d3d9 multisampled", "x64", "d3d9_clear", ["0", "1"]),
-    ("d3d11 flip Present", "x64", "d3d11_clear", ["1", "0"]),
-    ("d3d11 flip Present1", "x64", "d3d11_clear", ["1", "1"]),
-    ("d3d11 blit", "x64", "d3d11_clear", ["0", "0"]),
-    ("d3d11 10-bit", "x64", "d3d11_clear", ["1", "0", "1"]),
-    ("d3d11 hdr10", "x64", "d3d11_clear", ["1", "0", "2"]),
-    ("d3d11 fp16", "x64", "d3d11_clear", ["1", "0", "3"]),
-    ("d3d12", "x64", "d3d12_clear", []),
-    ("vulkan", "x64", "vk_clear", []),
-    ("vulkan 10-bit", "x64", "vk_clear", ["1"]),
-    ("vulkan hdr10", "x64", "vk_clear", ["2"]),
-    ("vulkan fp16", "x64", "vk_clear", ["3"]),
+    ("gl", _NATIVE, "gl_clear", []),
+    ("d3d9", _NATIVE, "d3d9_clear", ["0"]),
+    ("d3d9ex", _NATIVE, "d3d9_clear", ["1"]),
+    ("d3d9 multisampled", _NATIVE, "d3d9_clear", ["0", "1"]),
+    ("d3d11 flip Present", _NATIVE, "d3d11_clear", ["1", "0"]),
+    ("d3d11 flip Present1", _NATIVE, "d3d11_clear", ["1", "1"]),
+    ("d3d11 blit", _NATIVE, "d3d11_clear", ["0", "0"]),
+    ("d3d11 10-bit", _NATIVE, "d3d11_clear", ["1", "0", "1"]),
+    ("d3d11 hdr10", _NATIVE, "d3d11_clear", ["1", "0", "2"]),
+    ("d3d11 fp16", _NATIVE, "d3d11_clear", ["1", "0", "3"]),
+    ("d3d12", _NATIVE, "d3d12_clear", []),
+    ("vulkan", _NATIVE, "vk_clear", []),
+    ("vulkan 10-bit", _NATIVE, "vk_clear", ["1"]),
+    ("vulkan hdr10", _NATIVE, "vk_clear", ["2"]),
+    ("vulkan fp16", _NATIVE, "vk_clear", ["3"]),
     ("gl 32-bit", "x86", "gl_clear", []),
     ("d3d9 32-bit", "x86", "d3d9_clear", ["0"]),
     ("d3d9 multisampled 32-bit", "x86", "d3d9_clear", ["0", "1"]),
@@ -407,29 +437,14 @@ _CANNOT_RUN = {2, 3, 4, 5, 6}
 _MUST_RUN = {"d3d9", "d3d9 multisampled", "d3d9 32-bit", "d3d9 multisampled 32-bit"}
 
 
-@pytest.fixture(scope="module")
-def portable_hook(tmp_path_factory):
-    """The x64 frame hook built on the portable backend ARM64 uses (virtual and import tables)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-    try:
-        import build_frame_hook as build
-    finally:
-        sys.path.pop(0)
-    if not build.VSWHERE.exists():
-        pytest.skip("MSVC is not installed")
-    folder = tmp_path_factory.mktemp("portable_hook")
-    try:
-        build.build_portable_x64(folder)
-    except RuntimeError as error:
-        pytest.skip(str(error))
-    return folder
-
-
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
-def test_the_portable_backend_pictures_gpu_programs(gpu_targets, portable_hook, mode, monkeypatch):
-    """What ARM64 relies on, run here on x64: every 64-bit case through virtual and import tables."""
-    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(portable_hook))
-    _picture_cases(gpu_targets, mode, [case for case in _GPU_CASES if case[1] == "x64"])
+def test_the_portable_backend_pictures_gpu_programs(gpu_targets, mode, monkeypatch):
+    """What ARM64 Windows uses, run here on x64: every case through virtual and import tables."""
+    if _NATIVE == "arm64":
+        pytest.skip("every program gets that backend here, so the test below is this one")
+    from je_auto_control.utils.background_desktop import _framehook
+    monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(_framehook.EMULATED))
+    _picture_cases(gpu_targets, mode, _GPU_CASES)
 
 
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
@@ -440,7 +455,7 @@ def test_gpu_programs_are_pictured_from_inside(gpu_targets, mode):
 def _picture_cases(gpu_targets, mode, cases):
     from je_auto_control.utils.background_desktop import _framehook, _vk_layer, desktop
     if not (_framehook.available() and _framehook.LIBRARY_32.is_file() and _vk_layer.shipped()):
-        pytest.skip("the frame hook libraries are not built (scripts/build_frame_hook.py)")
+        _unavailable("the frame hook libraries are not built (scripts/build_frame_hook.py)")
     with desktop.BackgroundDesktop(mode=mode) as session:
         renderers = {label: gpu_targets / f"renderer-{label.replace(' ', '-')}.txt" for label, *_rest in cases}
         pids = {label: session.launch([str(gpu_targets / arch / f"{program}.exe"), f"ac-gpu-{label}", "90", *extra,
@@ -458,6 +473,7 @@ def _picture_cases(gpu_targets, mode, cases):
             ran_labels.add(label)
             if seen is not None:
                 missed.append((label, seen))
+        print(f"{mode}: ran {sorted(ran_labels)}")
         assert not missed, missed
         assert ran >= len(cases) // 2, "most of the GPU test programs could not run here"
         if "d3d9ex" in ran_labels:               # the machine has Direct3D 9: plain programs must run as well
@@ -510,6 +526,7 @@ def test_each_architecture_gets_its_own_library(framehook, monkeypatch, tmp_path
     from je_auto_control.utils.background_desktop import _inject
     from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
     monkeypatch.delenv("AUTOCONTROL_FRAME_HOOK_DIR", raising=False)
+    monkeypatch.setattr(_inject, "native_machine", lambda: 0x8664)
     assert framehook.library_for(0) == framehook.LIBRARY
     for machine, library in ((_inject.MACHINE_I386, framehook.LIBRARY_32),
                              (_inject.MACHINE_ARM64, framehook.LIBRARY_ARM64)):
@@ -520,3 +537,21 @@ def test_each_architecture_gets_its_own_library(framehook, monkeypatch, tmp_path
     (tmp_path / framehook.LIBRARY.name).write_bytes(b"")
     monkeypatch.setenv("AUTOCONTROL_FRAME_HOOK_DIR", str(tmp_path))
     assert framehook.library_for(0) == tmp_path / framehook.LIBRARY.name
+
+
+def test_a_program_emulated_on_arm64_windows_gets_a_library_that_rewrites_no_code(framehook, monkeypatch):
+    from je_auto_control.utils.background_desktop import _inject
+    monkeypatch.delenv("AUTOCONTROL_FRAME_HOOK_DIR", raising=False)
+    monkeypatch.setattr(_inject, "native_machine", lambda: _inject.MACHINE_ARM64)
+    assert framehook.library_for(0) == framehook.EMULATED / framehook.LIBRARY.name
+    assert framehook.library_for(_inject.MACHINE_I386) == framehook.EMULATED / framehook.LIBRARY_32.name
+    if framehook.LIBRARY_ARM64.is_file():
+        assert framehook.library_for(_inject.MACHINE_ARM64) == framehook.LIBRARY_ARM64
+    for library in (framehook.LIBRARY, framehook.LIBRARY_32):
+        assert b"SuspendThread" in library.read_bytes(), "MinHook stops the other threads to rewrite code"
+        assert b"SuspendThread" not in (framehook.EMULATED / library.name).read_bytes()
+
+
+def test_the_machine_windows_runs_on_is_known(framehook):
+    from je_auto_control.utils.background_desktop import _inject
+    assert _inject.native_machine() == (_inject.MACHINE_ARM64 if _NATIVE == "arm64" else 0x8664)

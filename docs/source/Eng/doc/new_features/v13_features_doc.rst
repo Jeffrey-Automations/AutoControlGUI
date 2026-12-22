@@ -1,6 +1,6 @@
-================================================
-New Features (2026-06-19) — Agent Toolkit
-================================================
+=============================================
+Skills, prompt-injection guard and agent card
+=============================================
 
 Three pure-standard-library tools for LLM/agent-driven automation, wired
 through the full stack (facade, ``AC_*`` executor commands, MCP tools,

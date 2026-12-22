@@ -19,8 +19,7 @@ try:
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
 except ImportError as exc:  # pragma: no cover - platform-dependent wheel
     raise ImportError(
-        "ACME JWS signing requires cryptography, which publishes no "
-        "Windows arm64 wheel: pip install cryptography"
+        "ACME JWS signing requires cryptography: pip install cryptography"
     ) from exc
 
 

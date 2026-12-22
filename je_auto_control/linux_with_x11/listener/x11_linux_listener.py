@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 from je_auto_control.utils.exception.exception_tags import linux_import_error_message, listener_error_message
 from je_auto_control.utils.exception.exceptions import AutoControlException
+from je_auto_control.utils.input_macro.recorder_base import MAX_EVENTS
 from je_auto_control.utils.platform_id import is_x11_unix
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -21,6 +22,8 @@ from Xlib import X
 from Xlib.ext import record
 from Xlib.protocol import rq
 
+#: ``(event type, key code or button, x, y, server time in ms)`` of one key or button going down or up.
+RawEvent = tuple[int, int, int, int, int]
 
 
 class KeypressHandler:
@@ -43,9 +46,11 @@ class KeypressHandler:
         self.daemon = default_daemon
         self.still_listener = True
         self.record_flag = False
-        self.record_queue: Optional[Queue[tuple[int, int, int, int]]] = None
+        self.record_queue: Optional[Queue[RawEvent]] = None
         self.event_keycode = 0
         self.event_position = (0, 0)
+        #: Set once the server reports on this context, or the listener has ended.
+        self.answered = Event()
 
     def check_is_press(self, keycode: int) -> bool:
         """
@@ -62,6 +67,7 @@ class KeypressHandler:
         處理 X11 回傳的事件資料
         Handle X11 reply data and parse events
         """
+        self.answered.set()
         try:
             data = reply.data
             while len(data) and self.still_listener:
@@ -73,14 +79,19 @@ class KeypressHandler:
                         self.event_keycode = event.detail
                         self.event_position = (event.root_x, event.root_y)
 
-                        # 如果開啟記錄模式，將事件放入 Queue
-                        if self.record_flag and self.record_queue is not None:
-                            temp = (event.type, event.detail, event.root_x, event.root_y)
-                            self.record_queue.put(temp)
+                    self._keep(event)
         except (OSError, RuntimeError, AttributeError, TypeError, ValueError) as error:
             raise AutoControlException(f"{listener_error_message}: {error}") from error
 
-    def record(self, record_queue: Queue[tuple[int, int, int, int]]) -> None:
+    def _keep(self, event: Any) -> None:
+        """Add one press or release to the recording, if there is one and it is not full."""
+        queue = self.record_queue       # stop_record() on another thread takes it away
+        if not self.record_flag or queue is None or queue.qsize() >= MAX_EVENTS:
+            return
+        if event.type in (X.KeyPress, X.KeyRelease, X.ButtonPress, X.ButtonRelease):
+            queue.put((event.type, event.detail, event.root_x, event.root_y, event.time))
+
+    def record(self, record_queue: Queue[RawEvent]) -> None:
         """
         開始記錄事件
         Start recording events into the given queue
@@ -88,7 +99,7 @@ class KeypressHandler:
         self.record_flag = True
         self.record_queue = record_queue
 
-    def stop_record(self) -> Queue[tuple[int, int, int, int]]:
+    def stop_record(self) -> Queue[RawEvent]:
         """
         停止記錄事件並回傳 Queue
         Stop recording and return the recorded queue
@@ -101,9 +112,8 @@ class KeypressHandler:
         frame up reads ``.queue`` off it.
         """
         self.record_flag = False
-        if self.record_queue is None:
-            return Queue()
-        return self.record_queue
+        queue, self.record_queue = self.record_queue, None
+        return Queue() if queue is None else queue
 
 
 class XWindowsKeypressListener(Thread):
@@ -135,7 +145,7 @@ class XWindowsKeypressListener(Thread):
                 'ext_requests': (0, 0, 0, 0),
                 'ext_replies': (0, 0, 0, 0),
                 'delivered_events': (0, 0),
-                'device_events': (X.KeyReleaseMask, X.ButtonReleaseMask),
+                'device_events': (X.KeyPress, X.ButtonRelease),
                 'errors': (0, 0),
                 'client_started': False,
                 'client_died': False,
@@ -159,6 +169,7 @@ class XWindowsKeypressListener(Thread):
                 self.display = None
                 self.context = None
                 self.closed.set()
+                self.handler.answered.set()
         except Exception as error:
             self.failure = error
             raise AutoControlException(f"X11 listener cleanup failed: {error}") from error
@@ -182,7 +193,7 @@ class XWindowsKeypressListener(Thread):
         finally:
             self.handler.still_listener = False
 
-    def record(self, record_queue: Queue[tuple[int, int, int, int]]) -> None:
+    def record(self, record_queue: Queue[RawEvent]) -> None:
         """
         開始記錄事件
         Start recording events
@@ -192,7 +203,7 @@ class XWindowsKeypressListener(Thread):
                 raise AutoControlException("X11 listener is retiring; recording was not started")
             self.handler.record(record_queue)
 
-    def stop_record(self) -> Queue[tuple[int, int, int, int]]:
+    def stop_record(self) -> Queue[RawEvent]:
         """
         停止記錄事件
         Stop recording events
@@ -204,7 +215,7 @@ _LISTENER: XWindowsKeypressListener | None = None
 _listener_lock = Lock()
 
 
-def _get_listener(record_queue: Queue[tuple[int, int, int, int]] | None = None) -> XWindowsKeypressListener:
+def _get_listener(record_queue: Queue[RawEvent] | None = None) -> XWindowsKeypressListener:
     global _LISTENER  # pylint: disable=global-statement  # reason: one module owns this lazy cache
     with _listener_lock:
         if _LISTENER is not None and not _LISTENER.closed.is_set() and _LISTENER.failure is not None:
@@ -232,12 +243,20 @@ def check_key_is_press(keycode: int) -> bool:
     return _get_listener().check_is_press(keycode)
 
 
-def x11_linux_record(record_queue: Queue[tuple[int, int, int, int]]) -> None:
+def x11_linux_record(record_queue: Queue[RawEvent]) -> None:
     """Arm the queue before starting a newly acquired RECORD listener."""
     _get_listener(record_queue)
 
 
-def x11_linux_stop_record() -> Queue[tuple[int, int, int, int]]:
+def x11_linux_wait_until_observing(timeout: float) -> bool:
+    """Whether the server reports to the listener by now; until it does, input goes unseen."""
+    listener = _LISTENER
+    if listener is None:
+        return False
+    return listener.handler.answered.wait(timeout) and not listener.closed.is_set() and listener.failure is None
+
+
+def x11_linux_stop_record() -> Queue[RawEvent]:
     """Stop queue insertion; stopping before first use acquires no resources."""
     with _listener_lock:
         return Queue() if _LISTENER is None else _LISTENER.stop_record()

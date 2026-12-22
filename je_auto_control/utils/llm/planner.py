@@ -10,6 +10,7 @@ import re
 from contextlib import nullcontext
 from typing import Any, Dict, Iterable, List, Optional
 
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS
 from je_auto_control.utils.exception.exceptions import AutoControlActionException
 from je_auto_control.utils.executor.action_schema import validate_actions
 from je_auto_control.utils.executor.run_control import stoppable_call
@@ -44,7 +45,7 @@ def plan_actions(description: str,
                  examples: Optional[List[Dict[str, Any]]] = None,
                  backend: Optional[LLMBackend] = None,
                  model: Optional[str] = None,
-                 max_tokens: int = 2048) -> List[List[Any]]:
+                 max_tokens: int = MAX_REPLY_TOKENS) -> List[List[Any]]:
     """Translate ``description`` into a validated action list.
 
     ``examples`` is an optional list of ``{"description": ..., "actions": [...]}``
@@ -75,7 +76,7 @@ def run_from_description(description: str,
                          examples: Optional[List[Dict[str, Any]]] = None,
                          backend: Optional[LLMBackend] = None,
                          model: Optional[str] = None,
-                         max_tokens: int = 2048) -> Dict[str, Any]:
+                         max_tokens: int = MAX_REPLY_TOKENS) -> Dict[str, Any]:
     """Plan and execute in a fresh run, reusing an enclosing execution scope.
 
     The module executor shares variables across this plan's actions, then drops

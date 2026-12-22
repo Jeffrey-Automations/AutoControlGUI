@@ -5,12 +5,12 @@ Run on Windows with Visual Studio (or its Build Tools) and the C++ workload inst
 tools for the ARM64 libraries, which are cross-compiled):
 
     python scripts/build_frame_hook.py
-    python scripts/build_frame_hook.py --portable-x64 DIR   # test build, see below
 
 The libraries are written next to their sources, in ``je_auto_control/utils/background_desktop/native/``,
 and shipped with the package from there. x64 and x86 hook through MinHook; ARM64, which MinHook does not
-support, through virtual tables and import tables (``ac_hook_portable.c``). ``--portable-x64 DIR`` builds
-an x64 frame hook on that portable backend into DIR, so the backend ARM64 uses can be run and tested here.
+support, through virtual tables and import tables (``ac_hook_portable.c``). x64 and x86 are built on that
+portable backend as well, into ``native/emulated/``: ARM64 Windows runs such programs under emulation,
+where rewriting code that is running is not safe. Tests run them here, which exercises ARM64's backend.
 """
 import os
 import subprocess  # nosec B404  # reason: runs vswhere and MSVC from fixed argv lists
@@ -68,6 +68,11 @@ def hook_library(arch: str) -> Path:
     return NATIVE / f"ac_frame_hook_{arch}.dll"
 
 
+def emulated_library(arch: str) -> Path:
+    """Where the frame hook for programs of an architecture that ARM64 Windows emulates is written."""
+    return NATIVE / "emulated" / f"ac_frame_hook_{arch}.dll"
+
+
 def layer_library(arch: str) -> Path:
     """Where the Vulkan layer for an architecture is written (ARM64's in a folder of its own, beside its
     manifest: x64 and ARM64 loaders both read library_arch "64")."""
@@ -105,7 +110,7 @@ def _quoted(paths: List[Path]) -> str:
 
 
 def _hook_steps(arch: Arch, work: Path, target: Path, portable: bool) -> List[str]:
-    """Compile the frame hook on MinHook or, for ARM64 or a test build, on the portable backend."""
+    """Compile the frame hook on MinHook or, for ARM64 and emulated programs, on the portable backend."""
     if portable or arch.disassembler is None:
         return [f'cl /LD {STRICT} {_quoted([*HOOK_SOURCES, NATIVE / "ac_hook_portable.c"])}'
                 f' /Fo{_folder(work / "hook")} /Fe"{target}" {LINK} /IMPLIB:"{(work / "hook.lib").as_posix()}"'
@@ -138,43 +143,27 @@ def _run(arch: Arch, steps: List[str]) -> int:
                               check=False, env=environment).returncode
 
 
-def _output_folder(text: str) -> Path:
-    """A folder named on the command line, taken only inside the temporary folder or this repository."""
-    folder = Path(text).resolve()
-    roots = (Path(tempfile.gettempdir()).resolve(), NATIVE.parents[3])
-    if not any(folder.is_relative_to(root) for root in roots):
-        sys.exit(f"{folder} is outside the temporary folder and the repository")
-    return folder
-
-
-def build_portable_x64(folder: Path) -> Path:
-    """An x64 frame hook on the portable backend, written into ``folder`` (for tests); its path."""
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / "ac_frame_hook_x64.dll"
-    with tempfile.TemporaryDirectory() as work:
-        if _run(ARCHES[0], _hook_steps(ARCHES[0], Path(work), target, portable=True)) != 0:
-            raise RuntimeError("the portable x64 frame hook did not compile")
-    return target
-
-
-def main(argv: List[str]) -> int:
-    """Compile the frame hook and the Vulkan layer for every architecture; the first failing exit code."""
-    if argv[:1] == ["--portable-x64"] and len(argv) == 2:
-        print(f"built {build_portable_x64(_output_folder(argv[1]))}")
-        return 0
+def main() -> int:
+    """Compile the frame hooks and the Vulkan layer for every architecture; the first failing exit code."""
+    emulated_library("x64").parent.mkdir(exist_ok=True)
     for arch in ARCHES:
         if _installation(arch.component) is None:
             print(f"skipped {arch.name}: the {arch.component} build tools are not installed")
             continue
+        libraries = [hook_library(arch.name), layer_library(arch.name)]
         with tempfile.TemporaryDirectory() as work:
-            code = _run(arch, [*_hook_steps(arch, Path(work), hook_library(arch.name), portable=False),
-                               *_layer_steps(arch, Path(work))])
+            steps = [*_hook_steps(arch, Path(work), hook_library(arch.name), portable=False),
+                     *_layer_steps(arch, Path(work))]
+            if arch.disassembler is not None:
+                libraries.append(emulated_library(arch.name))
+                steps += _hook_steps(arch, Path(work) / "emulated", libraries[-1], portable=True)
+            code = _run(arch, steps)
         if code != 0:
             return code
-        for built in (hook_library(arch.name), layer_library(arch.name)):
+        for built in libraries:
             print(f"built {built} ({built.stat().st_size} bytes)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

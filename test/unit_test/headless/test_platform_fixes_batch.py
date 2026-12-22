@@ -7,7 +7,6 @@ import io
 import pathlib
 import sys
 import threading
-import time
 import types
 from unittest.mock import patch
 
@@ -32,12 +31,17 @@ def test_continuous_noninterference_watcher_catches_mid_operation_spike():
     spike = DesktopSample(100, 500, 450, 300, 10)
     samples = iter([base, spike, base, base, base])
 
+    returned = threading.Event()
+
     def probe():
-        return next(samples, base)
+        reading = next(samples, None)
+        if reading is None:  # the cursor is back and the thread has seen all of it
+            returned.set()
+        return reading or base
 
     monitor = DesktopNoninterferenceMonitor(probe=probe)
     with monitor.watch(interval_s=0.002) as watcher:
-        time.sleep(0.02)
+        assert returned.wait(timeout=10.0)
     assert watcher.evidence.status == "failed"
     assert watcher.evidence.detail == "cursor_moved"
     assert watcher.evidence.samples >= 3
@@ -72,6 +76,9 @@ def test_x11_decode_pixel_supports_16bit_rgb565_15bit_rgb555_and_rejects_short(m
     assert mod._decode_pixel((0x001F).to_bytes(2, "little"), depth=16) == (0, 0, 255)
     # 15-bit RGB555 pure red (0x7C00)
     assert mod._decode_pixel((0x7C00).to_bytes(2, "little"), depth=15) == (255, 0, 0)
+    # What a real server sends for one pixel: the scanline padded to 32 bits.
+    assert mod._decode_pixel((0xF800).to_bytes(4, "little"), depth=16) == (255, 0, 0)
+    assert mod._decode_pixel((0x7C00).to_bytes(4, "little"), depth=15) == (255, 0, 0)
     with pytest.raises(AutoControlException):
         mod._decode_pixel(b"\x01")
 

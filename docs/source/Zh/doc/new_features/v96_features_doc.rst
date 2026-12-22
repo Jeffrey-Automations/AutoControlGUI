@@ -27,7 +27,8 @@ forward / full 規則分類變更(新增必填欄位、移除欄位、收窄型�
 
 ``diff_schemas`` 把每個變更分類為 ``SchemaChange``(``path``、``kind``、``breaks``)。會破壞 backward 的
 變更包含新增必填欄位、收窄型別、移除 enum 值;會破壞 forward 的變更包含移除必填欄位、放寬型別、新增
-enum 值。``check_compatibility`` 依 ``mode``(``backward`` / ``forward`` / ``full``)篩選;
+enum 值。巢狀物件與陣列項目也會比對,``path`` 指出位置：``address.city``、``orders[].id``，
+``$`` 是文件本身。``check_compatibility`` 依 ``mode``(``backward`` / ``forward`` / ``full``)篩選;
 ``is_backward_compatible`` / ``is_forward_compatible`` / ``is_full_compatible`` 為布林捷徑。
 
 執行器命令

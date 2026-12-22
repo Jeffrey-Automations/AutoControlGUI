@@ -8,6 +8,7 @@ from functools import partial
 from types import TracebackType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from je_auto_control.utils.http_headers import allow_restart
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.remote_desktop.media_retirement import MediaRetirementError
 from je_auto_control.utils.exception.control_signals import raise_caused_run_interruption
@@ -282,7 +283,7 @@ class RemoteDesktopHost(ConnectionAdmissionMixin, FrameProductionMixin):
         self._shutdown = threading.Event()
         self._resume_store.clear()   # a restart invalidates what the last run issued
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        allow_restart(sock)
         sock.bind((self._bind, self._requested_port))
         sock.listen(self._max_clients)
         # Configure on the owning thread, before publishing the socket: leaving

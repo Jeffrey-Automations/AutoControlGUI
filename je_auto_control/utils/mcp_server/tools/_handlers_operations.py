@@ -693,8 +693,8 @@ def computer_use(goal: str,
                  display_number: Optional[int] = None,
                  max_steps: int = 25,
                  wall_seconds: float = 300.0,
-                 model: str = "claude-opus-4-7",
-                 max_tokens: int = 1024) -> Dict[str, Any]:
+                 model: str = "claude-opus-5",
+                 max_tokens: int = 8192) -> Dict[str, Any]:
     from je_auto_control.utils.agent.computer_use import (
         result_to_dict, run_computer_use,
     )

@@ -20,8 +20,8 @@ bits do nothing, the private file is created with an access list naming the
 current user only; a private key that other accounts can read -- on either
 platform -- is reported with a warning when it is loaded, and still loads.
 
-``cryptography`` is imported lazily -- it has no Windows arm64 wheel, and HMAC
-signing must keep working without it. This module is GUI-free and imports no Qt.
+``cryptography`` is imported lazily: HMAC signing must keep working without it.
+This module is GUI-free and imports no Qt.
 """
 import base64
 import hashlib
@@ -66,8 +66,7 @@ def _ed25519() -> SimpleNamespace:
     except ImportError as error:
         raise CryptographyUnavailableError(
             "Ed25519 action-file signatures require cryptography "
-            "(pip install cryptography). It has no Windows arm64 wheel, so "
-            "key-pair signing is unavailable there; HMAC signing still works."
+            "(pip install cryptography); HMAC signing works without it."
         ) from error
     return SimpleNamespace(
         invalid_signature=InvalidSignature, serialization=serialization,

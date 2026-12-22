@@ -85,7 +85,26 @@ def test_a_decimal_point_is_accepted_under_a_comma_locale():
 def test_a_non_numeric_rgb_value_is_shown_as_written():
     form = StepFormView()
     form.load_step(Step("AC_wait_pixel", {"x": 1, "y": 2, "rgb": ["red", 0, 0]}))
-    assert _editor(form, "rgb").text() == "['red', 0, 0]"
+    assert _editor(form, "rgb").text() == '["red", 0, 0]'
+
+
+def test_a_list_in_a_text_field_stays_a_list_when_another_field_is_edited():
+    """It was written back as the text ``['ctrl', 's']``, whose letters the run then pressed."""
+    step = Step("AC_with_modifiers", {"modifiers": ["ctrl"], "actions": [["AC_write", {"write_string": "é"}]]})
+    form = StepFormView()
+    form.load_step(step)
+    _editor(form, "actions").setText('[["AC_screen_size"]]')
+    assert step.params == {"modifiers": ["ctrl"], "actions": [["AC_screen_size"]]}
+    _editor(form, "modifiers").setText("ctrl+shift")
+    assert step.params["modifiers"] == "ctrl+shift"
+    _editor(form, "actions").setText('[["AC_scr')
+    assert step.params["actions"] == [["AC_screen_size"]]
+
+
+def test_the_examples_shown_in_empty_fields_use_arguments_the_commands_have():
+    from je_auto_control.gui.script_builder.command_schema import COMMAND_SPECS
+    fields = [field for spec in COMMAND_SPECS.values() for field in spec.fields]
+    assert not [field.placeholder for field in fields if '"AC_hotkey", {"keys"' in field.placeholder]
 
 
 def test_a_positional_step_has_no_editors_to_overwrite_it():

@@ -40,18 +40,12 @@ SW_RESTORE = 9
 
 #: ICCCM window states, from the specification.
 _ICONIC_STATE = 3
+#: Longest wait for a window manager to act on a state change; one without frame borders never shows it did.
+_STATE_WAIT_S = 0.3
+_MAXIMIZED_ATOMS = ("_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_STATE_MAXIMIZED_VERT")
 
 #: Button names the project uses, in X11's button numbering.
 _BUTTONS = {"left": 1, "middle": 2, "right": 3}
-
-#: Keysyms above this are Unicode characters, ``0x01000000`` plus the code point (``keysymdef.h``).
-_UNICODE_KEYSYM_BASE = 0x01000000
-
-
-def _character_keysym(character: str) -> int:
-    """The keysym X names a character by: its code point in Latin-1, the Unicode range beyond."""
-    point = ord(character[0])
-    return point if 0x20 <= point <= 0x7E or 0xA0 <= point <= 0xFF else _UNICODE_KEYSYM_BASE | point
 
 
 def _is_linux() -> bool:
@@ -90,7 +84,8 @@ class X11WindowBackend(WindowManageBackend):
         if self._connection is None:
             from Xlib import display as xdisplay
 
-            self._connection = xdisplay.Display()
+            from je_auto_control.linux_with_x11.core.utils.x11_serialized import open_shared
+            self._connection = open_shared(xdisplay.Display)
         return self._connection
 
     def _atom(self, name: str) -> int:
@@ -122,7 +117,9 @@ class X11WindowBackend(WindowManageBackend):
         """
         from Xlib import X, protocol
 
-        padded = (list(data) + [0, 0, 0, 0, 0])[:5]
+        # The message carries unsigned 32-bit words; a position left of or above
+        # the first monitor is negative and goes as its two's complement.
+        padded = [int(word) & 0xFFFFFFFF for word in (list(data) + [0, 0, 0, 0, 0])[:5]]
         event = protocol.event.ClientMessage(
             window=window, client_type=self._atom(name), data=(32, padded))
         self._root().send_event(
@@ -244,7 +241,33 @@ class X11WindowBackend(WindowManageBackend):
             return False
         return self._atom("_NET_WM_STATE_HIDDEN") in list(states)
 
+    def is_maximized(self, window_id: int) -> bool:
+        try:
+            states = list(self._property(self._window(window_id), "_NET_WM_STATE") or [])
+        except Exception:  # noqa: BLE001  # reason: the window may be gone
+            return False
+        return all(self._atom(name) in states for name in _MAXIMIZED_ATOMS)
+
+    def _set_maximized(self, window_id: int, maximized: bool) -> None:
+        """Ask the window manager to add or drop both maximized states.
+
+        Both axes have to be named, or the window only changes one way.
+        """
+        horizontal, vertical = (self._atom(name) for name in _MAXIMIZED_ATOMS)
+        self._client_message(self._window(window_id), "_NET_WM_STATE",
+                             [1 if maximized else 0, horizontal, vertical, 2])
+
     # --- acting on one window ----------------------------------------------
+
+    def _leave_maximized(self, window_id: int) -> None:
+        """Drop the maximized state and wait for it: the frame's borders come back with it."""
+        extents = self._frame_extents(window_id)
+        self._set_maximized(window_id, False)
+        deadline = time.monotonic() + _STATE_WAIT_S
+        while time.monotonic() < deadline:
+            if not self.is_maximized(window_id) and self._frame_extents(window_id) != extents:
+                return
+            time.sleep(0.01)
 
     def set_foreground(self, window_id: int) -> None:
         window = self._window(window_id)
@@ -267,16 +290,15 @@ class X11WindowBackend(WindowManageBackend):
         if code == SW_HIDE:
             window.unmap()
         elif code in (SW_SHOWNORMAL, SW_RESTORE):
+            # ShowWindow: a minimized window comes back as it was, and one
+            # that is maximized returns to its normal size.
+            if not self.is_minimized(window_id):
+                self._set_maximized(window_id, False)
             self.restore(window_id)
         elif code in (SW_MINIMIZE, SW_SHOWMINIMIZED):
             self.minimize(window_id)
         elif code == SW_MAXIMIZE:
-            # _NET_WM_STATE_ADD is 1; both axes have to be named or the window
-            # only grows one way.
-            self._client_message(
-                window, "_NET_WM_STATE",
-                [1, self._atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
-                 self._atom("_NET_WM_STATE_MAXIMIZED_VERT"), 2])
+            self._set_maximized(window_id, True)
         else:
             # Win32 has show codes with no X11 meaning (SW_SHOWNA,
             # SW_FORCEMINIMIZE, …). Guessing at one would move a window in a
@@ -318,8 +340,13 @@ class X11WindowBackend(WindowManageBackend):
         EWMH sizes the *client*, while Win32's ``MoveWindow`` sizes the
         frame, so the decorations come off the requested size — which is what
         makes this round-trip with :meth:`window_rect`.
+
+        A maximized window is taken out of that state first: a window manager
+        ignores a position for one.
         """
         try:
+            if self.is_maximized(window_id):
+                self._leave_maximized(window_id)
             border_left, border_right, border_top, border_bottom = \
                 self._frame_extents(window_id)
             client_width = max(1, int(width) - border_left - border_right)
@@ -351,9 +378,10 @@ class X11WindowBackend(WindowManageBackend):
         the window and use the ordinary keyboard API.
 
         X11 has no "type this character" event, so a ``character`` is sent as
-        the key the server's keymap binds it to, with Shift held in the
-        event's state when it sits on the key's shifted level: ``"%"`` is the
-        5 key with Shift, ``"Z"`` the z key with Shift. A character the keymap
+        the key the server's keymap binds it to, with Shift (and AltGr) held
+        in the event's state when it sits on that level of the key: on a US
+        keyboard ``"%"`` is the 5 key with Shift, ``"Z"`` the z key with
+        Shift. A character the keymap
         does not bind falls back to ``keycode``; with no keycode either,
         nothing is sent and the answer is ``False``.
         """
@@ -385,14 +413,14 @@ class X11WindowBackend(WindowManageBackend):
             return keycode, 0
         from Xlib import X
 
-        display = self._display()
-        keysym = _character_keysym(character)
-        bound = int(display.keysym_to_keycode(keysym))
-        if not bound:
+        from je_auto_control.linux_with_x11.core.utils.x11_keymap import layout_key
+
+        found = layout_key(self._display(), character)
+        if found is None:
             return keycode, 0
-        shifted = (display.keycode_to_keysym(bound, 0) != keysym
-                   and display.keycode_to_keysym(bound, 1) == keysym)
-        return bound, (X.ShiftMask if shifted else 0)
+        # Mod5 is where XKB keymaps put the third-level chooser.
+        return found.keycode, ((X.ShiftMask if found.shift else 0)
+                               | (X.Mod5Mask if found.level3_key else 0))
 
     def post_click(self, window_id: int, button: str, x: int, y: int) -> bool:
         """Send one click to the window without focusing it.

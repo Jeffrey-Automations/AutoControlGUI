@@ -1,6 +1,6 @@
-============================
-新功能 (2026-05)
-============================
+==========================
+總覽：尋找方式、維運與整合
+==========================
 
 新增 23 個功能，涵蓋更聰明的定位器、更深的 IDE / 維運工具、兩個新平台後端，
 以及幾個新整合。每個功能都遵循框架既有模式：headless Python API、
@@ -268,7 +268,7 @@ Executor：``AC_ab_locate / _report / _best_strategy / _clear``。
     print(summary.total_usd, summary.by_model)
 
 ``summarise_llm_costs()`` 不帶參數時彙總 ``default_cost_store`` 記錄的呼叫。內建價格表是 Anthropic
-目前的 Claude 牌價(Fable 5.x、Opus 5.x / 4.x、Sonnet 5 / 4.x、Haiku 4.5 與較舊的系列;帶日期或
+目前的 Claude 牌價(Fable 5.x、Opus 5.x / 4.x、Sonnet 5.x / 4.x、Haiku 5.5 / 4.5 與較舊的系列;帶日期或
 ``anthropic.`` 前綴的 id 會以基本 id 查價)與 OpenAI；可單次呼叫覆寫。
 Executor：``AC_costs_record / _summary / _list / _clear``。
 
@@ -354,9 +354,14 @@ Computer-use 高階 API
 ---------------------
 
 封裝 :class:`ComputerUseAgentBackend` + :class:`AgentLoop`，一次呼叫
-即可驅動 Anthropic 的 computer-use tool(預設是 ``claude-opus-5`` 上的 ``computer_20251124``,
-以對應的 ``computer-use-2025-11-24`` beta 送出;``tool_type=`` 可換版本,``beta=`` 指定它的 beta)。
-``model="claude-opus-5-5"`` 只接受 GA 的 ``computer_toolset_20260801``,backend 會改送這個形式:不帶 beta、
+即可驅動 Anthropic 的 computer-use tool，預設用 ``claude-opus-5``，或用 ``model=`` 指定的模型。
+模型會拒絕不是為它設計的工具版本，所以版本跟著模型走：
+
+* Opus 5.5／5.6、Sonnet 5.5／5.6、Haiku 5.5、Fable 5.2 以及之後的模型：GA 的 ``computer_toolset_20260801``；
+* Opus 4.5 到 5、Sonnet 4.6 與 5、Fable 5 與 5.1：``computer_20251124``，以 ``computer-use-2025-11-24`` beta 送出；
+* Haiku 4.5、Sonnet 4.5 與更舊的模型：``computer_20250124``，以 ``computer-use-2025-01-24`` beta 送出。
+
+``ComputerUseAgentBackend`` 的 ``tool_type=`` 可換版本，``beta=`` 指定它的 beta。toolset 不帶 beta、
 一回合可有多個動作,截圖先縮到模型的影像上限內(長邊 2576 px、4784 visual tokens,1080p 螢幕不必縮),
 模型給的座標再換算回螢幕座標;``zoom`` 以該區域的全解析度裁切回覆::
 
@@ -365,6 +370,9 @@ Computer-use 高階 API
         "開啟計算機，計算 12 * 7，截圖結果",
         max_steps=15, wall_seconds=120.0,
     )
+
+``max_tokens``（8192）是一次回覆最多能用的 token 數。Claude 5 以後的模型會先思考再回答，思考也算在內，
+只夠寫答案的上限會讓執行以 ``stop_reason='max_tokens'`` 結束。
 
 自動偵測螢幕大小。截圖會縮到模型的影像層級內(Claude 4.7 以後:2576 px／4784 visual tokens;較舊的模型:1568 px／1568 tokens),
 beta 工具也一樣:它宣告縮放後的大小為螢幕大小,再把模型給的座標換算回螢幕。以 ``max_steps`` + ``wall_seconds`` 為預算上限，
@@ -666,8 +674,8 @@ pytest plugin + Gherkin BDD
 自動載入。Fixtures（``autocontrol``、``autocontrol_executor``、
 ``autocontrol_screenshot_dir``）與 ``@pytest.mark.autocontrol``
 marker 會在失敗時自動截圖。
-``bdd_steps.register_pytest_bdd_steps(pytest_bdd)`` 一次註冊
-``Given / When / Then`` 步驟對應到每一個公開的 ``AC_*`` verb。
+在 ``conftest.py`` 的最外層呼叫 ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)``，
+會定義輸入文字、按鍵、點擊圖片、截圖，以及檢查圖片、文字與螢幕大小的步驟。
 
 
 視覺流程編輯器

@@ -14,7 +14,7 @@ Pure-stdlib over plain element dicts (``role`` / ``name`` / ``x`` / ``y`` / ``wi
 from typing import Any, Dict, List, Optional, Sequence
 
 from je_auto_control.utils.element_parse.element_parse import _center
-from je_auto_control.utils.focus_order.focus_order import is_interactive_role
+from je_auto_control.utils.focus_order.focus_order import is_announcing_role, is_interactive_role
 
 Element = Dict[str, Any]
 
@@ -24,7 +24,8 @@ def flatten_tree(elements: Sequence[Element], *,
     """Flatten a (possibly nested ``children``) element tree to a flat list.
 
     With ``interactive_only`` (default) only actionable roles (button, link, textbox,
-    …) survive, in UIA, AT-SPI, macOS AX or ARIA spelling. Each returned node
+    …) survive, in UIA, AT-SPI, macOS AX or ARIA spelling, and dialogs and alerts: a
+    dialog that opened decides what the controls inside it mean. Each returned node
     drops its ``children`` key.
     """
     flat: List[Element] = []
@@ -38,7 +39,7 @@ def flatten_tree(elements: Sequence[Element], *,
 
     walk(elements)
     if interactive_only:
-        flat = [e for e in flat if is_interactive_role(e.get("role", ""))]
+        flat = [e for e in flat if is_interactive_role(e.get("role", "")) or is_announcing_role(e.get("role", ""))]
     return flat
 
 

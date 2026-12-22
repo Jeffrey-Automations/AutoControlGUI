@@ -1,6 +1,6 @@
-=========================================================
-New Features (2026-06-19) — Visual Regression & FSM
-=========================================================
+====================================
+Visual regression and state machines
+====================================
 
 Two headless cores that already existed but were never wired through the
 rest of the stack are now first-class: **golden-image visual regression**
@@ -54,7 +54,7 @@ loops / ifs for screen-flow automation::
     spec = {
         "initial": "login",
         "states": {
-            "login": {"on_enter": [["AC_click_text", {"text": "Sign in"}]],
+            "login": {"on_enter": [["AC_click_text", {"target": "Sign in"}]],
                        "transitions": [{"go_to": "home", "after": 1.0}]},
             "home": {"final": True},
         },
@@ -68,7 +68,8 @@ actions share a variable scope that is dropped when the machine stops (see
 
 Each state's ``on_enter`` actions run through the executor; transitions
 fire on guards: ``after`` (seconds in the state -- the machine waits for
-it), ``if_var_eq``, ``if_image_found`` (a template path, or
+it), ``if_var_eq`` (``{"name": ..., "value": ...}``, a variable the steps set
+with ``AC_set_var`` or a value of ``context``), ``if_image_found`` (a template path, or
 ``{"image": ..., "detect_threshold": ...}``) or a caller predicate; any
 other ``if_*`` key is an error.
 ``max_steps`` and ``global_timeout_s`` bound the run so it can't loop

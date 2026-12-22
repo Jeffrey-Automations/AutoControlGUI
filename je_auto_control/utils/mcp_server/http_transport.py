@@ -26,7 +26,8 @@ belongs to the user who created it: anyone else presenting its id gets 403.
 **2026-07-28.** A request that declares the stateless revision, in its
 ``MCP-Protocol-Version`` header or its ``_meta``, is checked against that
 revision's header rules (:mod:`._http_stateless`) and served without a
-session: its ``Mcp-Session-Id`` is ignored and none is minted. Its
+session: its ``Mcp-Session-Id`` is ignored and none is minted. A client that
+closes the connection cancels its ``tools/call`` (:mod:`._http_disconnect`). Its
 ``subscriptions/listen`` holds the response stream open for the change
 notifications it asked for, until the client closes it or the server stops.
 """
@@ -34,6 +35,7 @@ import json
 import os
 import ssl
 import threading
+from functools import partial
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Dict, Optional, Tuple
 
@@ -42,6 +44,7 @@ from je_auto_control.utils.http_headers import (
 )
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.mcp_server._authz import check_bearer
+from je_auto_control.utils.mcp_server._http_disconnect import cancel_on_disconnect
 from je_auto_control.utils.mcp_server._http_origin import (
     ALLOWED_ORIGINS_ENV, origin_allowed,
 )
@@ -54,7 +57,7 @@ from je_auto_control.utils.mcp_server._http_stateless import (
 )
 from je_auto_control.utils.mcp_server._protocol import (
     SUPPORTED_PROTOCOL_VERSIONS,
-    _error_response, _notification_message,
+    _error_response, _notification_message, _TOOLS_CALL_METHOD,
 )
 from je_auto_control.utils.mcp_server._stateless import (
     LISTEN_METHOD, STATELESS_PROTOCOL_VERSIONS,
@@ -98,9 +101,10 @@ def _expects_reply(message: Optional[Dict[str, Any]]) -> bool:
 
     A notification and a reply to the server's own request do not: they were
     answered 200 with an empty event stream whenever the client accepted one,
-    and clients that open their GET stream on the 202 never opened it.
+    and clients that open their GET stream on the 202 never opened it. A
+    batch or a body that is not JSON is ``None`` here and answered as JSON.
     """
-    return message is None or ("method" in message and "id" in message)
+    return message is not None and "method" in message and "id" in message
 
 
 def _forget_if_dropped(bridge: "MCPServer", session: Optional[HttpSession]) -> None:
@@ -204,9 +208,19 @@ class _MCPHttpHandler(HttpResponseMixin, BaseHTTPRequestHandler):
             self._send_raw_json(refused.body, status=refused.status)
             return
         replies = _expects_reply(message)
-        if message is not None and replies and message.get("method") == LISTEN_METHOD:
+        method = message.get("method") if message is not None and replies else None
+        if message is not None and method == LISTEN_METHOD:
             self._stream_listen(bridge, line, message)
             return
+        if message is not None and method == _TOOLS_CALL_METHOD:
+            # Closing the connection is how this revision's client cancels.
+            with cancel_on_disconnect(self.connection, partial(bridge.cancel_call, id(self), message["id"])):
+                self._answer_stateless(bridge, line, replies)
+            return
+        self._answer_stateless(bridge, line, replies)
+
+    def _answer_stateless(self, bridge: MCPServer, line: str, replies: bool) -> None:
+        """Dispatch the request and send its answer: as events, or as one JSON body."""
         if self._client_accepts_sse() and replies:
             self._dispatch_sse(bridge, line, id(self))
             return

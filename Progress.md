@@ -51,10 +51,8 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
   `post_key` 每個字只到一次、DWM cloak 過濾與最大化視窗的還原都已驗；還沒驗的：另一個 DPI 的螢幕上的還原（只有一個螢幕）、
   工作列在左或上時最大化視窗存下的還原矩形（工作區座標換算只有單元測試，U-20261113-05）、
   WinUI（新版記事本）／Chromium 等非原生編輯控制項、零面積過濾（有標題列的視窗被系統夾到 202×56，到不了零）。
-- **平台後端審查（U-20261126-14）的原生驗收**：Windows 延伸鍵（方向鍵、右 Ctrl、AltGr）、游標拒絕、`is_key_down`，X11／macOS／uinput／Android 的修正都只用替身驗過。
-- **平台後端審查留下、要真機或付費 API 才能確認的**：2026-12-06 已完成下列 9 項程式碼修正與無頭回歸測試（U-20261206-02）：macOS 拖曳改送 `kCGEvent*MouseDragged`、X11 快捷鍵以 `CatchError` + `disp.sync()` 偵測非同步 `BadAccess` 並回滾、libei `_region_point` 於負原點先做原點正規化、Interception `VK_PAUSE` 改送 `E1 1D 45` 雙 stroke、快捷鍵腳本改派駐背景工作執行緒（`AutoControlHotkeyWorker`）、OpenAI VLM 依 Vision API 規格縮放並還原回傳座標、PaddleOCR 支援 2.x/3.x 參數與 dict 回傳、Windows `_win_get` 改經 `get_clipboard_format` 以 `GlobalSize` 限界、X11 `get_pixel` 支援 15/16-bit visual。以上皆仍缺對應實體 OS／硬體／付費 API 原生實測；提升權限程序的 `app_name` 在無權限行程上依 Windows 安全邊界可能維持為空。
-- **X11／Wayland**：大寫與 Shift 標點的判斷假設 `keysym_to_keycode` 把大寫字母對到小寫的 keycode，沒有對著 X server 跑過；
-  `post_key_to_window` 依 keymap 的 Shift 層加 `ShiftMask`（U-20261113-04）也只對 stub keymap 測過。
+- **平台後端審查（U-20261126-14）的原生驗收**：Windows 延伸鍵（方向鍵、右 Ctrl、AltGr）、游標拒絕、`is_key_down`，macOS／uinput／Android 的修正都只用替身驗過。
+- **平台後端審查留下、要真機或付費 API 才能確認的**：2026-12-06 已完成下列程式碼修正與無頭回歸測試（U-20261206-02；其中 X11 的快捷鍵與像素兩項已於 U-20261222-03 對真的 X server 驗過並修正）：macOS 拖曳改送 `kCGEvent*MouseDragged`、libei `_region_point` 於負原點先做原點正規化、Interception `VK_PAUSE` 改送 `E1 1D 45` 雙 stroke、快捷鍵腳本改派駐背景工作執行緒（`AutoControlHotkeyWorker`）、OpenAI VLM 依 Vision API 規格縮放並還原回傳座標、PaddleOCR 支援 2.x/3.x 參數與 dict 回傳、Windows `_win_get` 改經 `get_clipboard_format` 以 `GlobalSize` 限界。以上皆仍缺對應實體 OS／硬體／付費 API 原生實測；提升權限程序的 `app_name` 在無權限行程上依 Windows 安全邊界可能維持為空。
 
 ---
 
@@ -84,9 +82,8 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
 還沒驗的：
 
 - **應用程式是否把 `click_mouse(clicks=2)` 認成雙擊**：只確認了欄位的值，沒有對真的應用程式送事件。
-- **`grab_logical`**（`utils/monitor_layout/macos_frame.py`，點座標、逐螢幕擷取後拼接）完全沒在 macOS 跑過。三個假設要實機確認：
-  `screencapture -R` 接受含負值的全域點座標、Pillow 的 `scale_down=True` 給出點尺寸的影像、`CGDisplayBounds` 與 Quartz 滑鼠事件同一個座標空間。
-  每一格要為每個螢幕各開一次 `screencapture`。CI 的 runner 是 1x 單螢幕，測不到 Retina 與副螢幕。
+- **`grab_logical` 在 Retina 與副螢幕上**（`utils/monitor_layout/macos_frame.py`）：1x 單螢幕已由 `platform-smoke.yml` 的
+  `macos-capabilities` 每次實跑並核對（尺寸、原點、區域擷取）；含負值的全域點座標與 2x 縮放在 CI 的 runner 上測不到。
 - **`list_windows` 在真的桌面上的成本與誤列**：已對 AX 應用程式元件加上 `AXUIElementSetMessagingTimeout`（0.25 s，U-20261206-02）以避免無回應 app 卡死列舉；實際效能與同行程螢幕外輔助視窗是否仍被誤列待真 Mac 實測。
 
 ---
@@ -119,10 +116,12 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   `AC_handle_file_dialog`、`AC_wait_until_app_idle`、`AC_wait_for_composition_commit`、`AC_wait_for_unlock` 與行動裝置的 `wait_for_app` 只對假探針測過（桌面與裝置驗收）；
   Slack bot 沒對真的 workspace 跑過（需要 Slack workspace）。
 - **WebRTC**：LAN 廣播的註冊與取消已移出 GUI 執行緒，但真的 zeroconf 的時間與名稱衝突行為只對假物件測過。
+- **背景桌面的按鍵測試偶發失敗一次**（`TODO`，2026-12-22）：`test_background_desktop_input.py::test_posted_keys_reach_qts_window_shortcuts_even_after_another_window_closed[hidden]`
+  在本機與型別檢查同時執行時，另一個視窗關閉後送出的 F5 在 15 秒內沒有生效；之後單獨或在同樣負載下重跑 18 次都通過，原因未明。
 - 系統匣路徑在 offscreen 下沒有 tray，`_on_tray_open` 是直接呼叫測的。基準（`benchmarks/gui_*.py`）CI 仍不設門檻。
 - **把 Python 建的 widget 放進分頁列在結束時崩潰**：已查明觸發條件——分頁列按鈕上接了 Python callable、又有排隊中的 `deleteLater()`、而行程經 `os._exit` 離開；
   先把 deferred delete 沖掉就不會。機制（Qt 在行程結束時釋放那個 slot）是推論，沒有 C 堆疊可看。`_tab_close_icon.py` 沒有改回自訂按鈕。
-- 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」；`SO_SNDTIMEO` 的 POSIX 包法與經 TLS socket 的行為沒在這台機器上驗過。
+- 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」，不是「已送達」。
 - **首頁卡片取代側邊欄後的導覽偏好**（`DECIDE`）：`workspace/navigation_visible`、`navigation_width` 已不影響畫面，但仍在 `utils/config_sync/workspace_preferences.py`（`_DEFAULTS`、同步契約要求四個鍵齊全）與 `gui/workspace_settings.py` 中讀取、驗證、同步並原樣存回，以免舊版機器收到缺鍵的設定。待維護者決定是否從同步契約移除（需處理與舊版互通），或改作首頁用途。
 - **首頁卡片未在真實桌面審閱**（`WIP`，桌面驗收）：只看過 offscreen 截圖（1280×800 與 700 寬、深淺主題）；高 DPI、日文／中文長標題的換行與鍵盤 Tab 順序未在真實螢幕確認。（「啟動時標題字階未套用」已於 U-20261206-02 修復並以 offscreen 測試驗證。）
 - 沒在 macOS／Linux 上看過新的關閉鈕、捲動與重設樣式；沒在真的多螢幕桌面試過視窗位置還原；PyBreeze 沒有對這一版跑過；各語系新增的字串（日文、簡體中文）沒有母語者看過。
@@ -145,10 +144,8 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   限於可辨識的絕對路徑、已存在的相對路徑及 `file:` URL；保留原字串，不代表能限制應用程式自行解讀的路徑或尚不存在的相對路徑。
   自由格式物件的已知路徑鍵已納入（U-20261121-06：DAG 節點 `action_file`、suite 案例 `data.path`、斷言 spec 的 `template_path`／`path`）；
   仍管不到執行動作清單的工具、`ac_launch_process`／`ac_shell` 的 `argv`／`command`（刻意不管）與沒標註的外掛工具。
-  檔案 symlink 的跳脫在這台機器上建不出來（只跑了目錄 junction）；POSIX 的 `:` 分隔與 `~` 沒在 Linux／macOS 跑。
 - **USB passthrough 實機驗收**：仍須對真的舊版 host、WebRTC 通道與 USB 裝置驗證長時間 transfer、
   裝置逾時、通道 ERROR、晚到回覆與重新連線。現有 fake channel／backend 測試不能代替這項驗收。
-- **變數範圍**：free-threaded 原生執行緒繼承與同時存取範圍的行為尚未實測。
 - **遠端桌面的擁有者模型**：主機的 Stop 會停任何擁有者開的 host（刻意的）；Quick Connect 被取代時的提示與不多跳警告只用假的 viewer／host 測過（U-20261126-40），沒對真的 viewer 看過。
 
 ---
@@ -157,19 +154,27 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 
 `TODO` — 小項目，各自獨立
 
-- **free-threaded**：呼叫者身分、綁定的裝置、自愈的執行標記與 stop token 都改成只在設定它的執行緒上有效（`utils/thread_bound.py`）。
-  這台機器沒有 free-threaded 直譯器：驗證用的是模擬繼承與真的 `-X thread_inherit_context=1`（3.14.7，GIL 開著）；`free-threaded-scope` job（3.14t）是第一次真的跑。
 - **Windows 的版面鍵名**（`slash` 等 8 個）只在美式配置上實際呼叫過。
 
 ---
 
-## Computer use 的預設還是 beta 的 `computer_20251124`
+## Computer use：GA toolset 與工具版本還沒對真的 API 跑過
 
-`TODO` — 在 `claude-opus-5`（兩種形式都接受）上實測 GA toolset 後，把它設成所有模型的預設
+`TODO` — 付費 API 驗收，維護者暫緩
 
-驗收入口：`utils/agent/backends/anthropic_computer_use.py` 與 `_computer_toolset.py`。
-需驗證多呼叫回覆、toolset 名稱、截圖尺寸、座標換算與 zoom；未取得真實 API 證據前，
-其他模型的預設切換仍待完成。
+驗收入口：`utils/agent/backends/anthropic_computer_use.py`、`_computer_toolset.py` 與 `utils/claude_models.py`。
+各模型送的工具版本依官方文件（2026-12）決定，只用替身客戶端驗過請求形狀。
+需驗證多呼叫回覆、toolset 名稱、截圖尺寸、座標換算與 zoom。通過後，兩種形式都接受的模型
+（Opus 4.8／5、Sonnet 5、Fable 5／5.1）也改送 toolset。
+
+## 預設用哪個 Claude 模型
+
+`DECIDE` — 電腦操作預設 `claude-opus-5`；`AC_run_agent`、規劃器與視覺定位預設 `claude-opus-4-7`。兩者都還在服務。
+
+`claude-opus-5-6` 較新，單價也較低（輸入／輸出每百萬 token 4／20 美元，前兩者是 5／25），但要求帳號保留資料 30 天，
+零資料保留的帳號會被拒絕；思考不能關閉，每次回覆的用量也會不同。要換的話，改
+`utils/agent/backends/{anthropic,anthropic_computer_use}.py`、`utils/{llm,vision}/backends/anthropic_backend.py` 的預設，
+以及 `action_executor.py` 與 MCP `_handlers_operations.py` 中寫明的名稱。
 
 ---
 
@@ -562,6 +567,7 @@ F 還缺：
 
 - **F2 GUI 重製（`WIP`，維護者 2026-11-14 決定：全面視覺改版；窄視窗時導覽與詳情改為浮層）**：
   設計系統、視窗斷點（U-20261114-02）與 51 個分頁的版面重排（U-20261114-04）已交付，`WIDE_PAGES` 已清空。仍缺：
+  - 指令列、執行狀態、新首頁、指令面板、還原與新配色（U-20261222-12）只在 Xvfb 的真 X server 上看過；Windows／macOS 真實桌面與高 DPI 尚未審閱。
   - 已在本機真實桌面（Windows 11、單一螢幕 1920×1080、150% 縮放）審閱（U-20261114-05）；混合 DPI／多螢幕與 Linux／macOS 字型仍只有 offscreen 截圖。
 - **F3 關閉失敗恢復**（失敗停止的保管與 Diagnostics 原授權重試、媒體狀態快照，以及 LAN 廣播、錄影、
   `HostBrowser` 對話框、取消訊號附帶擁有者的移交，以及授權撤銷後也能用、不等原生鎖的 `close_admission()`
@@ -589,6 +595,15 @@ F 還缺：
 
 ---
 
+
+## 專案名稱與網址
+
+`DECIDE` — GitHub 組織已由 `Integration-Automation` 改名為 `Jeffrey-Automations`（舊網址會轉址）。文件與套件資訊已更新；
+`utils/mcp_registry/registry.py` 的伺服器名稱 `io.github.integration-automation/autocontrol` 仍是舊的，因為登錄後改名會變成
+另一個項目。若尚未登錄，可直接改名。
+
+`DECIDE` — Codacy 還登記在 `Integration-Automation/AutoControlGUI`，它的 PR 清單停在 2026-11-03 的 #550，
+2026-12 的 PR 都沒有 Codacy 檢查。推測與組織改名有關；要由有權限的維護者在 Codacy 重新連接倉庫，或決定不再使用它。
 
 ## 一般開發規劃與相依問題
 
@@ -840,37 +855,3 @@ fixture 的受管 profile／helper 及有時限的靜態診斷已接合；可信
 `utils/executor/action_executor.py`、`gui/script_builder/command_schema.py`、
 `je_auto_control/__init__.py`、`je_auto_control/_export_bindings.py`（產生的公開名稱來源查表）與
 `gui/language_wrapper/{english,japanese,traditional_chinese,simplified_chinese}.py` 語系字串表。
-
-## Windows arm64:裝得起來了，但少了影像與加密
-
-`TODO` — 上游仍未發 wheel（`opencv-python`、`cryptography`），但安裝本身不再是卡點
-
-### 還沒有答案的：Windows arm64 上這些功能不能用
-
-裝得起來不等於功能齊。該平台上以下三組會拋帶提示的錯誤，而不是默默失效
-（影像比對已隨 `opencv-python` 5.1.0.95 的 `win_arm64` wheel 恢復，U-20261121-03）：
-
-| 功能 | 缺的是 | 錯誤形式 |
-| --- | --- | --- |
-| 動作檔加密與 Ed25519 簽章（`action_signing`） | `cryptography` | 拋 `CryptographyUnavailableError`（也是 `RuntimeError`；HMAC 簽章不受影響） |
-| 秘密金庫（`${secrets.NAME}`） | `cryptography` | 同上 |
-| ACME／TLS 發證、加密錄影 | `cryptography` | 模組層 `ImportError` 轉述（照 `webrtc_transport` 慣例） |
-
-`BLOCKED`（2026-11-21 以下方指令重驗：`opencv-python` 已有 5.1.0.95 的 win_arm64 wheel 並已解除標記；cryptography 仍只到 46.0.3，`google-crc32c` 仍無）— 仍需相容的上游 wheel：
-`cryptography>=50.0.0` 與 `aiortc` 的傳遞相依 `google-crc32c`。
-不能為相容性降低 cryptography 安全下限。上游提供相容版本後，需重驗安裝與功能，
-再移除 `pyproject.toml` 中相應平台標記並同步更新
-`test/unit_test/headless/test_arm64_dependency_markers.py`。
-
-重驗指令（不需要 arm64 機器，也不需要 runner）：
-
-```bash
-pip install --dry-run --only-binary=:all: --platform win_arm64 --python-version 3.12 --target /tmp/probe 'cryptography>=50.0.0' 'google-crc32c'
-```
-
-重驗通過後，需調整相應環境標記與 `test_arm64_dependency_markers.py`，保留安全下限。
-
-注意一個驗證上的陷阱：**`pip --platform` 不會換掉 marker 的評估環境**，
-它只影響 wheel 相容性標籤，所以拿本機做 `--dry-run` **驗不到標記的效果**（兩個
-套件依舊會被要求）。能驗的是兩件事：直接評估 marker（上面那支測試在做的），
-以及 `windows-11-arm` 那一格自己綠（含新加的 cv2 樣板比對步驟；解除 OpenCV 標記後尚待該格首次跑過）。

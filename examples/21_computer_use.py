@@ -2,7 +2,7 @@
 
 Requires:
 
-* ``pip install je_auto_control[agent]`` (or just ``anthropic``);
+* ``pip install je_auto_control anthropic``;
 * ``ANTHROPIC_API_KEY`` in the environment.
 
 The single :func:`run_computer_use` call wires together:

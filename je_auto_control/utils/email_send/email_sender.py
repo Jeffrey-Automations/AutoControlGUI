@@ -39,6 +39,10 @@ def _attach_files(mime: EmailMessage, attachments: Any) -> None:
         if not os.path.isfile(path):
             raise FileNotFoundError(f"attachment not found: {raw}")
         ctype, _ = mimetypes.guess_type(path)
+        if ctype is not None and ctype.startswith(("message/", "multipart/")):
+            # RFC 2046 5.2.1 forbids base64 on these, which is how a file is
+            # attached: a mail program showed a saved .eml as an empty message.
+            ctype = None
         maintype, subtype = (
             ctype.split("/", 1) if ctype else ("application", "octet-stream"))
         with open(path, "rb") as handle:
@@ -66,11 +70,11 @@ def _build_message(message: Mapping[str, Any]) -> EmailMessage:
 
 
 def _login_send(server: smtplib.SMTP, username: Optional[str],
-                password: Optional[str], mime: EmailMessage) -> None:
-    """Authenticate (when credentials are given) and send the message."""
+                password: Optional[str], mime: EmailMessage) -> Dict[str, Any]:
+    """Authenticate (when credentials are given) and send; return the refused recipients."""
     if username and password:
         server.login(username, password)
-    server.send_message(mime)
+    return dict(server.send_message(mime) or {})
 
 
 def _tls_context() -> ssl.SSLContext:
@@ -82,8 +86,8 @@ def _tls_context() -> ssl.SSLContext:
     return context
 
 
-def _deliver(mime: EmailMessage, smtp: Mapping[str, Any]) -> None:
-    """Open an SMTP(S) connection per ``smtp`` config and send ``mime``."""
+def _deliver(mime: EmailMessage, smtp: Mapping[str, Any]) -> Dict[str, Any]:
+    """Open an SMTP(S) connection per ``smtp`` config and send ``mime``; return the refused recipients."""
     host = smtp.get("host")
     if not host:
         raise ValueError("smtp 'host' is required")
@@ -95,26 +99,36 @@ def _deliver(mime: EmailMessage, smtp: Mapping[str, Any]) -> None:
     if use_ssl:
         with smtplib.SMTP_SSL(str(host), port, timeout=timeout,
                               context=_tls_context()) as server:
-            _login_send(server, username, password, mime)
-        return
+            return _login_send(server, username, password, mime)
     with smtplib.SMTP(str(host), port, timeout=timeout) as server:
         if bool(smtp.get("use_tls", True)):
             server.starttls(context=_tls_context())
-        _login_send(server, username, password, mime)
+        return _login_send(server, username, password, mime)
 
 
 def send_email(message: Mapping[str, Any],
                smtp: Mapping[str, Any]) -> Dict[str, Any]:
-    """Send an email and return a small result dict.
+    """Send an email and return ``{sent, to, subject, refused}``.
 
     :param message: ``{sender, to, subject, body, cc?, html?, attachments?}``.
     :param smtp: ``{host, port?, username?, password?, use_tls?, use_ssl?,
         timeout?}``; TLS is enabled by default.
+
+    ``refused`` maps each recipient the server turned down to its reply, and
+    ``sent`` is ``True`` only when there is none; the others have the message.
+    A server that refuses every recipient raises ``SMTPRecipientsRefused``.
 
     Inside a stoppable run or a cancellation scope a stop ends the wait for
     the SMTP exchange (``ExecutionStopped`` / ``CancelledError``); a message
     already being sent is not recalled, and whether it arrived is unknown.
     """
     mime = _build_message(message)
-    stoppable_call(_deliver, mime, smtp)
-    return {"sent": True, "to": mime["To"], "subject": mime["Subject"]}
+    refused = {str(address): _reply_text(reply) for address, reply in stoppable_call(_deliver, mime, smtp).items()}
+    return {"sent": not refused, "to": mime["To"], "subject": mime["Subject"], "refused": refused}
+
+
+def _reply_text(reply: Any) -> str:
+    """An SMTP ``(code, text)`` reply as one line."""
+    if not isinstance(reply, tuple):
+        return str(reply)
+    return " ".join(part.decode("utf-8", "replace") if isinstance(part, bytes) else str(part) for part in reply)

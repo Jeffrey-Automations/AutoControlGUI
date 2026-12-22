@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — WCAG 2.2 Audit Engine
-==================================================
+==============================
+Accessibility audit (WCAG 2.2)
+==============================
 
 The accessibility audit gains a **WCAG 2.2 / EN 301 549 success-criterion
 layer**: each defect is tagged with the WCAG criterion it violates (id +

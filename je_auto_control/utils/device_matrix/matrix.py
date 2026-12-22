@@ -35,7 +35,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
 from je_auto_control.utils.exception.control_signals import raise_if_run_interrupted
@@ -47,6 +47,9 @@ from je_auto_control.utils.rbac.deferred import DeferredAuthorization
 from je_auto_control.wrapper.device_context import (
     DeviceContext, DeviceError, DeviceSession, open_device, use_device,
 )
+
+if TYPE_CHECKING:
+    from je_auto_control.utils.executor.action_executor import Executor
 
 
 @dataclass
@@ -137,12 +140,9 @@ def _final_app_state(session: Optional[DeviceSession], device: Dict[str, Any]) -
 
 
 def _run_one_device(actions: List[Any], device: Dict[str, Any],
-                    index: int, var_name: str,
+                    index: int, runner: "Executor",
                     authority: DeferredAuthorization) -> DeviceResult:
-    """Run ``actions`` against a single device on a fresh executor, as the caller."""
-    from je_auto_control.utils.executor.action_executor import Executor
-    runner = Executor()
-    runner.variables.set(var_name, device)
+    """Run ``actions`` against a single device on its own executor, as the caller."""
     device_id = _device_id(device, index)
     platform = str(device.get("platform", ""))
     started = time.monotonic()
@@ -180,11 +180,19 @@ def _run_one_device(actions: List[Any], device: Dict[str, Any],
 
 
 def _run_stoppable(token: Optional[StopToken], shield: int, actions: List[Any],
-                   device: Dict[str, Any], index: int, var_name: str,
+                   device: Dict[str, Any], index: int, runner: "Executor",
                    authority: DeferredAuthorization) -> DeviceResult:
     """:func:`_run_one_device` on a pool thread, as part of the caller's stoppable run."""
     with bound_stop_token(token, shield):
-        return _run_one_device(actions, device, index, var_name, authority)
+        return _run_one_device(actions, device, index, runner, authority)
+
+
+def _runner_for(device: Dict[str, Any], var_name: str) -> "Executor":
+    """An executor with the caller's commands and macros, and ``device`` as its variable."""
+    from je_auto_control.utils.executor.child_executor import child_executor
+    runner = child_executor()
+    runner.variables.set(var_name, device)
+    return runner
 
 
 def run_on_devices(actions: List[Any],
@@ -212,10 +220,11 @@ def run_on_devices(actions: List[Any],
     # Captured here: a pool thread sees none of it unless it is handed over.
     authority = DeferredAuthorization.capture()
     token, shield = current_stop_token(), shield_depth()
+    runners = [_runner_for(device, var_name) for device in devices]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [
             pool.submit(copy_context().run, _run_stoppable, token, shield,
-                        actions, device, index, var_name, authority)
+                        actions, device, index, runners[index], authority)
             for index, device in enumerate(devices)
         ]
         report.results = [future.result() for future in futures]

@@ -26,6 +26,9 @@ def _t(key: str) -> str:
 class ScreenshotTab(TranslatableMixin, QWidget):
     """Own screenshot inputs and pixel-result state independently of the workspace."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "ss_path_input", "pick_region": "ss_region_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

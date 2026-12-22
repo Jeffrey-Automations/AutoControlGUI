@@ -1,6 +1,6 @@
-=====================
-新功能 (2026-04)
-=====================
+=====================================
+總覽：剪貼簿、觸發器、OCR、遠端桌面等
+=====================================
 
 本頁說明 2026 年 4 月加入的新功能。每一項新功能都同時提供 **無 GUI 的
 Python API** 與 **對應的 GUI 介面**，並已連接到 executor，可從 JSON 腳
@@ -165,10 +165,13 @@ REST API 伺服器
 - ``GET /jobs``
 - ``POST /execute`` (body: ``{"actions": [...]}``)
 
-GUI：**Socket 伺服器** 分頁新增獨立的 REST 區塊。
+GUI：**REST API** 頁。
+
+``/health`` 以外的端點都需要 ``Authorization: Bearer <token>``；權杖在
+``server.token``。
 
 .. note::
-   預設綁定 ``127.0.0.1`` (符合 CLAUDE.md 規範)。只有在網路邊界已做好
+   伺服器預設只在 ``127.0.0.1`` 上接受連線。只有在網路邊界已做好
    身分驗證時才綁定 ``0.0.0.0``。
 
 
@@ -202,7 +205,7 @@ GUI 多語系
    from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
        language_wrapper,
    )
-   language_wrapper.register_language("French", {"menu_file": "Fichier", ...})
+   language_wrapper.register_language("French", {"menu_file": "Fichier"})
 
 缺少的 key 會退回英文，讓新功能未翻譯前仍可正常顯示。
 
@@ -214,7 +217,7 @@ GUI 多語系
 
 - **File** → 開啟腳本 / 結束
 - **View → Tabs** → 每個分頁可勾選顯示或隱藏
-- **Tools** → 啟動熱鍵 / 排程 / 觸發器服務
+- **Tools** → 熱鍵、排程器與觸發引擎的開關（整個視窗的說明見 :doc:`../gui/gui_doc`\ ）
 - **Language** → 切換語言
 - **Help** → 關於
 
@@ -496,7 +499,7 @@ break、continue 穿透時皆然)。錯誤文字會暴露到 ``error_var`` 供 `
 
    executor.execute_action([
        ["AC_try", {
-           "body": [["AC_click_image", {"image": "dialog_ok.png"}]],
+           "body": [["AC_locate_and_click", {"image": "dialog_ok.png", "mouse_keycode": "mouse_left"}]],
            "catch": [["AC_set_var", {"name": "dismissed", "value": False}]],
            "finally": [["AC_screenshot", {"file_path": "after.png"}]],
            "error_var": "err",
@@ -776,7 +779,8 @@ TCP / WS host + viewer、WebRTC host + viewer 含手動 SDP / 自訂編碼器
 ``"view_only"`` admit 但丟掉 viewer 的 ``INPUT``、``CLIPBOARD`` 與檔案傳輸訊息；
 回傳 falsy（或 raise）就送 ``AUTH_FAIL "rejected by host"``::
 
-   from je_auto_control import RemoteDesktopHost, PendingViewer
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop import PendingViewer
 
    def gate(p: PendingViewer) -> str:
        if p.address[0].startswith("10."):
@@ -827,7 +831,8 @@ TOTP 2FA（RFC 6238，純 stdlib）
 
 指定某一個螢幕擷取，而非合併虛擬桌面::
 
-   from je_auto_control import list_host_monitors, RemoteDesktopHost
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop import list_host_monitors
    print(list_host_monitors())
    # [{'index': 0, 'is_combined': True, ...},
    #  {'index': 1, 'left': 0,   'top': 0, ...},
@@ -979,7 +984,7 @@ WebSocket 傳輸
 額外相依）；每個 application message 對應一個完整的 WS frame，所以
 不需要重組機制。同一個 ``ssl_context`` 也是 ``wss://`` 的開關::
 
-   from je_auto_control import (
+   from je_auto_control.utils.remote_desktop import (
        WebSocketDesktopHost, WebSocketDesktopViewer,
    )
    host = WebSocketDesktopHost(token="tok", ssl_context=ctx)   # wss://
@@ -999,7 +1004,8 @@ viewer 的傳輸下拉（*TCP* / *WebSocket* / *TLS* / *WSS*）會自動選對
 mono，每塊 50 ms / 1600 bytes）。``sounddevice`` 為 optional 相依，
 延遲載入；沒裝就 host 端音訊回報停用且整個 host 仍能運作::
 
-   from je_auto_control.utils.remote_desktop import AudioCaptureConfig
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop.audio import AudioCaptureConfig
    host = RemoteDesktopHost(
        token="tok",
        audio_config=AudioCaptureConfig(
@@ -1076,7 +1082,9 @@ GUI：Viewer 分頁有 *把本機剪貼簿文字送到 Host* 按鈕；host 收�
 ``set_file_receiver``。沒有 ``base_dir`` 的 receiver 不受限制——host
 用的就是這種。
 
-進度由兩端各自本地計算，不需要額外的 wire 訊息::
+進度由兩端各自計算。``viewer.send_file`` 在 host 回報檔案已就位後才返回：host 無法寫入、session 是唯讀、
+或連線先斷掉時，``success`` 為 ``False``，原因在 ``error``。若 host 是還沒有這個回報的舊版，``success``
+仍只代表已全部送出::
 
    from je_auto_control.utils.remote_desktop import (
        FileReceiver, RemoteDesktopHost, RemoteDesktopViewer, send_file,
@@ -1503,7 +1511,7 @@ IMAP Email 觸發
    [
      ["AC_if_var", {
        "name": "email.subject", "op": "contains", "value": "CRITICAL",
-       "then": [["AC_hotkey", {"keys": ["ctrl", "alt", "p"]}]]
+       "then": [["AC_hotkey", {"key_code_list": ["ctrl", "alt", "p"]}]]
      }]
    ]
 
@@ -1806,6 +1814,18 @@ TCP 認證拒絕後的名額釋放
 即使拒絕日誌或 socket 清理尚未完成，host 仍能接受立即重試的新連線。線路 payload
 與待處理握手的獨立上限維持不變；失敗的 viewer 不會被放行，作用中 client 的
 ``max_clients`` 也不會增加。
+
+
+等待 host 使用者核准，以及中斷的連線
+----------------------------------------------------------------
+
+``viewer.connect(timeout=5.0, approval_timeout=65.0)``：``timeout`` 限制每個網路步驟，``approval_timeout``
+是 host 端的人可以用來按下接受的時間。從另一個執行緒呼叫 ``viewer.cancel_connect()`` 可以結束等待。
+
+WebRTC host 在 viewer 提供 token、且（host 會詢問使用者時）獲得接受之前，不會送出畫面或麥克風聲音。
+
+viewer 連續 10 秒不收資料就會被中斷並釋放名額；在慢速線路上仍持續傳送的訊息不算停頓，再大也一樣。
+另一台電腦突然消失時（拔線、休眠、VPN 中斷），兩端會在半分鐘內察覺。
 
 
 驗證中的連線與慢速 viewer 的 H.264

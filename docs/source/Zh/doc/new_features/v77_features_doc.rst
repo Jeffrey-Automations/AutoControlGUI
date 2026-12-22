@@ -15,7 +15,7 @@ dict),因此在 CI 中完全具決定性。
 
     from je_auto_control import profile_rows, infer_schema, validate_rows, load_rows
 
-    rows = load_rows("export.csv")
+    rows = load_rows({"kind": "csv", "path": "export.csv"})
     profile = profile_rows(rows)
     # profile["columns"]["age"] -> {count, null_count, null_fraction, distinct,
     #   unique, inferred_type, top_values, min, max, mean}

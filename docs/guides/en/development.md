@@ -1,81 +1,83 @@
-# Development and Resources
+# Development
 
 [README](../../../README.md) · [Documentation](../../README.md)
 
-## Key project resources
+- [Set up](#set-up)
+- [Test and check](#test-and-check)
+- [Rules for a change](#rules-for-a-change)
+- [Find your way around](#find-your-way-around)
+- [When Python itself crashes in CI](#when-python-itself-crashes-in-ci)
 
-| Resource | What it contains |
-|---|---|
-| [`examples/`](../../../examples) | 45 self-contained scripts: screenshot + click, OCR, scheduler, remote desktop, agent loop, observability, recording, variables, hotkeys, triggers, reports, MCP, REST, secrets, plugins, computer use, Wayland, cross-host DAGs, chat-ops, pytest/BDD, anchor locators, action journals, and config sync. |
-| [Read the Docs](https://autocontrol.readthedocs.io/en/latest/) | Full user manual and API reference (English & 中文). |
-| [architecture_explore.md](../../../architecture_explore.md) | Complete module-by-module architecture map. |
-| [docs/CAPABILITY_MATRIX.md](../../CAPABILITY_MATRIX.md) | Stability tiers and per-platform CI verification matrix. |
-| [docs/API_LIFECYCLE.md](../../API_LIFECYCLE.md) | Semantic versioning policy, wire formats, and deprecation rules. |
-| [docs/AGENT_TASKS.md](../../AGENT_TASKS.md) | Full specification for managed agent tasks, workflows, skills, and recovery. |
-| [docs/updates/](../../updates/README.md) | Monthly update log of completed changes and decisions. |
-| [CHANGELOG.md](../../../CHANGELOG.md) | Release compatibility changelog. |
-| [SECURITY.md](../../../SECURITY.md) | Security policy and vulnerability reporting. |
-
----
-
-## Local development setup
+## Set up
 
 ```bash
-git clone https://github.com/Integration-Automation/AutoControlGUI.git
+git clone https://github.com/Jeffrey-Automations/AutoControlGUI.git
 cd AutoControlGUI
 pip install -r dev_requirements.txt
 pip install -e ".[gui,webrtc,signaling]"
-# Or reproduce the locked environment with uv:
-uv sync
 ```
 
-## Running tests & quality gates
+`uv sync` installs the exact versions in the lock file instead.
+
+## Test and check
 
 ```bash
-# Test suites
-python -m pytest test/unit_test/headless                  # Headless unit tests
-python -m pytest test/integrated_test/                    # Cross-module workflows
-python -m coverage run -m pytest                          # Full suite with coverage (never `pytest --cov`)
-python -m coverage report                                 # Enforces fail_under from pyproject.toml
+python -m pytest test/unit_test/headless/test_cli.py       # the tests of what you changed
+python -m pytest test/unit_test/headless                   # all tests that need no screen
+python -m pytest test/integrated_test                      # several parts together
 
-# Static analysis & security
 ruff check je_auto_control/
 pylint je_auto_control/
 bandit -c pyproject.toml -r je_auto_control/
-
-# Typing & documentation gates
-python test/verify/typing_contract_verify.py              # Strict mypy across 3 target platforms
-python test/verify/typing_contract_verify.py --extras     # Same check against real PySide6 / aiortc types
-python -m sphinx -b html -W docs/source docs/_build/html  # Sphinx docs build (warnings as errors)
+python test/verify/typing_contract_verify.py               # types on Windows, macOS and Linux
+python -m sphinx -b html -W docs/source docs/_build/html   # the manual; a warning is an error
 ```
 
-> **Why `coverage run -m pytest`?** AutoControl registers a `pytest11` entry point; running `coverage run` directly avoids plugin-import ordering effects and matches CI's exact measurement. Install the `[webrtc]` extra so WebRTC modules are measured too.
+Files named `*_test.py` are not tests. They are scripts for trying things by hand, and they move the real mouse and
+keyboard as soon as they are loaded.
 
-### Native crash diagnostics & Wayland EI lifecycle CI
+Measure coverage with `python -m coverage run -m pytest` and then `python -m coverage report`, with `[webrtc]`
+installed. `pytest --cov` can start after modules are already loaded and then counts too little.
 
-- **Native diagnostics (`native-<os>-<python>` artifacts, 7-day retention):** Headless CI runs capture merged output, versions, exit status, and Python `faulthandler` (plus all-thread batch GDB backtraces on Linux). Reproduce locally with:
-  ```bash
-  python scripts/ci_native_diagnostics.py --artifact-dir test-artifacts -- python -m pytest -v --tb=short --timeout=120
-  ```
-  *(Pass `--native` before `--` on Linux with GDB installed.)*
-- **Wayland EI lifecycle (`.github/workflows/ei-lifecycle.yml`, 14-day retention):** Runs isolated `libei`/`libeis` container checks covering half-open/live teardown and out-of-region coordinate refusal without CLI fallback. Physical compositor consent and multi-monitor acceptance remain tracked in [Progress.md](../../../Progress.md).
+`test_doc_examples.py` checks the examples in the guides and the manual against the program: commands, arguments,
+imports, function signatures and links. Run it, `test_doc_counts.py` and `test_actions_menu_gui.py` after changing a
+document.
 
----
+## Rules for a change
 
-## Contribution rules
+[CONTRIBUTING.md](../../../CONTRIBUTING.md) has the whole process. CI checks most of these rules:
 
-Contributions are welcome—see [CONTRIBUTING.md](../../../CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](../../../CODE_OF_CONDUCT.md). Key rules enforced by CI:
+1. `import je_auto_control` never imports PySide6.
+2. A new feature works without the window. It has its logic in `utils/` or `wrapper/`, a name in
+   `je_auto_control/__init__.py`, an `AC_*` command and a page in the window that only calls that logic. The page's
+   commands are in its **Actions** menu.
+3. The three READMEs, the guides and the manual change in the same commit as the code.
+   [architecture_explore.md](../../../architecture_explore.md) too:
+   `python test/unit_test/headless/test_doc_line_counts.py --fix` updates its line counts.
+4. A function has a cyclomatic complexity of 10 or less, a file 750 lines or fewer, a line 120 characters or fewer.
 
-1. **Stay Qt-free at import:** `import je_auto_control` must never import `PySide6`.
-2. **Ship both headless and GUI surfaces:** Every new feature needs a Qt-free core in `utils/` or `wrapper/`, a facade export, an `AC_*` executor command, and a thin GUI tab whose commands live in the **Actions** menu.
-3. **Keep docs & maps in sync:** Update `architecture_explore.md` (re-measuring line counts with `python test/unit_test/headless/test_doc_line_counts.py --fix`), `README.md`, both Chinese README translations, and user-facing `docs/` in the same commit.
-4. **Browser automation belongs in WebRunner (`je_web_runner`):** URL opening (`open_path` / `AC_open_path`) and managed browser profiles delegate to `je_web_runner` without silently falling back to an OS browser.
+## Find your way around
 
----
+| Where | What |
+|---|---|
+| [`examples/`](../../../examples/README.md) | 45 self-contained scripts, one per feature |
+| [architecture.md](../../../architecture.md) | the layers, the main flows and what other projects rely on |
+| [architecture_explore.md](../../../architecture_explore.md) | every module and what it does |
+| [Read the Docs](https://autocontrol.readthedocs.io/en/latest/) | the manual and the API reference, in English and Chinese |
+| [CAPABILITY_MATRIX.md](../../CAPABILITY_MATRIX.md) | how stable each part is and where CI tests it |
+| [API_LIFECYCLE.md](../../API_LIFECYCLE.md) | what may change between versions |
+| [Progress.md](../../../Progress.md) | what is still to do |
+| [docs/updates](../../updates/README.md), [CHANGELOG.md](../../../CHANGELOG.md) | what was done and why, and what changed for users |
 
-## Links & license
+## When Python itself crashes in CI
 
-- **Homepage:** <https://github.com/Integration-Automation/AutoControlGUI>
-- **PyPI:** <https://pypi.org/project/je_auto_control/>
-- **Documentation:** <https://autocontrol.readthedocs.io/en/latest/>
-- **License:** [MIT License](../../../LICENSE) © JE-Chen. See [Third_Party_License.md](../../../Third_Party_License.md) for third-party licenses.
+A crash inside a native library ends Python without a normal error. The headless jobs therefore keep an artifact named
+`native-<system>-<python>` for seven days, with the output, the versions, the exit status and every thread's stack. To
+get the same here:
+
+```bash
+python scripts/ci_native_diagnostics.py --artifact-dir test-artifacts -- python -m pytest -v --timeout=120
+```
+
+On Linux with GDB, `--native` before the `--` adds native stacks. The Wayland input tests run in a container of their
+own (`.github/workflows/ei-lifecycle.yml`).

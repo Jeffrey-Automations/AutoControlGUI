@@ -197,7 +197,7 @@ class _ViewerPanel(TranslatableMixin, QWidget):
         btn_row = QHBoxLayout()
         self._connect_btn = self._tr(QPushButton(), "rd_viewer_connect")
         self._connect_btn.setMinimumHeight(36)
-        self._connect_btn.setStyleSheet("font-weight: bold;")
+        set_role(self._connect_btn, "primary")
         self._connect_btn.clicked.connect(self._connect)
         self._disconnect_btn = self._tr(QPushButton(), "rd_viewer_disconnect")
         self._disconnect_btn.setMinimumHeight(36)

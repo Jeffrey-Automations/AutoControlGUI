@@ -36,6 +36,9 @@ def _dispatch(router: CommandRouter, message: str, context: dict[str, Any]) -> A
 class ChatOpsTab(TranslatableMixin, QWidget):
     """Free-form router playground: pick a script root, type ``/run …``."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"chatops_browse_btn": "_script_root"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

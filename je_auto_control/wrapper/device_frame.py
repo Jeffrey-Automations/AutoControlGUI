@@ -146,7 +146,7 @@ class DeviceFrame:
         its input (an unusable template, threshold or frame).
         """
         from je_auto_control.utils.cv2_utils.template_detection import (
-            checked_threshold, reject_flat_template,
+            checked_threshold, promote_identical, reject_flat_template,
         )
         threshold = checked_threshold(detect_threshold)
         from je_auto_control.utils.cv2_utils.optional import require_cv2
@@ -157,7 +157,8 @@ class DeviceFrame:
         if needle.shape[0] > haystack.shape[0] or needle.shape[1] > haystack.shape[1]:
             raise ImageNotFoundException("template is larger than the device frame")
         try:
-            scores = stoppable_call(cv2.matchTemplate, haystack, needle, cv2.TM_CCOEFF_NORMED)
+            scores = promote_identical(
+                haystack, needle, stoppable_call(cv2.matchTemplate, haystack, needle, cv2.TM_CCOEFF_NORMED))
         except cv2.error as error:
             raise ImageSearchInputException(f"cannot match template image: {error}") from error
         _low, best, _low_at, (left, top) = cv2.minMaxLoc(scores)
@@ -208,7 +209,8 @@ class DeviceFrame:
 def _gray(cv2: Any, image: Any) -> Any:
     """``image`` (PIL image or array) as a 2-D ``uint8`` grayscale array."""
     import numpy as np
-    array = np.asarray(image)
+    from je_auto_control.utils.cv2_utils.template_detection import plain_mode
+    array = np.asarray(plain_mode(image))
     if array.ndim == 3 and array.shape[2] == 4:
         array = array[:, :, :3]
     if array.ndim == 3:
@@ -224,8 +226,8 @@ def _gray_template(cv2: Any, template: Any) -> Any:
         if isinstance(template, (str, os.PathLike)):
             if not os.path.isfile(template):
                 raise ImageSearchInputException(f"template image not found: {template}")
-            from je_auto_control.utils.cv2_utils.image_file import read_image
-            return read_image(os.fspath(template), cv2.IMREAD_GRAYSCALE)
+            from je_auto_control.utils.cv2_utils.template_detection import read_gray
+            return read_gray(cv2, os.fspath(template))
         return _gray(cv2, template)
     except (ValueError, TypeError, cv2.error) as error:
         raise ImageSearchInputException(f"cannot read template image: {template!r}") from error

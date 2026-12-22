@@ -169,7 +169,7 @@ class _HostPanel(TranslatableMixin, QWidget):
         btn_row = QHBoxLayout()
         self._start_btn = self._tr(QPushButton(), "rd_host_start")
         self._start_btn.setMinimumHeight(36)
-        self._start_btn.setStyleSheet("font-weight: bold;")
+        set_role(self._start_btn, "primary")
         self._start_btn.clicked.connect(self._start)
         self._stop_btn = self._tr(QPushButton(), "rd_host_stop")
         self._stop_btn.setMinimumHeight(36)

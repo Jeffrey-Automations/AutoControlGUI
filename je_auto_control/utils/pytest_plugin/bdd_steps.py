@@ -84,23 +84,26 @@ def then_screen_size_equals(width: int, height: int) -> None:
 def register_pytest_bdd_steps(pytest_bdd_module: Any) -> None:
     """Register every step against a pytest-bdd module in one call.
 
-    Pass the module itself (``import pytest_bdd``) — we look up
-    ``given``, ``when``, ``then``, ``parsers`` from it.
+    Call it at the top level of ``conftest.py`` or of the test module: the
+    steps are defined where it is called. Pass the module itself
+    (``import pytest_bdd``), version 7 or later.
     """
     parsers = pytest_bdd_module.parsers
     given = pytest_bdd_module.given
     when = pytest_bdd_module.when
     then = pytest_bdd_module.then
-    given("AutoControl is ready")(given_autocontrol_ready)
-    when(parsers.parse('I type "{text}"'))(when_type_text)
-    when(parsers.parse('I press "{keycode}"'))(when_press_key)
-    when(parsers.parse('I click on image "{path}"'))(when_click_image)
-    when(parsers.parse('I take a screenshot to "{path}"'))(when_take_screenshot)
-    then(parsers.parse('I see image "{path}"'))(then_see_image)
-    then(parsers.parse('I see text "{text}"'))(then_see_text)
-    then(parsers.parse('the screen size is {width:d}x{height:d}'))(
-        then_screen_size_equals,
-    )
+    # pytest-bdd files a step in the module that decorates it, which was this
+    # one, where no test looks: every step was "not defined". Two levels up is
+    # the caller.
+    place = {"stacklevel": 2}
+    given("AutoControl is ready", **place)(given_autocontrol_ready)
+    when(parsers.parse('I type "{text}"'), **place)(when_type_text)
+    when(parsers.parse('I press "{keycode}"'), **place)(when_press_key)
+    when(parsers.parse('I click on image "{path}"'), **place)(when_click_image)
+    when(parsers.parse('I take a screenshot to "{path}"'), **place)(when_take_screenshot)
+    then(parsers.parse('I see image "{path}"'), **place)(then_see_image)
+    then(parsers.parse('I see text "{text}"'), **place)(then_see_text)
+    then(parsers.parse('the screen size is {width:d}x{height:d}'), **place)(then_screen_size_equals)
 
 
 def _behave_wrap(func: Callable[..., Any]) -> Callable[..., Any]:

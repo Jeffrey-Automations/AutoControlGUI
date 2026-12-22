@@ -1,6 +1,6 @@
-============================
-New Features (2026-05)
-============================
+===============================================
+Overview: locators, operations and integrations
+===============================================
 
 Twenty-three additions covering smarter locators, deeper IDE / ops
 tooling, two new platforms, and a couple of fresh integrations. Every
@@ -307,7 +307,7 @@ Per-call LLM token + USD log with day / model / provider roll-up::
 
 ``summarise_llm_costs()`` with no argument summarises the calls recorded in
 ``default_cost_store``. The pricing table carries Anthropic's current list
-prices for Claude (Fable 5.x, Opus 5.x / 4.x, Sonnet 5 / 4.x, Haiku 4.5 and
+prices for Claude (Fable 5.x, Opus 5.x / 4.x, Sonnet 5.x / 4.x, Haiku 5.5 / 4.5 and
 older lines; a dated or ``anthropic.``-prefixed id is looked up by its base id)
 and OpenAI; override per-call.
 Executor: ``AC_costs_record / _summary / _list / _clear``.
@@ -398,12 +398,20 @@ Computer-use high-level API
 ---------------------------
 
 Wraps :class:`ComputerUseAgentBackend` + :class:`AgentLoop` so a
-single call drives Anthropic's computer-use tool (``computer_20251124`` on
-``claude-opus-5`` by default, sent under its ``computer-use-2025-11-24`` beta;
-``tool_type=`` picks another version and ``beta=`` names its beta). With
-``model="claude-opus-5-5"``, which accepts nothing else, the backend sends the
-GA ``computer_toolset_20260801`` instead: no beta, several actions per turn,
-and screenshots scaled into the model's image limits (2576 px on the long
+single call drives Anthropic's computer-use tool on ``claude-opus-5``, or on the
+model ``model=`` names. A model refuses the tool versions it was not made for,
+so the version follows the model:
+
+* Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2 and later ones get
+  the GA ``computer_toolset_20260801``;
+* Opus 4.5 to 5, Sonnet 4.6 and 5, and Fable 5 and 5.1 get
+  ``computer_20251124``, under its ``computer-use-2025-11-24`` beta;
+* Haiku 4.5, Sonnet 4.5 and older ones get ``computer_20250124``, under its
+  ``computer-use-2025-01-24`` beta.
+
+``tool_type=`` of ``ComputerUseAgentBackend`` picks another version and
+``beta=`` names its beta. The toolset needs no beta and allows several actions
+per turn, with screenshots scaled into the model's image limits (2576 px on the long
 edge and 4784 visual tokens, so a 1080p screen goes unscaled) with the
 model's coordinates mapped back to the screen. ``zoom`` is answered with a
 full-resolution crop of the region it names::
@@ -413,6 +421,10 @@ full-resolution crop of the region it names::
         "open Calculator, compute 12 * 7, screenshot the result",
         max_steps=15, wall_seconds=120.0,
     )
+
+``max_tokens`` (8192) is the most one reply may use. Claude 5 and later think
+before they answer and the thinking counts, so a limit sized for the answer
+alone ends the run with ``stop_reason='max_tokens'``.
 
 Auto-detects display size. Screenshots are fitted into the model's image tier
 (Claude 4.7 and later: 2576 px / 4784 visual tokens; older models: 1568 px /
@@ -794,9 +806,10 @@ point, so the plugin loads automatically. Fixtures
 (``autocontrol``, ``autocontrol_executor``,
 ``autocontrol_screenshot_dir``) and a
 ``@pytest.mark.autocontrol`` marker arm a screenshot-on-failure
-hook. ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)`` wires
-``Given / When / Then`` step templates onto every public ``AC_*``
-verb.
+hook. ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)``, called at the
+top level of ``conftest.py``, defines steps for typing, pressing a key,
+clicking an image, taking a screenshot, and checking for an image, a text
+or the screen size.
 
 
 Visual flow editor

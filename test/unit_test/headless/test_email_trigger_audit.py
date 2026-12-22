@@ -94,14 +94,14 @@ def test_a_body_in_an_unknown_charset_is_kept():
 
 
 def test_one_mailbox_that_cannot_be_searched_does_not_stop_the_pass(tmp_path, history, monkeypatch):
-    """Search criteria imaplib cannot encode raised out of the pass and left the other mailboxes unread."""
+    """An error raised by one mailbox's search left the other mailboxes unread."""
     script = tmp_path / "a.json"
     script.write_text(json.dumps([["AC_noop"]]), encoding="utf-8")
 
     class _Ascii(_Imap):
         def uid(self, command, *args):
-            if command == "SEARCH":
-                args[0].encode("ascii")
+            if command == "SEARCH" and args[0] == "CHARSET":
+                raise UnicodeEncodeError("ascii", "x", 0, 1, "a server library that takes ASCII only")
             return super().uid(command, *args)
     monkeypatch.setattr(_Imap, "error", RuntimeError, raising=False)
     monkeypatch.setattr(et.imaplib, "IMAP4_SSL", _Ascii)

@@ -558,6 +558,7 @@ def _add_keyboard_specs(specs: List[CommandSpec]) -> None:
                 FieldSpec("key_code_list", FieldType.STRING,
                           placeholder="ctrl, shift, s"),
             ),
+            description="Press the keys in this order and let them go in reverse.",
         ),
     ])
 
@@ -712,16 +713,16 @@ def _add_image_specs(specs: List[CommandSpec]) -> None:
                 FieldSpec("region", FieldType.STRING, optional=True,
                           placeholder=_RECT_PLACEHOLDER),
             ),
-            description="Find a template with an Otsu auto-threshold (no min_score).",
+            description="Find a template with an automatic threshold (no min_score).",
         ),
         CommandSpec(
-            "AC_auto_threshold", "Image", "Auto Threshold (Otsu on scores)",
+            "AC_auto_threshold", "Image", "Auto Threshold",
             fields=(
                 FieldSpec("template", FieldType.FILE_PATH),
                 FieldSpec("region", FieldType.STRING, optional=True,
                           placeholder=_RECT_PLACEHOLDER),
             ),
-            description="Derive a match threshold + separability from the score map.",
+            description="The match threshold this screen suggests, and how clear it is.",
         ),
         CommandSpec(
             "AC_edge_match", "Image", "Match Template (edge shape)",
@@ -2799,7 +2800,7 @@ def _add_misc_specs(specs: List[CommandSpec]) -> None:
             fields=(
                 FieldSpec("phrase", FieldType.STRING, placeholder="save file"),
                 FieldSpec("actions", FieldType.STRING,
-                          placeholder='[["AC_hotkey", {"keys": ["ctrl", "s"]}]]'),
+                          placeholder='[["AC_hotkey", {"key_code_list": ["ctrl", "s"]}]]'),
             ),
             description="Map a spoken phrase to an action list (JSON).",
         ),

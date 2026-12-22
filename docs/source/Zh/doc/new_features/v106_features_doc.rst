@@ -27,7 +27,7 @@
 ``put`` 僅在 ``expected_version`` 與當前版本相符時寫入(``0`` 要求鍵不存在,省略則為盲寫)並回傳新版本,
 過時寫入時拋出 ``VersionConflict``。``get`` 回傳 ``{value, version}``;``delete`` 同樣受保護;``save`` /
 ``load`` 以 JSON 持久化。``if_match_header`` / ``check_if_match`` 與 ``http_conditional`` 搭配,橋接到真正的
-HTTP ``If-Match`` 寫入。
+HTTP ``If-Match`` 寫入；標頭可列出多個 entity tag，弱標籤(``W/"1"``)一律不相符。
 
 執行器命令
 ----------

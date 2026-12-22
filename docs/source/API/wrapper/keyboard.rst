@@ -1,118 +1,49 @@
-============
-Keyboard API
-============
+========
+Keyboard
+========
 
-Functions for simulating keyboard input.
+Guide: :doc:`/Eng/doc/keyboard/keyboard_doc`. Key names: :doc:`/API/special/keyboard_keys`.
 
-----
+.. function:: write(write_string, is_shift=False)
 
-get_special_table
-=================
+   Types text. Returns it.
 
-.. function:: get_special_table()
+   :param bool is_shift: hold Shift around every key
+   :raises AutoControlKeyboardException: a character cannot be typed
 
-   Returns the special keyboard keys table for the current platform.
+.. function:: write_secret(secret)
 
-   :returns: Dictionary of special key names to key codes.
-   :rtype: dict
-
-   .. note:: Not every platform has special keys.
-
-----
-
-get_keyboard_keys_table
-=======================
-
-.. function:: get_keyboard_keys_table()
-
-   Returns the full keyboard keys table for the current platform.
-
-   :returns: Dictionary of key names to key codes.
-   :rtype: dict
-
-----
-
-keyboard_key_name
-=================
-
-.. function:: keyboard_key_name(keycode)
-
-   Returns the canonical name of a key code, for recorders and anything else
-   that turns a captured virtual key back into a name. A code often has
-   several names in the table; aliases (``esc`` for ``escape``, listed in
-   ``platform_wrapper.keyboard_key_aliases``) never answer, so adding one
-   cannot change the names a recording writes. Among the rest, a name of
-   lower-case letters, digits and underscores wins, then the shortest, then
-   the alphabetically first.
-
-   :param int keycode: Platform key code (a Win32 virtual key on Windows).
-   :returns: The name, e.g. ``"escape"`` for 27 on Windows, or ``None`` when
-      the table has no name for the code.
-   :rtype: str or None
-
-----
-
-press_keyboard_key
-==================
-
-.. function:: press_keyboard_key(keycode, is_shift=False, skip_record=False)
-
-   Presses and holds a keyboard key. Use :func:`release_keyboard_key` to release it.
-
-   :param keycode: Key name or key code to press.
-   :type keycode: int or str
-   :param bool is_shift: Press the key with Shift held. On Windows and X11
-      Shift goes down before the key and comes back up as soon as the key is
-      down, so a lone press never leaves Shift stuck.
-   :param bool skip_record: If ``True``, this action will not be recorded.
-   :returns: The key code that was pressed.
-   :rtype: str
-
-----
-
-release_keyboard_key
-====================
-
-.. function:: release_keyboard_key(keycode, is_shift=False, skip_record=False)
-
-   Releases a previously pressed keyboard key.
-
-   :param keycode: Key name or key code to release.
-   :type keycode: int or str
-   :param bool is_shift: Whether Shift was pressed. Used by the macOS backend
-      only; on Windows and X11 the Shift of a press is already released.
-   :param bool skip_record: If ``True``, this action will not be recorded.
-   :returns: The key code that was released.
-   :rtype: str
-
-----
-
-type_keyboard
-=============
+   Types text without putting it into the log, the report or an error. Windows only; elsewhere it raises before typing.
 
 .. function:: type_keyboard(keycode, is_shift=False, skip_record=False)
 
-   Presses and immediately releases a keyboard key.
+   Presses and releases one key.
 
-   :param keycode: Key name or key code to type.
-   :type keycode: int or str
-   :param bool is_shift: Hold Shift around the key (pressed first, released
-      last, also when the key fails). Works on every platform; it used to be
-      ignored on Windows and X11.
-   :param bool skip_record: If ``True``, this action will not be recorded.
-   :returns: The key code that was typed.
-   :rtype: str
+   :param keycode: the key's name, or its code
+   :param bool skip_record: leave it out of the report
+   :raises AutoControlCantFindKeyException: there is no such key
 
-----
+.. function:: hotkey(key_code_list, is_shift=False)
 
-check_key_is_press
-==================
+   Presses the keys in order and releases them in reverse.
+
+.. function:: press_keyboard_key(keycode, is_shift=False, skip_record=False)
+
+   Holds a key down until ``release_keyboard_key``.
+
+.. function:: release_keyboard_key(keycode, is_shift=False, skip_record=False)
+
+   Lets go of a key.
 
 .. function:: check_key_is_press(keycode)
 
-   Checks whether a specific key is currently pressed.
+   Whether somebody is holding the key now.
 
-   :param keycode: Key name or key code to check.
-   :type keycode: int or str
-   :returns: ``True`` if the key is pressed, ``False`` otherwise.
-   :rtype: bool
+.. function:: get_keyboard_keys_table()
+
+   The names and codes of the keys on this platform. ``keyboard_keys_table`` is the same table.
+
+.. function:: keyboard_key_name(keycode)
+
+   The name of a key code, or ``None``. A key with several names always gets the same one, never an alias: 27 is
+   ``"escape"`` on Windows, not ``"esc"``.

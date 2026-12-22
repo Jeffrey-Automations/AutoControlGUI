@@ -221,7 +221,7 @@ def run_agent(
     max_steps: int = 25,
     wall_seconds: float = 300.0,
     model: Optional[str] = None,
-    max_tokens: int = 1024,
+    max_tokens: int = 8192,
 ) -> Dict[str, Any]:
     """Drive the generic plan→act→verify→retry AgentLoop against ``goal``."""
     from je_auto_control.utils.executor.action_executor import _run_agent

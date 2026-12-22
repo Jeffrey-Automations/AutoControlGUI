@@ -42,6 +42,9 @@ def _t(key: str) -> str:
 class WebRunnerTab(TranslatableMixin, QWidget):
     """Quick-open / quit / screenshot + free-form WR_* runner."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"web_browse": "_screenshot_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

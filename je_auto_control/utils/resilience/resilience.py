@@ -149,6 +149,8 @@ class CircuitBreaker:
         with self._lock:
             if trial:
                 self._trial_in_flight = False
+            elif self._opened_at is not None:
+                return      # begun before the circuit opened: it says nothing about the service now
             if succeeded:
                 self._failures = 0
                 self._opened_at = None

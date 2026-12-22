@@ -3,6 +3,7 @@ import base64
 import os
 from typing import Optional, Tuple, Type
 
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS, incomplete_reason
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.vision.backends._parse import (
     LOCATE_PROMPT, parse_coords, read_usage,
@@ -11,7 +12,6 @@ from je_auto_control.utils.vision.backends.base import VLMBackend, VLMRequestErr
 
 _DEFAULT_MODEL = "claude-opus-4-7"
 _REQUEST_TIMEOUT_S = 30.0
-_MAX_TOKENS = 64
 
 
 class AnthropicVLMBackend(VLMBackend):
@@ -66,7 +66,7 @@ class AnthropicVLMBackend(VLMBackend):
         try:
             response = self._client.messages.create(
                 model=chosen_model,
-                max_tokens=_MAX_TOKENS,
+                max_tokens=MAX_REPLY_TOKENS,
                 timeout=_REQUEST_TIMEOUT_S,
                 messages=[{
                     "role": "user",
@@ -86,6 +86,10 @@ class AnthropicVLMBackend(VLMBackend):
         except _sdk_errors() + (OSError, ValueError, RuntimeError) as error:
             raise VLMRequestError(f"Anthropic VLM request failed: {error!r}") from error
         self.last_usage = read_usage(response, "input_tokens", "output_tokens")
+        # Not "not found": the model never got as far as saying where it is.
+        reason = incomplete_reason(response)
+        if reason is not None:
+            raise VLMRequestError(f"Anthropic VLM reply was not finished (stop_reason={reason!r})")
         coords = parse_coords(_first_text_block(response))
         if coords is None:
             return None

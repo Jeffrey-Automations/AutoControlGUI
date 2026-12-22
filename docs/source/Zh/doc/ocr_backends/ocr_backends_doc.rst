@@ -139,10 +139,12 @@ JSON 動作介面
 
 OCR 也透過 executor 對 JSON 動作檔開放::
 
-   {"command": "AC_locate_text", "text": "登入", "lang": "chi_tra"}
-   {"command": "AC_click_text",  "text": "確定", "backend": "easyocr"}
-   {"command": "AC_ocr_status"}
-   {"command": "AC_ocr_languages"}
+   [
+     ["AC_locate_text", {"target": "登入", "lang": "chi_tra"}],
+     ["AC_click_text", {"target": "確定", "backend": "easyocr"}],
+     ["AC_ocr_status"],
+     ["AC_ocr_languages"]
+   ]
 
 這些指令的參數與 Python 端完全一致。``AC_ocr_status`` 回傳 ``{"ok": ..., "reason": ...}``，
 ``AC_ocr_languages`` 回傳 ``{"languages": [...]}``，問不到引擎時是 ``null``。

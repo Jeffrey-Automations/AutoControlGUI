@@ -58,6 +58,25 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-19 | 2026-12-22 | Current Claude models work with computer use, the locator and the planner | #done #agent #vision #computer-use #cost #fix | [2026-12](2026-12.md) |
+| U-20261222-18 | 2026-12-22 | Servers: calls of clients that hung up, batches, large bodies, broken files, and the language server | #done #mcp #rest #lsp #fix | [2026-12](2026-12.md) |
+| U-20261222-17 | 2026-12-22 | Names a run looks up, commands its helpers know, and work that ends when told to | #done #executor #scheduler #triggers #script-builder #fix | [2026-12](2026-12.md) |
+| U-20261222-16 | 2026-12-22 | X11 recordings keep releases, drags, the wheel and the time between | #done #recording #x11 #fix | [2026-12](2026-12.md) |
+| U-20261222-15 | 2026-12-22 | READMEs, guides and manual rewritten and checked against the program | #done #docs #test #image #agent #fix | [2026-12](2026-12.md) |
+| U-20261222-14 | 2026-12-22 | Servers started from the command line can be used and stopped | #done #servers #rest #socket #windows #fix | [2026-12](2026-12.md) |
+| U-20261222-13 | 2026-12-22 | A viewer's stalled TLS write says it timed out on every Python | #done #remote-desktop #tls #windows #fix | [2026-12](2026-12.md) |
+| U-20261222-12 | 2026-12-22 | The desktop window is rebuilt around commands, running work and starting points | #done #gui #ux | [2026-12](2026-12.md) |
+| U-20261222-11 | 2026-12-22 | Programs emulated on ARM64 Windows are pictured without rewriting their code | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
+| U-20261222-10 | 2026-12-22 | 32-bit programs on ARM64 Windows can be pictured | #done #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
+| U-20261222-09 | 2026-12-22 | The remote desktop keeps its screen to itself until the viewer is let in, and survives real links | #done #remote-desktop #security #usbip #x11 #fix | [2026-12](2026-12.md) |
+| U-20261222-08 | 2026-12-22 | Mail, spreadsheets, web calls and text formats read what other programs write | #done #email #http #office #security #text #fix | [2026-12](2026-12.md) |
+| U-20261222-07 | 2026-12-22 | Image matching, window layouts and waits hold up on real pictures and windows | #done #vision #windows-management #x11 #performance #fix | [2026-12](2026-12.md) |
+| U-20261222-06 | 2026-12-22 | GUI pages keep their fields and hints whole in a low window | #done #gui | [2026-12](2026-12.md) |
+| U-20261222-05 | 2026-12-22 | The ARM64 frame hook no longer crashes the program it is in | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |
+| U-20261222-04 | 2026-12-22 | A viewer's send limit holds over TLS on Linux and macOS | #done #remote-desktop #tls #fix | [2026-12](2026-12.md) |
+| U-20261222-03 | 2026-12-22 | X11 on a real server: hotkeys, layouts, any character, shallow visuals | #done #linux #x11 #fix | [2026-12](2026-12.md) |
+| U-20261222-02 | 2026-12-22 | Windows ARM64 installs cryptography: the last wheel marker is gone | #done #windows #arm64 #dependencies | [2026-12](2026-12.md) |
+| U-20261222-01 | 2026-12-22 | Hardware H.264 encoding works with aiortc 1.18 | #incident #fix #remote-desktop #dependencies | [2026-12](2026-12.md) |
 | U-20261213-01 | 2026-12-13 | PySide6 6.12.1 on Python 3.11 too: one pin again | #done #gui #pyside6 #dependencies | [2026-12](2026-12.md) |
 | U-20261206-02 | 2026-12-06 | Fix startup GUI type scale, continuous noninterference, and 10 platform backend bugs | #done #fix #gui #windows #linux #macos | [2026-12](2026-12.md) |
 | U-20261206-01 | 2026-12-06 | Complete M1-M6 background observation/control engineering & x64/x86 fixture checks | #done #agent #windows | [2026-12](2026-12.md) |

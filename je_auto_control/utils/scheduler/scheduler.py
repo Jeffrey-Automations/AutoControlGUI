@@ -188,13 +188,13 @@ class Scheduler:
             # Outer guard: _tick_once must never let anything escape and take
             # the scheduler thread (hence every job) down.
             try:
-                self._tick_once()
+                self._tick_once(stop)
             except Exception as error:  # noqa: BLE001  # reason: see above
                 autocontrol_logger.error("scheduler tick failed: %r",
                                          error, exc_info=True)
             stop.wait(self._tick)
 
-    def _tick_once(self) -> None:
+    def _tick_once(self, stop: Optional[threading.Event] = None) -> None:
         now_mono = time.monotonic()
         now_wall = time.time()
         due: List[ScheduledJob] = []
@@ -216,7 +216,8 @@ class Scheduler:
                 # AutoControlScreenException while snapshotting, would otherwise kill
                 # this loop and stop every scheduled job. Contain per job.
                 try:
-                    self._fire(job, now_mono, now_wall)
+                    if self._still_due(job, stop):
+                        self._fire(job, now_mono, now_wall)
                 except Exception as error:  # noqa: BLE001  # reason: see above
                     autocontrol_logger.error("scheduler job %s bookkeeping "
                                              "failed: %r", job.job_id, error,
@@ -231,6 +232,17 @@ class Scheduler:
             with self._lock:
                 self._in_flight.difference_update(
                     job.job_id for job in pending)
+
+    def _still_due(self, job: ScheduledJob, stop: Optional[threading.Event]) -> bool:
+        """Whether ``job`` may still run: the jobs of a tick run in turn, and an earlier one can take long.
+
+        A job removed or disabled meanwhile ran anyway, and so did every
+        remaining one after ``stop()`` had returned.
+        """
+        if stop is not None and stop.is_set():
+            return False
+        with self._lock:
+            return self._jobs.get(job.job_id) is job and job.enabled
 
     @secret_log_scope()
     def _fire(self, job: ScheduledJob, now_mono: float, now_wall: float) -> None:

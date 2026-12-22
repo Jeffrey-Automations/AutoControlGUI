@@ -78,6 +78,9 @@ def _hit_text(x: int, y: int, method: str) -> str:
 class SelfHealingTab(TranslatableMixin, QWidget):
     """Trigger self-heal attempts and browse the audit log."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"self_heal_browse": "_template_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

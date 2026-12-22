@@ -583,3 +583,48 @@ def test_a_property_value_decodes_to_text(value, expected):
 
 def test_an_undecodable_property_falls_back_to_its_repr():
     assert _as_text(object) == str(object)
+
+
+# --- positions left of the first monitor, and the maximized state -------------
+
+def _maximized(backend, display):
+    atoms = [backend._atom("_NET_WM_STATE_MAXIMIZED_HORZ"), backend._atom("_NET_WM_STATE_MAXIMIZED_VERT")]
+    backend._atom("_NET_WM_STATE")
+    display.window(50, properties={"_NET_WM_STATE": atoms})
+    return atoms
+
+
+def test_a_negative_position_goes_as_an_unsigned_word(backend, display):
+    # python-Xlib packs the words as CARD32: -120 raised OverflowError, and the move answered False.
+    assert backend.move(50, -120, 40, 100, 100) is True
+    [(_name, data, _mask)] = _named_messages(display)
+    assert data[1:3] == [0x100000000 - 120, 40]
+
+
+@pytest.mark.parametrize("code", [1, 9])
+def test_restoring_a_maximized_window_drops_both_axes(backend, display, code):
+    atoms = _maximized(backend, display)
+    backend.show(50, code)
+    name, data, _mask = _named_messages(display)[0]
+    assert (name, data[0], data[1:3]) == ("_NET_WM_STATE", 0, atoms)
+
+
+def test_restoring_a_minimized_window_leaves_it_maximized(backend, display):
+    atoms = _maximized(backend, display)
+    display.window(50, properties={"_NET_WM_STATE": [*atoms, backend._atom("_NET_WM_STATE_HIDDEN")]})
+    backend.show(50, 9)
+    assert "_NET_WM_STATE" not in [name for name, _data, _mask in _named_messages(display)]
+
+
+def test_moving_a_maximized_window_takes_it_out_of_that_state_first(backend, display, monkeypatch):
+    monkeypatch.setattr(x11, "_STATE_WAIT_S", 0.02)
+    _maximized(backend, display)
+    assert backend.is_maximized(50) is True
+    assert backend.move(50, 5, 6, 100, 100) is True
+    assert [name for name, _data, _mask in _named_messages(display)] == ["_NET_WM_STATE", "_NET_MOVERESIZE_WINDOW"]
+
+
+def test_a_window_grown_on_one_axis_is_not_maximized(backend, display):
+    backend._atom("_NET_WM_STATE")
+    display.window(50, properties={"_NET_WM_STATE": [backend._atom("_NET_WM_STATE_MAXIMIZED_VERT")]})
+    assert backend.is_maximized(50) is False

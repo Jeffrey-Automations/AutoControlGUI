@@ -19,7 +19,7 @@ Usage::
     je_auto_control version
     je_auto_control list-jobs
     je_auto_control start-server --port 9938 [--token-file PATH] [--token T] [--no-auth]
-    je_auto_control start-rest --port 9939
+    je_auto_control start-rest --port 9939 [--token-file PATH] [--token T]
     je_auto_control users [--users users.json] add alice --role admin
     je_auto_control users list | set-role ID ROLE | rotate-token ID | remove ID
 
@@ -28,6 +28,7 @@ without ever importing PySide6.
 """
 import argparse
 import json
+import os
 import signal
 import sys
 import threading
@@ -265,6 +266,8 @@ def cmd_failure_bundle(args: argparse.Namespace) -> int:
 def cmd_list_jobs(_: argparse.Namespace) -> int:
     from je_auto_control.utils.scheduler.scheduler import default_scheduler
     jobs = default_scheduler.list_jobs()
+    if not jobs:
+        sys.stderr.write("no jobs: jobs belong to the program that added them, and this one has none\n")
     for job in jobs:
         kind = "cron" if job.is_cron else f"{job.interval_seconds}s"
         sys.stdout.write(
@@ -286,28 +289,45 @@ def cmd_start_server(args: argparse.Namespace) -> int:
     if server.token_path is not None:
         # Where clients find the token; the token itself is not printed.
         sys.stdout.write(f"Socket server token file: {server.token_path}\n")
-    _run_until_signal(server.shutdown)
+    sys.stdout.flush()   # a log file or a pipe has to show it now, not when the server ends
+    # quit_server closes the server from inside; the command then has nothing left to serve.
+    _run_until_signal(server.shutdown, finished=lambda: server.is_closed)
     server.server_close()
     return 0
 
 
 def cmd_start_rest(args: argparse.Namespace) -> int:
     from je_auto_control.utils.rest_api.rest_server import start_rest_api_server
-    server = start_rest_api_server(args.host, args.port)
-    sys.stdout.write(f"REST API listening on {server.address[0]}:{server.address[1]}\n")
-    _run_until_signal(server.stop)
+    from je_auto_control.utils.rest_api.token_file import TOKEN_ENV, published_token
+    server = start_rest_api_server(args.host, args.port, token=args.token or os.environ.get(TOKEN_ENV))
+    try:
+        with published_token(server, args.token_file) as token_file:
+            sys.stdout.write(f"REST API listening on {server.address[0]}:{server.address[1]}\n")
+            if token_file is not None:
+                # Where clients find the token; the token itself is not printed.
+                sys.stdout.write(f"REST API token file: {token_file}\n")
+            else:
+                sys.stdout.write("REST API accepts the tokens of its users (je_auto_control users)\n")
+            sys.stdout.flush()
+            _run_until_signal(server.stop)
+    finally:
+        server.stop()
     return 0
 
 
-def _run_until_signal(shutdown: Callable[[], None]) -> None:
+def _run_until_signal(shutdown: Callable[[], None], *,
+                      finished: Callable[[], bool] = lambda: False) -> None:
+    """Wait for Ctrl+C, a termination request or ``finished``, then run ``shutdown``."""
     stopping = {"flag": False}
 
     def _handler(_signum: int, _frame: Optional[FrameType]) -> None:
         stopping["flag"] = True
 
     signal.signal(signal.SIGINT, _handler)
+    # What a service manager or ``kill`` sends: without it the token files stayed.
+    signal.signal(signal.SIGTERM, _handler)
     try:
-        while not stopping["flag"]:
+        while not stopping["flag"] and not finished():
             time.sleep(0.25)
     finally:
         shutdown()
@@ -421,6 +441,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_rest = sub.add_parser("start-rest", help="Start the REST API server")
     p_rest.add_argument("--host", default="127.0.0.1")
     p_rest.add_argument("--port", type=_port, default=9939)
+    p_rest.add_argument("--token", default=None,
+                        help="token clients must send (default: $AC_TOKEN, else a random one)")
+    p_rest.add_argument("--token-file", type=Path, default=None,
+                        help="owner-only file the token is written to "
+                             "(default: ~/.je_auto_control/rest_server_<port>.token)")
     p_rest.set_defaults(func=cmd_start_rest)
 
     from je_auto_control.utils.rbac.cli import add_users_arguments

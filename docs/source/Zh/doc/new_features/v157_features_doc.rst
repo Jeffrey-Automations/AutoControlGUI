@@ -2,9 +2,9 @@
 ============
 
 框架已能解碼 QR Code（``read_qr``），但缺少能讀取 *一維* 條碼（EAN-13 / EAN-8 /
-UPC-A / Code-128）的功能——這些正是商品、庫存標籤與物流面單上最常見的條碼，也是
+UPC-A）的功能——這些正是商品上最常見的條碼，也是
 桌面或自助機自動化最需要從商品畫面讀取的資訊。``read_barcodes`` 透過 OpenCV 的
-``cv2.barcode.BarcodeDetector`` 補上這一塊。
+``cv2.barcode.BarcodeDetector`` 補上這一塊。OpenCV 不支援 Code-128，需要時請傳入 ``decoder``。
 
 解碼步驟是一個**可注入接縫**：預設解碼器呼叫 OpenCV，但測試（或其他引擎）可以傳入
 自己的 ``decoder`` 可呼叫物件，因此此功能可在無頭環境下完整單元測試，且能優雅降級

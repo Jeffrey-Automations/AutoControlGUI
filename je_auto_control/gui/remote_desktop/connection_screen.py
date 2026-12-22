@@ -17,7 +17,6 @@ the Advanced sub-tabs.
 """
 import functools
 import secrets
-from pathlib import Path
 from typing import Any, Callable, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -38,6 +37,7 @@ from je_auto_control.gui._dispose import release_resources
 from je_auto_control.gui._slow_op import SlowOp, StopQueue, stop_each
 from je_auto_control.gui._weak_call import WeakCall
 from je_auto_control.gui.remote_desktop.view_lifetime import ViewLifetime
+from je_auto_control.gui.remote_desktop.view_upload import upload_to_home
 from je_auto_control.gui.remote_desktop.view_approvals import ApprovalRequest as _ApprovalRequest, ViewApprovals
 from je_auto_control.gui.remote_desktop._connect_task import connect_viewer
 from je_auto_control.gui.remote_desktop._host_ops import release_host, replace_host, stop_host
@@ -69,15 +69,12 @@ from je_auto_control.utils.remote_desktop.registry import (
 
 _HOST_ID_CSS = (
     "font-family: 'Consolas', 'Menlo', 'Courier New', monospace; "
-    "font-size: 40pt; font-weight: bold; "
+    "font-size: 28pt; font-weight: bold; "
     "letter-spacing: 4px;"
 )
 _BIG_INPUT_CSS = (
     "font-family: 'Consolas', 'Menlo', 'Courier New', monospace; "
-    "font-size: 22pt; padding: 8px; letter-spacing: 2px;"
-)
-_PRIMARY_BTN_CSS = (
-    "font-size: 14pt; font-weight: bold; padding: 12px 28px;"
+    "font-size: 15pt; padding: 6px; letter-spacing: 1px;"
 )
 # Auto-reject if the operator does not answer the approval dialog in time.
 # 60 s matches the auth timeout — anything longer and the viewer's socket
@@ -260,7 +257,7 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
 
         btn_row = QHBoxLayout()
         self._start_btn = self._tr(QPushButton(), "rd_quick_start_host")
-        self._start_btn.setStyleSheet(_PRIMARY_BTN_CSS)
+        set_role(self._start_btn, "primary")
         self._start_btn.clicked.connect(self._start_hosting)
         self._stop_btn = self._tr(QPushButton(), "rd_quick_stop_host")
         self._stop_btn.clicked.connect(self._stop_hosting)
@@ -296,7 +293,7 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
 
         btn_row = QHBoxLayout()
         self._connect_btn = self._tr(QPushButton(), "rd_quick_connect_btn")
-        self._connect_btn.setStyleSheet(_PRIMARY_BTN_CSS)
+        set_role(self._connect_btn, "primary")
         self._connect_btn.clicked.connect(self._connect)
         self._disconnect_btn = self._tr(
             QPushButton(), "rd_quick_disconnect_btn",
@@ -672,7 +669,7 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
         # send_file streams the whole file over the session's socket: off the
         # GUI thread, one batch at a time, so the popup keeps painting frames.
         if not self._uploads.start(
-                functools.partial(_upload_to_home, viewer, [str(path) for path in paths])):
+                functools.partial(upload_to_home, viewer, [str(path) for path in paths])):
             QMessageBox.information(self, _t("rd_quick_connect_btn"), _t("rd_file_busy"))
             return
         self._refresh_status()
@@ -738,13 +735,6 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
             self._viewer_badge.set_state(
                 "idle", _t("rd_quick_disconnected"),
             )
-
-
-def _upload_to_home(viewer: Any, paths: List[str]) -> int:
-    """Worker thread: send each file to the host's home directory; stops at the first failure."""
-    for path in paths:
-        viewer.send_file(path, "~/" + Path(path).name)
-    return len(paths)
 
 
 __all__ = ["QuickConnectScreen"]

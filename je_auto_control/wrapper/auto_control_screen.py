@@ -38,6 +38,10 @@ def screenshot(file_path: Optional[str] = None,
 
     :param file_path: screenshot file save path 截圖儲存路徑
     :param screen_region: screenshot region 截圖區域
+    :return: the picture as a BGR array, OpenCV's channel order. The functions
+        here that take an image read an array as RGB; hand them the file, or
+        ``pil_screenshot()``. 回傳 BGR 陣列；其他接受影像的函式把陣列視為 RGB，
+        請改傳檔案或 ``pil_screenshot()`` 的結果。
     """
     autocontrol_logger.info(f"screenshot, file_path: {file_path}, screen_region: {screen_region}")
     # 明寫成 dict,不用 locals():下面的 import 也會出現在 locals() 裡,

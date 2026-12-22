@@ -5,6 +5,7 @@ from typing import Any
 
 from Xlib.display import Display
 
+from je_auto_control.linux_with_x11.core.utils.x11_serialized import open_shared
 from je_auto_control.utils.exception.exception_tags import linux_import_error_message
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.platform_id import is_x11_unix
@@ -22,7 +23,7 @@ def get_display() -> Any:
     with _lock:
         if _DISPLAY is None:
             try:
-                _DISPLAY = Display(os.environ.get("DISPLAY", ":0"))
+                _DISPLAY = open_shared(Display, os.environ.get("DISPLAY", ":0"))
             except Exception as error:
                 raise AutoControlException(f"Cannot open X11 display: {error}") from error
         return _DISPLAY

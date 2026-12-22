@@ -51,6 +51,7 @@ X_CONSTANTS = {
     "Mod1Mask": 1 << 3,
     "Mod2Mask": 1 << 4,
     "Mod4Mask": 1 << 6,
+    "Mod5Mask": 1 << 7,
     "GrabModeSync": 0,
     "GrabModeAsync": 1,
 }
@@ -96,6 +97,9 @@ class Window:
     def __init__(self, display, window_id: int, *, properties=None,
                  geometry=None, wm_name=None, parent_id=None) -> None:
         self._display = display
+        # As in python-Xlib: a resource holds the protocol-level display,
+        # which has no `sync()` -- only the `Display` a program opens has.
+        self.display = types.SimpleNamespace()
         self.id = int(window_id)
         self.properties = dict(properties or {})
         self.geometry = geometry or (0, 0, 0, 0)
@@ -107,7 +111,8 @@ class Window:
         self.grabs = []
         self.ungrabs = []
         self.grab_errors = {}       # (keycode, mask) -> exception (sync)
-        self.grab_async_errors = {} # (keycode, mask) -> async X error delivered to onerror
+        self.grab_async_errors = {} # (keycode, mask) -> X error the next round trip delivers to onerror
+        self._undelivered = []
         self.ungrab_errors = {}
         self.property_error = None
         self.tree_error = None
@@ -133,7 +138,14 @@ class Window:
                   else self._display.window(self.parent_id))
         return types.SimpleNamespace(parent=parent)
 
+    def round_trip(self):
+        """Deliver the errors of earlier requests, as reading any reply does."""
+        pending, self._undelivered = self._undelivered, []
+        for onerror, error in pending:
+            onerror(error, None)
+
     def get_geometry(self):
+        self.round_trip()
         if self.geometry_error is not None:
             raise self.geometry_error
         x, y, width, height = self.geometry
@@ -160,7 +172,7 @@ class Window:
             raise error
         async_error = self.grab_async_errors.get((keycode, mask))
         if async_error is not None and onerror is not None:
-            onerror(async_error, None)
+            self._undelivered.append((onerror, async_error))
             return
         self.grabs.append((keycode, mask, owner_events, pointer_mode,
                            key_mode))
@@ -217,6 +229,7 @@ class Display:
 
     def sync(self) -> None:
         self.syncs += 1
+        self.root.round_trip()
 
     def close(self) -> None:
         self.closed = True
@@ -327,6 +340,7 @@ def install(monkeypatch, display=None, display_error=None) -> Display:
                          ("Xlib.XK", xk_module),
                          ("Xlib.protocol", protocol_module),
                          ("Xlib.display", display_module),
+                         ("Xlib.threaded", types.ModuleType("Xlib.threaded")),
                          ("Xlib.error", error_module)):
         monkeypatch.setitem(sys.modules, name, module)
     return display

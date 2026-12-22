@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional, Tuple
 
 from je_auto_control.utils.executor.action_executor import execute_action
+from je_auto_control.utils.http_headers import LISTEN_BACKLOG, REUSE_ADDRESS
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.rbac.authorization import AuthorizationContext, authorization_scope
 from je_auto_control.utils.rbac.policy import capability_for_route, denied_command_in
@@ -322,8 +323,16 @@ class TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     """
 
     daemon_threads = True
+    allow_reuse_address = REUSE_ADDRESS
+    request_queue_size = LISTEN_BACKLOG
     socket_auth: Optional[SocketAuth] = None
     token_path: Optional[Path] = None
+    _closing = threading.Lock()
+
+    @property
+    def is_closed(self) -> bool:
+        """``True`` once the port was released, by ``quit_server`` or :meth:`server_close`."""
+        return self.socket.fileno() == -1
 
     @property
     def token(self) -> Optional[str]:
@@ -331,11 +340,18 @@ class TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         return self.socket_auth.token if self.socket_auth is not None else None
 
     def server_close(self) -> None:
-        """Release the port, then remove the token file if it is still this server's."""
-        super().server_close()
-        path, self.token_path = self.token_path, None
-        if path is not None and self.token is not None:
-            remove_token_file(path, self.token)
+        """Remove the token file if it is still this server's, then release the port.
+
+        In this order: ``start-server`` ends its process once :attr:`is_closed`,
+        and the file stayed behind when the port was released first.
+        """
+        with self._closing:
+            path, self.token_path = self.token_path, None
+            try:
+                if path is not None and self.token is not None:
+                    remove_token_file(path, self.token)
+            finally:
+                super().server_close()
 
 
 def _publish_token(auth: SocketAuth, token_path: Optional[Path], port: int) -> Optional[Path]:

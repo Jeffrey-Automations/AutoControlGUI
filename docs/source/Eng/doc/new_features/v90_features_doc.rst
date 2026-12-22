@@ -17,8 +17,9 @@ Headless API
 
     from je_auto_control import (
         build_accept, build_accept_encoding, negotiated_call,
-        parse_quality_values, decode_body, build_call,
+        parse_quality_values, decode_body,
     )
+    from je_auto_control.utils.http_client.http_client import build_call
 
     call = negotiated_call(
         build_call(url),

@@ -22,6 +22,7 @@ from je_auto_control.utils.remote_desktop.host_access import (
 )
 from je_auto_control.utils.remote_desktop.host_client import _ClientHandler
 from je_auto_control.utils.remote_desktop.transport import MessageChannel
+from je_auto_control.utils.remote_desktop.socket_liveness import drop_dead_peer
 
 if TYPE_CHECKING:
     import ssl
@@ -233,6 +234,7 @@ class ConnectionAdmissionMixin:
                 _close_quietly(client_sock)
                 return
             client_sock.settimeout(admission.read_timeout())
+            drop_dead_peer(client_sock)
             admission.watch(partial(close_socket, client_sock))
             wrapped = self._maybe_wrap_tls(client_sock, address, admission)
             if wrapped is None:

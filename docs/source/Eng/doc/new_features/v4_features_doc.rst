@@ -1,6 +1,6 @@
-===============================================
-New Features (2026-06-17) — Automation Toolkit
-===============================================
+=============================================
+Human-like input, signing and more flow tools
+=============================================
 
 Thirty-plus automation primitives spanning input realism, vision, flow
 control, triggers, window management, and file security — plus
@@ -22,11 +22,13 @@ Move the cursor and type the way a person would — useful for demos,
 realistic automation, and apps that watch for robotic timing. The path
 and delay generators are pure and deterministic given a ``seed``::
 
-    from je_auto_control import move_mouse_humanized, type_text_humanized
+    from je_auto_control import (
+        HumanizedMotion, move_mouse_humanized, type_text_humanized,
+    )
 
     # Curved, eased Bezier path with overshoot + jitter.
     move_mouse_humanized(800, 400, duration_s=0.5,
-                         motion=None, seed=None)
+                         motion=HumanizedMotion(overshoot=0.1, seed=1))
 
     # Character-by-character typing with a jittered per-key delay.
     type_text_humanized("Hello, world", base_delay=0.05,
@@ -131,7 +133,9 @@ Window management
   stored with ``"maximized": true`` and its restored rectangle, and by default
   comes back as a normal window at that rectangle. ``restore_window_layout(path,
   maximize=True)`` maximizes those windows again, which on Windows activates
-  each one; nothing is activated without it.
+  each one; nothing is activated without it. On X11 the same calls go through the
+  window manager, which does not tell a maximized window's restored rectangle, so
+  the layout holds the size it has.
   ``AC_save_window_layout`` / ``AC_restore_window_layout`` (``maximize``).
 * **Snap / tile** — ``snap_window(title, "left")`` moves a window to a
   half (left / right / top / bottom), a quarter (the four corners), or
@@ -199,7 +203,7 @@ File security & safety
   the signing machine; set the public-key variable and the migration variable
   on the endpoint; sign every file again with the private key; then unset the
   migration variable. Key-pair signing needs ``cryptography`` -- where it is
-  absent (Windows arm64) these calls raise ``CryptographyUnavailableError``
+  not installed these calls raise ``CryptographyUnavailableError``
   with the install hint, and HMAC signing still works. A file refused by
   enforced signatures raises ``AutoControlSignatureException`` (an
   ``AutoControlException``); REST ``POST /execute_file`` answers it with 403

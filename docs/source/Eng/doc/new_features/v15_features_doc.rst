@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Memory & Determinism
-==================================================
+================================
+Agent memory and repeatable runs
+================================
 
 Two pure-standard-library tools surfaced by the agent / QA research round,
 wired through the full stack (facade, ``AC_*`` executor commands, MCP

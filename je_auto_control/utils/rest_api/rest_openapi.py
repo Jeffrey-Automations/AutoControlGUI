@@ -336,7 +336,7 @@ def _transfer_metadata(*, peer: bool) -> Dict[str, Any]:
         'summary': summary, 'tag': 'agent',
         'request_body': {'oneOf': [_transfer_envelope(name, fields) for name, fields in operations.items()]},
         'errors': {'409': 'Transfer consent, source authority or operation is unavailable.',
-                   '413': 'Transfer request exceeds the 1MiB limit; refused before body reads.',
+                   '413': 'Transfer request exceeds the 1MiB limit.',
                    '503': 'The server has no explicitly enabled agent runtime.'},
     }
 
@@ -458,6 +458,10 @@ def _build_responses(meta: Dict[str, Any]) -> Dict[str, Any]:
     if meta.get("request_body"):
         responses["400"] = {
             "description": "Bad request body.",
+            "content": {_JSON_MEDIA_TYPE: {"schema": _error_schema()}},
+        }
+        responses["413"] = {
+            "description": "Request body over the size limit.",
             "content": {_JSON_MEDIA_TYPE: {"schema": _error_schema()}},
         }
     for code, description in meta.get("errors", {}).items():

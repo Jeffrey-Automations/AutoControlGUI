@@ -1,11 +1,11 @@
 """Qt scene that paints a :func:`layout_steps` output as a node graph."""
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QObject, QRectF, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QEvent, QObject, QRectF, Signal
+from PySide6.QtGui import QFont, QGuiApplication, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
     QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsScene,
-    QGraphicsSceneMouseEvent, QGraphicsSimpleTextItem, QStyleOptionGraphicsItem, QWidget,
+    QGraphicsSceneMouseEvent, QGraphicsSimpleTextItem,
 )
 
 from je_auto_control.gui.flow_editor.layout import (
@@ -15,11 +15,7 @@ from je_auto_control.gui.flow_editor.layout import (
 from je_auto_control.gui.script_builder.step_model import Step
 
 
-_NODE_BG = QColor(60, 70, 85)
-_NODE_BG_SELECTED = QColor(95, 120, 160)
-_NODE_BORDER = QColor(200, 210, 220)
-_NODE_LABEL = QColor(240, 240, 240)
-_EDGE_PEN = QColor(200, 200, 200)
+_ROLE = QPalette.ColorRole
 
 
 class FlowNodeItem(QGraphicsRectItem):
@@ -31,22 +27,34 @@ class FlowNodeItem(QGraphicsRectItem):
                                   position.width, position.height))
         self._path = position.path
         self._on_clicked = on_clicked
-        self._set_default_brush()
-        self.setPen(QPen(_NODE_BORDER, 1.5))
+        self._labels: List[QGraphicsSimpleTextItem] = []
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.setAcceptHoverEvents(True)
         self._build_label(position)
+        self.recolour(QGuiApplication.palette())
 
     @property
     def step_path(self) -> Tuple[Any, ...]:
         return self._path
 
-    def _set_default_brush(self) -> None:
-        self.setBrush(QBrush(_NODE_BG))
+    def recolour(self, palette: QPalette) -> None:
+        """Take the theme's colours; a selected node is filled with the accent."""
+        chosen = self.isSelected()
+        self.setBrush(palette.color(_ROLE.Highlight if chosen else _ROLE.Button))
+        self.setPen(QPen(palette.color(_ROLE.Highlight), 1.5))
+        for label in self._labels:
+            label.setBrush(palette.color(_ROLE.HighlightedText if chosen else _ROLE.ButtonText))
+
+    def itemChange(self, change: QGraphicsItem.GraphicsItemChange,  # noqa: N802  # reason: Qt override
+                   value: Any) -> Any:
+        """Show a changed selection."""
+        if change == QGraphicsItem.GraphicsItemChange.ItemSelectedHasChanged:
+            self.recolour(QGuiApplication.palette())
+        return super().itemChange(change, value)
 
     def _build_label(self, position: FlowNodePosition) -> None:
         command = QGraphicsSimpleTextItem(position.command, self)
-        command.setBrush(QBrush(_NODE_LABEL))
+        self._labels.append(command)
         font = QFont()
         font.setBold(True)
         command.setFont(font)
@@ -58,7 +66,7 @@ class FlowNodeItem(QGraphicsRectItem):
             label = label[len(position.command):].strip()
         if label:
             detail = QGraphicsSimpleTextItem(label, self)
-            detail.setBrush(QBrush(_NODE_LABEL))
+            self._labels.append(detail)
             detail.setPos(position.x + 8, position.y + 32)
 
     def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
@@ -67,14 +75,6 @@ class FlowNodeItem(QGraphicsRectItem):
             self._on_clicked(self._path)
         except (RuntimeError, OSError):
             pass
-
-    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem,
-              widget: Optional[QWidget] = None) -> None:
-        if self.isSelected():
-            self.setBrush(QBrush(_NODE_BG_SELECTED))
-        else:
-            self._set_default_brush()
-        super().paint(painter, option, widget)
 
 
 class FlowEdgeItem(QGraphicsPathItem):
@@ -93,13 +93,20 @@ class FlowEdgeItem(QGraphicsPathItem):
         mid_x = (sx + tx) / 2
         path.cubicTo(mid_x, sy, mid_x, ty, tx, ty)
         self.setPath(path)
-        pen = QPen(_EDGE_PEN, 1.5)
-        self.setPen(pen)
+        self._label: Optional[QGraphicsSimpleTextItem] = None
         if edge.body_key:
             mid = (mid_x, (sy + ty) / 2 - 8)
             label = QGraphicsSimpleTextItem(edge.body_key, self)
-            label.setBrush(QBrush(_EDGE_PEN))
             label.setPos(*mid)
+            self._label = label
+        self.recolour(QGuiApplication.palette())
+
+    def recolour(self, palette: QPalette) -> None:
+        """Take the theme's colours."""
+        colour = palette.color(_ROLE.PlaceholderText)
+        self.setPen(QPen(colour, 1.5))
+        if self._label is not None:
+            self._label.setBrush(colour)
 
 
 class FlowGraphScene(QGraphicsScene):
@@ -109,8 +116,21 @@ class FlowGraphScene(QGraphicsScene):
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self.setBackgroundBrush(QBrush(QColor(30, 35, 45)))
         self._nodes: Dict[Tuple[Any, ...], FlowNodeItem] = {}
+        self._recolour()
+
+    def _recolour(self) -> None:
+        palette = QGuiApplication.palette()
+        self.setBackgroundBrush(palette.color(_ROLE.Window))
+        for item in self.items():
+            if isinstance(item, (FlowNodeItem, FlowEdgeItem)):
+                item.recolour(palette)
+
+    def event(self, event: QEvent) -> bool:
+        """Follow a theme switch, which changes the application's palette."""
+        if event.type() == QEvent.Type.ApplicationPaletteChange:
+            self._recolour()
+        return super().event(event)
 
     def load(self, steps: List[Step]) -> FlowLayout:
         """Replace the scene with a freshly-laid-out ``steps`` tree."""

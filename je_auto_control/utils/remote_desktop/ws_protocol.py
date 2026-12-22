@@ -15,7 +15,7 @@ import socket
 import struct
 import threading
 import time
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Protocol, Tuple
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.remote_desktop.protocol import ProtocolError
@@ -201,7 +201,14 @@ def _send_http_error(sock: socket.socket, status: int, message: str) -> None:
 # --- frame I/O ------------------------------------------------------------
 
 
-def send_binary(sock: socket.socket, payload: bytes,
+class ByteSink(Protocol):
+    """What a frame is written to: a socket, or the channel's bounded writer."""
+
+    def sendall(self, data: bytes, /) -> None:
+        """Write all of ``data``."""
+
+
+def send_binary(sock: ByteSink, payload: bytes,
                 mask: bool = False) -> None:
     """Send a single BINARY frame with FIN=1."""
     _send_frame(sock, OPCODE_BINARY, payload, mask=mask)
@@ -213,7 +220,7 @@ def send_close(sock: socket.socket, code: int = 1000,
     _send_frame(sock, OPCODE_CLOSE, struct.pack("!H", code), mask=mask)
 
 
-def _send_frame(sock: socket.socket, opcode: int, payload: bytes,
+def _send_frame(sock: ByteSink, opcode: int, payload: bytes,
                 mask: bool) -> None:
     if len(payload) > MAX_FRAME_PAYLOAD_BYTES:
         raise WsProtocolError(
@@ -235,17 +242,15 @@ def _send_frame(sock: socket.socket, opcode: int, payload: bytes,
     if mask:
         masking_key = os.urandom(4)
         header.extend(masking_key)
-        masked = bytes(
-            payload[i] ^ masking_key[i % 4] for i in range(length)
-        )
-        sock.sendall(bytes(header) + masked)
+        sock.sendall(bytes(header) + _xor(payload, masking_key))
     else:
         sock.sendall(bytes(header) + bytes(payload))
 
 
 def recv_message(sock: socket.socket, *, mask: bool = False,
                  expect_masked: Optional[bool] = None,
-                 send_lock: Optional[threading.Lock] = None) -> bytes:
+                 send_lock: Optional[threading.Lock] = None,
+                 writer: Optional[ByteSink] = None) -> bytes:
     """Read one application message (BINARY) and return its payload bytes.
 
     Control frames (PING / PONG / CLOSE) are handled inline: PINGs get a
@@ -253,7 +258,8 @@ def recv_message(sock: socket.socket, *, mask: bool = False,
     ``mask`` masks that PONG (a client must mask every frame it sends);
     ``expect_masked`` rejects frames whose mask bit differs (a server must
     refuse unmasked client frames, RFC 6455 5.1); ``send_lock`` serialises
-    the PONG with the caller's other writes so frames never interleave.
+    the PONG with the caller's other writes so frames never interleave, and
+    ``writer`` takes it instead of ``sock`` where the channel limits its writes.
     """
     while True:
         opcode, payload = _read_frame(sock, expect_masked)
@@ -265,7 +271,7 @@ def recv_message(sock: socket.socket, *, mask: bool = False,
             raise WsClosedError("peer sent CLOSE")
         if opcode == OPCODE_PING:
             with send_lock or contextlib.nullcontext():
-                _send_frame(sock, OPCODE_PONG, payload, mask=mask)
+                _send_frame(writer or sock, OPCODE_PONG, payload, mask=mask)
             continue
         if opcode == OPCODE_PONG:
             continue
@@ -315,9 +321,17 @@ def _unmask(payload: bytes, masking_key: Optional[bytes]) -> bytes:
     """Apply the WebSocket masking key to ``payload`` when present."""
     if masking_key is None or not payload:
         return payload
-    return bytes(
-        payload[i] ^ masking_key[i % 4] for i in range(len(payload))
-    )
+    return _xor(payload, masking_key)
+
+
+def _xor(payload: bytes, key: bytes) -> bytes:
+    """``payload`` with the four key bytes repeated over it, as one big number.
+
+    Byte by byte, a file went out at 5 MB/s and took the frame rate down.
+    """
+    length = len(payload)
+    mask = (key * (length // 4 + 1))[:length]
+    return (int.from_bytes(payload, "little") ^ int.from_bytes(mask, "little")).to_bytes(length, "little")
 
 
 def _read_exact(sock: socket.socket, n: int) -> bytes:

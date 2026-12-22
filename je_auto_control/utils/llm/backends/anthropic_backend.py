@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
 from je_auto_control.utils.executor.run_control import checkpoint, pause
 from je_auto_control.utils.llm.backends.base import LLMBackend
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS, incomplete_reason
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 _DEFAULT_MODEL = "claude-opus-4-7"
@@ -44,7 +45,7 @@ class AnthropicLLMBackend(LLMBackend):
     def complete(self, prompt: str,
                  system: Optional[str] = None,
                  model: Optional[str] = None,
-                 max_tokens: int = 2048) -> str:
+                 max_tokens: int = MAX_REPLY_TOKENS) -> str:
         if not self.available or self._client is None:
             return ""
         chosen_model = (model
@@ -66,7 +67,7 @@ class AnthropicLLMBackend(LLMBackend):
         import anthropic
         for attempt in range(_MAX_ATTEMPTS):
             try:
-                return _join_text_blocks(self._client.messages.create(**kwargs))
+                return _whole_text(self._client.messages.create(**kwargs))
             except (anthropic.AnthropicError, OSError, ValueError, RuntimeError) as error:
                 if attempt + 1 >= _MAX_ATTEMPTS or not _is_retryable(anthropic, error):
                     autocontrol_logger.warning("Anthropic LLM request failed: %r", error)
@@ -91,6 +92,19 @@ def _is_retryable(anthropic: Any, error: BaseException) -> bool:
         return True
     status = getattr(error, "status_code", None)
     return isinstance(status, int) and (status in _RETRYABLE_STATUS or status >= 500)
+
+
+def _whole_text(response: object) -> str:
+    """The text of ``response``, or nothing when the model did not finish it.
+
+    Half a plan failed as "not valid JSON", which said nothing of the limit
+    it ran into or of the refusal.
+    """
+    reason = incomplete_reason(response)
+    if reason is not None:
+        autocontrol_logger.warning("Anthropic LLM reply was not finished (stop_reason=%s)", reason)
+        return ""
+    return _join_text_blocks(response)
 
 
 def _join_text_blocks(response: object) -> str:

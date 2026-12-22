@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Resilience Primitives
-==================================================
+================================
+Retry policy and circuit breaker
+================================
 
 Reusable resilience primitives — a retry-with-backoff policy and a circuit
 breaker — plus an executor command that runs an action list through a named

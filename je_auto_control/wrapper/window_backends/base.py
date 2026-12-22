@@ -74,6 +74,11 @@ class WindowManageBackend:
 
     # --- acting on one window ----------------------------------------------
 
+    def is_maximized(self, window_id: int) -> bool:
+        """Whether the window is maximized; ``False`` where the platform cannot tell."""
+        del window_id
+        return False
+
     def set_foreground(self, window_id: int) -> None:
         """Raise the window and give it the keyboard focus."""
         self._unsupported("set_foreground", window_id)

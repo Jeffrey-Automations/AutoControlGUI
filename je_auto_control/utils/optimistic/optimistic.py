@@ -120,8 +120,10 @@ def if_match_header(version: int) -> str:
 
 
 def check_if_match(current_version: int, header: str) -> bool:
-    """Whether an ``If-Match`` ``header`` matches ``current_version`` (``*`` = any)."""
-    etag = (header or "").strip()
-    if etag == "*":
-        return True
-    return etag.strip('"') == str(current_version)
+    """Whether an ``If-Match`` ``header`` matches ``current_version`` (``*`` = any).
+
+    The header may list several entity tags. A weak one (``W/"3"``) never
+    matches: ``If-Match`` compares strongly (RFC 9110 13.1.1).
+    """
+    tags = [tag.strip() for tag in (header or "").split(",")]
+    return "*" in tags or str(current_version) in [tag.strip('"') for tag in tags]

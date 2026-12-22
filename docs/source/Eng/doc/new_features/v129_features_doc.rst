@@ -36,7 +36,9 @@ Headless API
 ``match_masked`` returns the single best ``Match`` at or above ``min_score`` (or
 ``None``); ``match_masked_all`` returns every match with overlaps removed by
 non-maximum suppression, highest score first, capped at ``max_results``. A mask
-whose shape does not match the template raises ``ValueError``.
+whose shape does not match the template raises ``ValueError``. A template whose
+opaque pixels are all one colour is matched by its shape: the score is the share of
+its pixels that have the colour and of the transparent ones that do not, whichever is lower.
 
 Executor commands
 -----------------

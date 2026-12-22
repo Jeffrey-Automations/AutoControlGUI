@@ -1,161 +1,227 @@
-# Agents and Integrations
+# Agents and integrations
 
 [README](../../../README.md) · [Documentation](../../README.md)
 
-## AI agents and computer use
+How to let an AI agent, another program or another computer use AutoControl.
 
-**AutoControl** is an open-source, cross-platform computer-use and GUI automation framework for AI agents. Reach for it whenever an agent must drive a real desktop GUI—native applications, browsers, remote desktops, or mobile devices—rather than only a web DOM or REST API.
+- [Connect an AI agent](#connect-an-ai-agent)
+- [Let a model work from Python](#let-a-model-work-from-python)
+- [Test a program without using your screen](#test-a-program-without-using-your-screen)
+- [Control AutoControl from another program](#control-autocontrol-from-another-program)
+- [Decide who may do what](#decide-who-may-do-what)
+- [Set further limits](#set-further-limits)
+- [Remote desktop](#remote-desktop)
+- [pytest, BDD and editors](#pytest-bdd-and-editors)
 
-A reliable agent execution loop follows six steps:
+## Connect an AI agent
 
-**observe → identify → act → wait → verify → recover**
-
-See [AI.md](../../../AI.md) for copy-paste MCP client snippets, tool-selection guidance, and computer-use prompt patterns.
-
-### Quick MCP setup
+`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 836 tools for looking at the screen,
+finding things, clicking, typing and running flows. Claude Desktop, Claude Code, Codex and other MCP clients start it
+themselves:
 
 ```bash
-pip install je_auto_control
-je_auto_control_mcp
+claude mcp add autocontrol -- je_auto_control_mcp       # Claude Code
 ```
 
-Useful launch flags:
+```json
+{"mcpServers": {"autocontrol": {"command": "je_auto_control_mcp", "args": ["--read-only"]}}}
+```
 
-| Mode | Command | When to use |
+The second form is for clients with a settings file, such as `claude_desktop_config.json`. Start with `--read-only`
+and take it out once the agent should act: the agent can then only look things up.
+
+| To | Start it with |
+|---|---|
+| Offer nothing that changes anything | `--read-only` |
+| Send few tools at first and let the agent search for more | `--tool-mode progressive` |
+| Offer a fixed list only | `--tool-mode static --tool-profile ac_screen_size,ac_list_windows` |
+| Leave out the short names such as `click` and `type` | `JE_AUTOCONTROL_MCP_ALIASES=0` in its environment |
+| Try it without touching the computer | `--fake-backend` |
+
+[AI.md](../../../AI.md) is written for the agent: which way of finding things to prefer and how to work in a loop.
+[The MCP chapter](../../source/Eng/doc/mcp_server/mcp_server_doc.rst) describes the tools, the HTTP transport,
+cancelling and subscriptions.
+
+## Let a model work from Python
+
+```python
+import je_auto_control as ac
+
+result = ac.run_computer_use("Open the calculator and compute 12 * 7", max_steps=15, wall_seconds=120)
+print(result.succeeded, result.final_message)
+```
+
+This needs `pip install anthropic` and `ANTHROPIC_API_KEY`, and it uses the real mouse and keyboard. `run_agent` runs
+the same loop with a backend of your choice, and [`05_agent_loop.py`](../../../examples/05_agent_loop.py) with a
+scripted one that needs no model.
+
+To give another framework some of the commands as tools, export only those it needs. Providers limit the number of
+tools, and a short list is safer:
+
+```python
+from je_auto_control.utils.tool_use_schema import export_openai_tools
+
+tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write", "AC_click_text"])
+```
+
+Tasks that have to survive a restart, wait for a person or run on several computers use the agent service. See
+[Managed agent tasks](../../AGENT_TASKS.md).
+
+## Test a program without using your screen
+
+On Windows, and on Linux with Xvfb, a program can run on a background desktop. It gets clicks and keys there and can be
+pictured, and your pointer, keyboard and screen stay yours:
+
+```json
+[
+  ["AC_background_desktop_open", {"name": "notes-test"}],
+  ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+  ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
+  ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
+  ["AC_background_desktop_close", {"session": "notes-test"}]
+]
+```
+
+`AC_background_regression` runs a whole test there from a JSON file. An agent works towards the goal, every window is
+filmed, and the run is checked against the film, the controls and pictures of an earlier run:
+
+```json
+{
+  "name": "editor-typing",
+  "launch": {"argv": ["python", "editor.py"]},
+  "window": "My Editor",
+  "agent": {"goal": "Type hello into the editor and press Enter", "backend": "anthropic", "max_steps": 15},
+  "checks": {"controls_contain": ["hello"]}
+}
+```
+
+| `backend` | Program it asks | You need |
 |---|---|---|
-| **Standard (stdio)** | `je_auto_control_mcp` | Claude Desktop, Claude Code, and local MCP clients. Includes canonical `ac_*` tools plus short aliases (`click`, `type`, `screenshot`, `find_text`, `click_text`, `drag`, `focus_window`, `wait_image`). |
-| **Read-only** | `je_auto_control_mcp --read-only` | Inspection-only clients; drops all mutating/destructive tools and blocks capture/VLM side effects. |
-| **Canonical only** | `JE_AUTOCONTROL_MCP_ALIASES=0 je_auto_control_mcp` | Clients that prefer only `ac_*` tool names without short aliases. |
-| **Progressive disclosure** | `je_auto_control_mcp --tool-mode progressive` | Starts with 5 discovery tools (`ac_mcp_tool_search`, `ac_mcp_tool_schema`, `ac_mcp_tools_enable/disable/state`), cutting initial payload size by ~99%. |
-| **Static profile** | `je_auto_control_mcp --tool-mode static --tool-profile ac_screen_size,ac_list_windows` | Fixed minimal tool list for clients that do not refresh `tools/list`. |
+| `anthropic` | `claude -p` | Claude Code, signed in |
+| `openai` | `codex exec` | Codex, signed in |
+| `google` | `agy -p` | Antigravity CLI, signed in |
 
-For **OpenAI Chat Completions**, export a small allow-list with `export_openai_tools(only=[...])` instead of the full catalog to stay within provider limits and enforce least privilege.
+`"via": "api"` uses an API key instead. Once a run is good, record it and repeat it without a model.
+[The background desktop chapter](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) explains that and
+which programs can be pictured.
 
----
+## Control AutoControl from another program
 
-## Testing applications unseen: background desktop & regression runs
+Each of these listens on this computer only until you give it another address, and each asks for a token.
 
-Agents can test desktop apps without touching the user's cursor, keyboard focus, or visible screen:
+### REST
 
-- **Interactive background desktop:** `BackgroundDesktop` (`AC_background_desktop_*`, MCP `ac_background_desktop_*`, GUI **Background Desktop** tab) launches apps on a hidden desktop or off-screen parking area on Windows (or a private cookie-authenticated Xvfb display on Linux). It supports GDI/UIA capture, posted input, DevTools driving for Chromium (`chromium=True`) and Electron (`electron=True`), and internal GPU frame capture (OpenGL, Direct3D 9–12, Vulkan, 32/64-bit, HDR).
-- **Automated regression runs:** `run_background_regression` (`AC_background_regression`, MCP `ac_background_regression`, GUI **Background Desktop → Actions → Run a regression from a spec file**) executes a full spec-driven test round:
-  1. Launches the program on an isolated desktop and films all of its windows (including dialogs and popup menus) into `recording.mp4`.
-  2. Lets an agent drive the app using only background window tools—passing every screenshot, a pixel-matched control list, and the agent's own prior step `note`s.
-  3. Verifies the agent's explicit verdict (`{"stop": true, "success": true}`), non-blank video playback, expected control text, step rubric, baseline screenshot match, and optional `program_exits` check.
-  4. Writes `steps.mp4`, `trajectory.jsonl`, per-step PNGs, diffs, and `report.json`. A baseline run (`update_baseline=true`) can later be replayed deterministically with `"replay"` and no LLM.
+```bash
+je_auto_control start-rest --port 9939
+```
 
-### Default CLI model backends
+It names a file with the token when it starts. Only you can read that file, and it is gone when the server stops.
 
-By default, regression runs invoke installed model CLIs in non-interactive print mode (each uses its own login; set `"via": "api"` to use Anthropic/OpenAI API keys instead, or supply scripted `decisions` for model-free runs):
+```bash
+TOKEN=$(cat ~/.je_auto_control/rest_server_9939.token)
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"actions": [["AC_write", {"write_string": "hello"}]]}' http://127.0.0.1:9939/execute
+```
 
-| `backend` | CLI invoked | How screenshots are passed |
-|---|---|---|
-| `anthropic` *(default)* | `claude -p` (Claude Code) | Image block on stdin; no external tools |
-| `openai` | `codex exec` | `--image` in read-only sandbox |
-| `google` | `agy -p` (Antigravity CLI) | Image file opened in plan mode; commands & file writes denied |
+`--token` or `AC_TOKEN` sets the token yourself. In a browser, `/dashboard` shows what the server does and `/docs`
+every endpoint.
 
-See the full [Background Desktop guide](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) for modes, limits, and spec examples.
+### TCP
 
----
-
-## Servers and integrations
-
-All servers bind to `127.0.0.1` by default unless you explicitly opt into another interface.
-
-| Surface | Entry point | Summary |
-|---|---|---|
-| **MCP server** | `je_auto_control_mcp` (stdio) / `AC_start_mcp_http_server` | 836 tools for Claude Desktop, Claude Code, and custom tool loops (`ac_*` + short aliases). Supports handshake-era MCP (`2024-11-05`–`2025-11-25`) and stateless `2026-07-28`, bearer/RBAC auth, TLS, audit log, rate limits, cancellation, plugin hot-reload, and CI fake backend. |
-| **REST API** | `je_auto_control start-rest` | Bearer/RBAC auth, per-IP rate limiting + lockout, SQLite audit hook, `/metrics`, `/openapi.json`, `/docs` Swagger UI, and `/dashboard`. |
-| **TCP socket server** | `je_auto_control start-server` | Newline-framed JSON action lists protected by an `AUTH <token>` handshake (port `9938`). |
-| **pytest plugin** | auto-registered | Fixtures and Gherkin steps for `pytest-bdd` / `behave`. |
-| **Language server (LSP)** | `python -m autocontrol_lsp.server` | Live `AC_*` completion, hover docs, and diagnostics for action JSON files. |
-| **Remote desktop** | `RemoteDesktopHost` / GUI | TCP, WebSocket, or WebRTC transport with TOTP, trust lists, TURN, and file/clipboard/audio sync. |
-
-### TCP socket server authentication
-
-Every connection to `je_auto_control start-server` must open with `AUTH <token>` and wait for `AUTH_OK` before sending a command (including `quit_server`):
-
-- **Token resolution (RBAC off):** `--token` → `JE_AUTOCONTROL_SOCKET_TOKEN` → randomly generated `secrets.token_urlsafe(32)` written owner-only to `~/.je_auto_control/socket_server_<port>.token` (`--token-file` overrides; deleted on shutdown).
-- **RBAC on (`JE_AUTOCONTROL_RBAC_USERS`):** Only per-user tokens are accepted. Running actions requires `drive_input`; `quit_server` requires `manage_hosts`.
-- **Brute-force protection:** 10 s auth timeout, 3 tries per connection, per-IP rate limiting after 8 failed attempts/minute (valid tokens are never locked out).
-- **Opt-out:** `--no-auth` / `require_auth=False` disables auth with a warning.
-
-Use `send_socket_command(...)` in Python to read the token and authenticate automatically:
+```bash
+je_auto_control start-server --port 9938
+```
 
 ```python
 import je_auto_control as ac
 
 print(ac.send_socket_command([["AC_screen_size"]], port=9938))
-ac.send_socket_command("quit_server", port=9938, token="<admin-token>")
+ac.send_socket_command("quit_server", port=9938)
 ```
 
-*(Standalone prebuilt driver binaries are no longer committed to the repo; CI builds `AutoControlDriver` with Nuitka for each release, or build locally with `python autocontrol_driver/build_driver.py`.)*
+`send_socket_command` reads the token file by itself. A client in another language sends `AUTH <token>`, waits for
+`AUTH_OK`, sends the flow as JSON and a line break, and reads lines until `Return_Data_Over_JE`. Each step answers with
+its result; one that holds line breaks takes several lines. See
+[the socket chapter](../../source/Eng/doc/socket_driver/socket_driver_doc.rst).
 
-### MCP HTTP details
-
-- **Cancellable tool calls:** Every `tools/call` runs as a stoppable `mcp-…` run. `notifications/cancelled` (returns `-32800`) or `ac_stop_execution` halts pending action lists, wakes polling/gesture sleeps, kills captured shell trees (`ac_shell`), closes active HTTP sockets, and stops waiting on slow image/OCR/VLM/accessibility passes.
-- **Resource subscriptions:** Over HTTP, `resources/subscribe` binds to the caller's `Mcp-Session-Id` and delivers `notifications/resources/updated` over that session's standing `GET` SSE stream (dropped if no stream is open; refused with `-32600` without a session). Stateless `2026-07-28` clients use `subscriptions/listen`.
-- **Window state tools:** `ac_window_minimize`, `ac_window_maximize`, and `ac_window_restore` return the window handle on acceptance and `isError: true` on backend refusal.
-
----
-
-## Security & hardening controls
-
-| Control | How to enable | What it enforces |
-|---|---|---|
-| **Package gate** | On by default; allow via `JE_AUTOCONTROL_ALLOWED_PACKAGES`, `--allow-package`, or `executor.allow_packages(...)` | Blocks `AC_add_package_to_executor` / `AC_add_package_to_callback_executor` from importing unapproved Python packages. |
-| **RBAC (Roles)** | `JE_AUTOCONTROL_RBAC_USERS=<store.json>` | Replaces shared tokens on REST, MCP HTTP, and TCP socket servers with per-user `viewer` / `operator` / `admin` roles. Viewers get `read_screen` only—stored files, jobs, diagnostics, USB inventories, clipboard, history, and VLM require `read_data` or `drive_input`. |
-| **Path & env confinement** | `JE_AUTOCONTROL_MCP_PATH_ROOTS`, `JE_AUTOCONTROL_MCP_PATH_ROOTS_FROM_CLIENT=1`, `JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | Restricts MCP file arguments to canonical allowed directories and limits which `env://` names `ac_resolve_ref` may read. |
-| **Signed action files** | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS=1` + `JE_AUTOCONTROL_ACTION_SIGNING_PUBLIC_KEY` | Verifies Ed25519 signature sidecars before executing action files (private key stays on the signing host). |
-| **Stored-action dual authority** | Automatic under RBAC / MCP | Deferred jobs, triggers, webhooks, voice commands (`AC_voice_register`), and macros (`AC_define_macro`) capture their registrant's identity. Every step runs only if **both** the registrant and current caller are authorized; deleted/revoked users cannot execute deferred work, and principals may only redefine their own macros. |
-| **Remote download confinement** | On by default (`JE_AUTOCONTROL_REMOTE_DOWNLOAD_DIR`) | Confines host-pushed remote-desktop files to `~/Downloads/AutoControl`. |
-
----
-
-## Remote desktop wire protocol
-
-The default TCP transport uses length-prefixed framing with zero extra dependencies:
-
-1. **Authentication:** Opens with an **HMAC-SHA256 challenge/response** handshake (with optional IP allow-listing via CIDR/exact IPs). Pending handshakes are bounded independently (`max_pending_handshakes=8`, `auth_timeout=10 s`) so unauthenticated peers cannot exhaust `max_clients` viewer slots.
-2. **Video streaming:** JPEG frames (or H.264, which skips lagging viewers forward to a fresh keyframe at most once per second) are distributed through a shared *latest-frame slot* so slow viewers drop frames rather than stalling others.
-3. **Allow-listed input:** Viewer JSON input is validated against a strict action allow-list before dispatch.
+### MCP over HTTP
 
 ```python
-# Host machine
-from je_auto_control import RemoteDesktopHost
+import je_auto_control as ac
 
-host = RemoteDesktopHost(
-    token="hunter2",
-    bind="127.0.0.1",
-    port=0,
-    fps=10,
-    quality=70,
-    ip_allowlist=["10.0.0.0/8", "192.168.1.100"],
-)
+server = ac.start_mcp_http_server(port=9940, auth_token="a long random token")
+```
+
+For agents that cannot start a program themselves. The server runs as long as this Python program does.
+
+## Decide who may do what
+
+With one token, everybody who has it may do everything. Give people tokens of their own instead:
+
+```bash
+je_auto_control users --users users.json add alice --role operator
+JE_AUTOCONTROL_RBAC_USERS=users.json je_auto_control start-rest
+```
+
+| Role | May |
+|---|---|
+| `viewer` | look at the screen |
+| `operator` | also read data and act |
+| `admin` | also manage users and servers, read the audit log and sign flows |
+
+The token of a new user is shown once. This works for REST, TCP and MCP over HTTP, and the shared token stops working.
+A job, trigger or macro keeps the rights of whoever made it, and runs only while that person still has them.
+
+## Set further limits
+
+| To | Use |
+|---|---|
+| Allow a flow to load a Python package | `--allow-package NAME`, or `JE_AUTOCONTROL_ALLOWED_PACKAGES`; none is allowed otherwise |
+| Keep agents to certain folders | `JE_AUTOCONTROL_MCP_PATH_ROOTS` |
+| Ask before an agent changes something | `JE_AUTOCONTROL_MCP_CONFIRM_DESTRUCTIVE=1` |
+| Keep a record of what agents did | `JE_AUTOCONTROL_MCP_AUDIT=calls.jsonl` |
+| Run only flows you signed | `JE_AUTOCONTROL_REQUIRE_SIGNED_ACTIONS=1` with a public key |
+
+[Settings](setup.md#settings) lists them all, and [SECURITY.md](../../../SECURITY.md) says how to report a problem.
+
+## Remote desktop
+
+One computer shows its screen, another sees and controls it:
+
+```python
+# The computer to control
+import je_auto_control as ac
+
+host = ac.RemoteDesktopHost(token="a long random token", bind="0.0.0.0", port=9950)
 host.start()
-print("Listening on", host.port, "viewers:", host.connected_clients)
 ```
 
 ```python
-# Viewer machine
-from je_auto_control import RemoteDesktopViewer
+# The other computer
+from pathlib import Path
+import je_auto_control as ac
 
-viewer = RemoteDesktopViewer(
-    host="10.0.0.5",
-    port=51234,
-    token="hunter2",
-    on_frame=lambda jpeg: ...,
-)
+viewer = ac.RemoteDesktopViewer(host="192.168.1.20", port=9950, token="a long random token",
+                                on_frame=Path("screen.jpg").write_bytes)
 viewer.connect()
 viewer.send_input({"action": "mouse_move", "x": 100, "y": 200})
 viewer.disconnect()
 ```
 
----
+`0.0.0.0` lets other computers connect. The token itself is never sent, but pictures and input are not encrypted
+unless you pass an `ssl_context`. `ip_allowlist` limits who may connect, and `totp_secret` asks for a one-time code as
+well. Files, the clipboard and sound can be shared too.
 
-## Project identity
+The window's Remote Desktop page does the same without code. With `[webrtc]` it can also connect across routers and
+share USB devices.
 
-- **Project:** AutoControl
-- **Repository:** `Integration-Automation/AutoControlGUI`
-- **Python package / PyPI:** `je_auto_control`
-- **MCP command:** `je_auto_control_mcp`
+## pytest, BDD and editors
+
+- **pytest** finds AutoControl's plugin by itself. The `autocontrol` fixture is the library, and a test marked
+  `@pytest.mark.autocontrol` leaves a picture of the screen in `autocontrol_screenshots` when it fails. Steps for
+  `pytest-bdd` and `behave` are in
+  [`26_pytest_plugin_and_bdd.py`](../../../examples/26_pytest_plugin_and_bdd.py).
+- **Editors** can complete and check `AC_*` commands in JSON files with the
+  [language server](../../../autocontrol-lsp/README.md).
+- **Browsers**: for pages alone, [WebRunner](https://github.com/Jeffrey-Automations/WebRunner) is the better tool.
+  `AC_open_path` and the managed browser use it.

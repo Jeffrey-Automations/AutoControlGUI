@@ -58,6 +58,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 # - x11-utils: xev (the event reader) and xdpyinfo (the server's geometry).
 # - x11-xserver-utils: xrandr, which declares the monitor layout and reads
 #   it back. Debian ships it separately from x11-utils.
+# - x11-xkb-utils: setxkbmap, which gives each typing pass its keymap.
 # - xdotool: the server's own answer for where the pointer is.
 # - imagemagick: `import -window root`, an independent grabber.
 # - openbox: a real EWMH window manager, without a desktop over the root.
@@ -79,6 +80,7 @@ RUN apt-get update \
         libglib2.0-0 \
         openbox \
         x11-utils \
+        x11-xkb-utils \
         x11-xserver-utils \
         xauth \
         xdotool \
@@ -97,6 +99,8 @@ RUN pip install --no-cache-dir --only-binary :all: --upgrade "pip==26.0.1" \
 
 COPY docker/x11_verify.py /opt/verify/x11_verify.py
 COPY docker/x11_window_verify.py /opt/verify/x11_window_verify.py
+COPY docker/x11_input_verify.py /opt/verify/x11_input_verify.py
+COPY docker/x11_input_verify.sh /opt/verify/x11_input_verify.sh
 COPY docker/x11_atspi_verify.py /opt/verify/x11_atspi_verify.py
 COPY docker/entrypoint-x11.sh /usr/local/bin/autocontrol-x11-verify
 

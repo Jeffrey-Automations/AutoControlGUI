@@ -221,20 +221,10 @@ def _diff_screenshots(path_a: str, path_b: str, threshold: int,
 def _connected_component_boxes(mask: Any,
                                min_pixels: int) -> List[List[int]]:
     """Return tight bounding boxes for connected non-zero regions in ``mask``."""
-    import numpy as np
-
-    height, width = mask.shape
-    visited = np.zeros_like(mask, dtype=bool)
-    boxes: List[List[int]] = []
-    for start_y in range(height):
-        for start_x in range(width):
-            if mask[start_y, start_x] == 0 or visited[start_y, start_x]:
-                continue
-            box = _flood_fill_box(mask, visited, start_x, start_y)
-            if box[2] * box[3] < min_pixels:
-                continue
-            boxes.append(box)
-    return boxes
+    import cv2
+    count, _labels, stats, _centres = cv2.connectedComponentsWithStats(mask, connectivity=4)
+    boxes = [[int(value) for value in stats[index, :4]] for index in range(1, count)]
+    return [box for box in boxes if box[2] * box[3] >= min_pixels]
 
 
 _screen_recorder_singleton: Any = None
@@ -281,27 +271,6 @@ def screen_record_list() -> List[str]:
     """Return the names of currently running recorders."""
     recorder = _get_screen_recorder()
     return sorted(recorder.running_recorder.keys())
-
-
-def _flood_fill_box(mask: Any, visited: Any,
-                    start_x: int, start_y: int) -> List[int]:
-    """Iterative 4-connectivity flood fill returning [x, y, w, h]."""
-    height, width = mask.shape
-    stack = [(start_x, start_y)]
-    min_x = max_x = start_x
-    min_y = max_y = start_y
-    while stack:
-        x, y = stack.pop()
-        if x < 0 or y < 0 or x >= width or y >= height:
-            continue
-        if visited[y, x] or mask[y, x] == 0:
-            continue
-        visited[y, x] = True
-        min_x, max_x = min(min_x, x), max(max_x, x)
-        min_y, max_y = min(min_y, y), max(max_y, y)
-        stack.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
-    return [int(min_x), int(min_y),
-            int(max_x - min_x + 1), int(max_y - min_y + 1)]
 
 
 def locate_image_center(image_path: str,

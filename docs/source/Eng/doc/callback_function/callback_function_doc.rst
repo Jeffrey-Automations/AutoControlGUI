@@ -1,75 +1,44 @@
-=================
-Callback Executor
-=================
+=========
+Callbacks
+=========
 
-The Callback Executor allows you to execute an automation function and trigger a callback
-function upon completion.
-
-Basic Usage
-===========
+``callback_executor`` runs a command and then calls a function of yours:
 
 .. code-block:: python
 
-   from je_auto_control import callback_executor
+   import je_auto_control as ac
 
-   result = callback_executor.callback_function(
-       trigger_function_name="screen_size",
-       callback_function=print,
-       callback_param_method="args",
-       callback_function_param={"": "Callback triggered!"}
+   def finished(message):
+       print(message)
+
+   result = ac.callback_executor.callback_function(
+       "AC_screenshot",
+       finished,
+       {"message": "The picture is saved"},
+       file_path="screen.png",
    )
-   print(f"Return value: {result}")
-
-How It Works
-============
-
-1. The ``trigger_function_name`` function executes first.
-2. After it completes, the ``callback_function`` is called.
-3. The return value of the trigger function is returned after all callbacks finish.
-
-Parameters
-==========
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 32 68
 
-   * - Parameter
-     - Description
+   * - Argument
+     - Meaning
    * - ``trigger_function_name``
-     - Name of the function to execute (must exist in ``event_dict``)
+     - The command to run
    * - ``callback_function``
-     - The function to call after the trigger function completes
+     - The function to call when it has ended
    * - ``callback_function_param``
-     - Parameters to pass to the callback function (dict)
+     - The arguments of your function, or nothing
    * - ``callback_param_method``
-     - ``"args"`` for positional or ``"kwargs"`` for keyword arguments
-   * - ``**kwargs``
-     - Additional keyword arguments passed to the trigger function
+     - ``"kwargs"``, the default, passes them by name. ``"args"`` passes the *values* in order.
+   * - anything else
+     - The arguments of the command
 
-Extending the Callback Executor
-================================
+The return value is the command's. When the command fails, your function is not called, the error goes into the log
+and the return value is ``None``.
 
-Load external package functions into the callback executor:
-
-.. code-block:: python
-
-   from je_auto_control import package_manager
-
-   # The package gate refuses a package that has not been allowed
-   package_manager.allow_packages("time")
-   # Add all functions from the 'time' module
-   package_manager.add_package_to_callback_executor("time")
-
-To inspect the current event dictionary:
-
-.. code-block:: python
-
-   from je_auto_control import callback_executor
-
-   print(callback_executor.event_dict)
-
-.. note::
-
-   The callback executor's ``event_dict`` should contain the same function mappings as the
-   main executor. If they differ, it is a bug.
+``callback_executor`` knows fewer commands than the :doc:`executor
+</Eng/doc/keyword_and_executor/keyword_and_executor_doc>`: the mouse, keyboard, screen, picture, recording and report
+commands, and a few helpers. ``sorted(ac.callback_executor.event_dict)`` lists them. For any other command, run
+``ac.execute_action([...])`` and call your function on the next line.

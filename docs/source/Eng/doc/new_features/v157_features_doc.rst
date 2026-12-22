@@ -2,10 +2,11 @@ Barcode Decoding (1-D)
 ======================
 
 The framework already decodes QR codes (``read_qr``), but had no reader for the
-*1-D* barcodes (EAN-13 / EAN-8 / UPC-A / Code-128) that label physical goods,
-inventory tickets and shipping labels — the most common thing a desktop or kiosk
+*1-D* barcodes (EAN-13 / EAN-8 / UPC-A) that label physical goods — the most common
+thing a desktop or kiosk
 automation needs to read off a product screen. ``read_barcodes`` fills that gap
-using OpenCV's ``cv2.barcode.BarcodeDetector``.
+using OpenCV's ``cv2.barcode.BarcodeDetector``. OpenCV does not read Code-128;
+pass a ``decoder`` for that.
 
 The decode step is an **injectable seam**: the default decoder calls OpenCV, but
 tests (and alternative engines) can pass their own ``decoder`` callable, so the

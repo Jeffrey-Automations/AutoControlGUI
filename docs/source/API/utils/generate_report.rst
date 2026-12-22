@@ -1,74 +1,30 @@
-=====================
-Report Generation API
-=====================
+=======
+Reports
+=======
 
-Functions for generating test reports from recorded automation actions.
-
-----
-
-generate_html
-=============
-
-.. function:: generate_html()
-
-   Creates an HTML string from recorded test actions.
-
-   :returns: HTML report content.
-   :rtype: str
-
-----
-
-generate_html_report
-====================
+Guide: :doc:`/Eng/doc/generate_report/generate_report_doc`. Turn recording on first, with
+``test_record_instance.set_record_enable(True)``.
 
 .. function:: generate_html_report(html_name="default_name")
 
-   Saves an HTML report file.
-
-   :param str html_name: Output file name (without extension).
-
-----
-
-generate_json
-=============
-
-.. function:: generate_json()
-
-   Creates JSON data from recorded test actions.
-
-   :returns: Tuple of ``(success_dict, failure_dict)``.
-   :rtype: tuple[dict, dict]
-
-----
-
-generate_json_report
-====================
+   Writes ``<name>.html``.
 
 .. function:: generate_json_report(json_file_name="default_name")
 
-   Saves a JSON report file.
-
-   :param str json_file_name: Output file name (without extension).
-
-----
-
-generate_xml
-============
-
-.. function:: generate_xml()
-
-   Creates XML data from recorded test actions.
-
-   :returns: Tuple of ``(success_dict, failure_dict)``.
-   :rtype: tuple[dict, dict]
-
-----
-
-generate_xml_report
-===================
+   Writes ``<name>_success.json`` and ``<name>_failure.json``.
 
 .. function:: generate_xml_report(xml_file_name="default_name")
 
-   Saves an XML report file.
+   Writes ``<name>_success.xml`` and ``<name>_failure.xml``.
 
-   :param str xml_file_name: Output file name (without extension).
+.. function:: generate_html()
+
+   The HTML as text.
+
+.. function:: generate_json()
+
+   Two dictionaries, for the steps that worked and those that failed.
+
+.. function:: generate_xml()
+
+   Two XML texts, for the steps that worked and those that failed.

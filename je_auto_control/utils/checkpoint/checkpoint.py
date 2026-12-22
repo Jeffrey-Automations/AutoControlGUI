@@ -89,8 +89,8 @@ class CheckpointStore:
 
 
 def _new_executor() -> Any:
-    from je_auto_control.utils.executor.action_executor import Executor
-    return Executor()
+    from je_auto_control.utils.executor.child_executor import child_executor
+    return child_executor()
 
 
 def run_resumable(actions: List[Any], *, run_id: str, store: CheckpointStore,

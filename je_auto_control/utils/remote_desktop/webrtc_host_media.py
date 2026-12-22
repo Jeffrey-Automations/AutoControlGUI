@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from typing import TYPE_CHECKING, Any, Callable, Coroutine, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Callable, Coroutine, List, Mapping, Optional, Tuple
 
 from je_auto_control.utils.exception.control_signals import raise_caused_run_interruption
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
@@ -51,6 +51,7 @@ class MediaNegotiationMixin:
         _media_owners: PeerMediaOwners
         _closed: threading.Event
         _host_voice_track: Optional["OpusMicAudioTrack"]
+        _held_media: List[Tuple[Any, Any]]
         _config: "WebRTCConfig"
         _viewer_video_task: Optional[asyncio.Task[Any]]
         _opus_audio_receiver: Optional["OpusMicReceiver"]
@@ -68,6 +69,28 @@ class MediaNegotiationMixin:
         if track is not None:
             self._host_voice_track = track
             self._pc.addTrack(track)
+
+    def _hold_media(self) -> None:
+        """Take the screen and the host's voice off the connection until the viewer is let in.
+
+        The peer is connected before it has authenticated, and media goes out
+        on every track it carries: whoever answered the offer saw the screen
+        and heard the microphone without a token, and for as long as the
+        user was being asked about them.
+        """
+        if self._pc is None:
+            return
+        for transceiver in self._pc.getTransceivers():
+            sender = transceiver.sender
+            if sender is not None and sender.track is not None:
+                self._held_media.append((sender, sender.track))
+                sender.replaceTrack(None)
+
+    def _release_media(self) -> None:
+        """Send what :meth:`_hold_media` held back; the viewer has been let in."""
+        held, self._held_media = self._held_media, []
+        for sender, track in held:
+            sender.replaceTrack(track)
 
     def _current_media_peer(self, peer: object) -> bool:
         return peer is not None and self._pc is peer and not self._closed.is_set()
@@ -222,7 +245,8 @@ class MediaNegotiationMixin:
         if audio_ts:
             # With host voice on, this transceiver also carries the host's
             # own track: only its receiving half is turned off.
-            sending = audio_ts[0].sender is not None and audio_ts[0].sender.track is not None
+            sending = self._host_voice_track is not None or (
+                audio_ts[0].sender is not None and audio_ts[0].sender.track is not None)
             try:
                 audio_ts[0].direction = "sendonly" if sending else "inactive"
             except (RuntimeError, OSError) as error:

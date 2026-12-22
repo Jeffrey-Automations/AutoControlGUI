@@ -47,6 +47,9 @@ def _matches_to_json(matches: list[TextMatch]) -> str:
 class OCRReaderTab(TranslatableMixin, QWidget):
     """Drive headless OCR helpers (region dump + regex search) from the UI."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"ocr_pick_region": "_region"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

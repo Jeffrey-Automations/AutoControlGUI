@@ -17,8 +17,10 @@ from je_auto_control.gui.adaptive.responsive import ResponsiveBox
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.gui.language_wrapper.multi_language_wrapper import language_wrapper
 from je_auto_control.gui._tab_task import TabTask, stop_all_script_runs
+from je_auto_control.gui._task_details import details_source_for
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
 from je_auto_control.gui._validators import int_validator
+from je_auto_control.gui.workspace_details import ExecutionDetails
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.wrapper.auto_control_keyboard import (
     type_keyboard, hotkey, write, get_keyboard_keys_table,
@@ -77,7 +79,8 @@ class AutoClickTab(TranslatableMixin, QWidget):
         self.timer.timeout.connect(self._timer_tick)
         self.repeat_count = 0
         self.repeat_max = 0
-        self._task = TabTask(self)
+        # Its own report covers the whole session; one per click would flash the run light once a second.
+        self._task = TabTask(self, details=False)
         self._task.result.connect(self._on_result)
         self._task.error.connect(self._on_error)
         self._task.finished.connect(self._refresh_status)
@@ -308,8 +311,14 @@ class AutoClickTab(TranslatableMixin, QWidget):
         self._refresh_status()
 
     def _refresh_status(self) -> None:
-        key = "task_running" if self.timer.isActive() or self._task.running else "task_stopped"
-        self.status_label.setText(self._translate(key))
+        running = self.timer.isActive() or self._task.running
+        self.status_label.setText(self._translate("task_running" if running else "task_stopped"))
+        counted = self.timer.isActive() and self.repeat_count_times.isChecked()
+        state = ExecutionDetails("running" if running else "idle", completed=self.repeat_count if counted else 0,
+                                 total=self.repeat_max if counted else 0)
+        source = details_source_for(self)
+        if source.snapshot != state:
+            source.publish(state)
 
     def _translate(self, key: str) -> str:
         return language_wrapper.translate(key, key)
@@ -319,6 +328,12 @@ class AutoClickTab(TranslatableMixin, QWidget):
         return [("start", self._start_auto_click), ("stop", self._stop_auto_click),
                 ("get_position", self._get_mouse_pos), ("hotkey_send", self._send_hotkey),
                 ("write_send", self._send_write), ("scroll_send", self._send_scroll)]
+
+    def stop_running(self) -> bool:
+        """Stop the click timer and the input being sent; return whether there was either."""
+        running = self.timer.isActive() or self._task.running
+        self.dispose()
+        return running
 
     def dispose(self) -> None:
         """Stop this page's timer and pending work without stopping other pages."""

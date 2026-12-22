@@ -17,8 +17,8 @@ Headless API
 
     from je_auto_control import diff_rows, cell_changes, summarize_diff, load_rows
 
-    old = load_rows("yesterday.csv")
-    new = load_rows("today.csv")
+    old = load_rows({"kind": "csv", "path": "yesterday.csv"})
+    new = load_rows({"kind": "csv", "path": "today.csv"})
 
     diff = diff_rows(old, new, "id")          # or ["region", "id"]
     summarize_diff(diff)                       # {added, removed, changed, unchanged}

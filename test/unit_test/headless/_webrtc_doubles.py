@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import Future
+from types import SimpleNamespace
 
 
 class Channel:
@@ -102,6 +103,16 @@ class Transceiver:
         self.direction = direction
 
 
+class FakeSender:
+    """What sends one track; ``replaceTrack`` as in aiortc."""
+
+    def __init__(self, track=None) -> None:
+        self.track = track
+
+    def replaceTrack(self, track):      # noqa: N802  # reason: the aiortc name
+        self.track = track
+
+
 class FakePeerConnection:
     """The aiortc surface both ends touch, and nothing beyond it."""
 
@@ -113,6 +124,7 @@ class FakePeerConnection:
         self.iceGatheringState = "new"  # noqa: N815  # reason: the aiortc name
         self.tracks = []
         self.transceivers = []
+        self.senders = []
         self.channels = []
         self.handlers = {}
         self.local_sdp = "v=0 local-sdp"
@@ -128,12 +140,17 @@ class FakePeerConnection:
 
     def addTrack(self, track):          # noqa: N802  # reason: the aiortc name
         self.tracks.append(track)
+        self.senders.append(FakeSender(track))
 
     def addTransceiver(self, kind, direction):   # noqa: N802  # the aiortc name
         self.transceivers.append((kind, direction))
 
     def getTransceivers(self):          # noqa: N802  # reason: the aiortc name
-        return list(self.transceivers)
+        carried = [SimpleNamespace(sender=sender, receiver=None, kind=sender.track and sender.track.kind,
+                                   direction="sendrecv") for sender in self.senders]
+        added = [SimpleNamespace(sender=FakeSender(), receiver=None, kind=entry[0], direction=entry[1])
+                 if isinstance(entry, tuple) else entry for entry in self.transceivers]
+        return carried + added
 
     def createDataChannel(self, label):  # noqa: N802  # reason: the aiortc name
         channel = Channel(label)

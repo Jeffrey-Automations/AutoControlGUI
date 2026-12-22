@@ -40,7 +40,7 @@ from je_auto_control.utils.mcp_server.tools import build_default_tool_registry
                 "max_steps": 2,
                 "wall_seconds": 300.0,
                 "model": None,
-                "max_tokens": 1024,
+                "max_tokens": 8192,
             },
         ),
         (

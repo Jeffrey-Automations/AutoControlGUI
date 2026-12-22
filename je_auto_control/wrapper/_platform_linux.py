@@ -1,14 +1,16 @@
 """Assemble X11 services without acquiring displays or input devices."""
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 from threading import Lock
 
+from je_auto_control.linux_with_x11.core.utils.x11_keymap import LayoutKey
 from je_auto_control.linux_with_x11.core.utils.x11_linux_vk import get_keyboard_keys_table
 from je_auto_control.linux_with_x11.keyboard import x11_linux_keyboard_control
 from je_auto_control.linux_with_x11.listener import x11_linux_listener
 from je_auto_control.linux_with_x11.mouse import x11_linux_mouse_control
 from je_auto_control.linux_with_x11.mouse.x11_linux_mouse_control import (
     x11_linux_mouse_left, x11_linux_mouse_middle, x11_linux_mouse_right,
+    x11_linux_mouse_x1, x11_linux_mouse_x2,
     x11_linux_scroll_direction_up, x11_linux_scroll_direction_down,
     x11_linux_scroll_direction_left, x11_linux_scroll_direction_right,
 )
@@ -24,6 +26,8 @@ mouse_keys_table = {
     "mouse_left": x11_linux_mouse_left,
     "mouse_middle": x11_linux_mouse_middle,
     "mouse_right": x11_linux_mouse_right,
+    "mouse_x1": x11_linux_mouse_x1,
+    "mouse_x2": x11_linux_mouse_x2,
 }
 
 special_mouse_keys_table = {
@@ -105,6 +109,14 @@ class _Keyboard:
         """Release a key through the selected input backend."""
         x11_linux_keyboard_control.validate_keycode(keycode)
         _get_input_backend()[0].release_key(keycode)
+
+    def key_for_character(self, character: str) -> Optional[LayoutKey]:
+        """The key that types ``character``: the X keymap's to say, whichever backend presses it.
+
+        Only XTest can press a keycode no real key has, so only it borrows one.
+        """
+        borrow = _get_input_backend()[0] is x11_linux_keyboard_control
+        return x11_linux_keyboard_control.key_for_character(character, borrow=borrow)
 
 
 class _Mouse:

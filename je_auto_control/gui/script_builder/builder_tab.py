@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 
 from je_auto_control.gui._dispose import release_resources
 from je_auto_control.gui.adaptive.flow_layout import FlowLayout, flow_of
-from je_auto_control.gui.adaptive.surfaces import Card
+from je_auto_control.gui.adaptive.surfaces import Card, set_role
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
 from je_auto_control.gui.manual_run_controls import ManualRunControls, _requested_manual_run
 from je_auto_control.gui._tab_task import TabTask, was_stopped
@@ -45,6 +45,7 @@ from je_auto_control.gui.script_builder.step_model import (
     OneTimeCollector, OneTimeValue, Step, actions_to_steps, displayable_record,
     load_action_file, save_action_file, steps_to_actions,
 )
+from je_auto_control.gui.workspace_session import script_files
 from je_auto_control.utils.codegen.candidate_models import CandidateGenerationError, CandidateScript
 from je_auto_control.utils.codegen.candidate_validation import validate_candidate_actions
 from je_auto_control.utils.rbac.policy import authorize_command
@@ -172,6 +173,8 @@ class ScriptBuilderTab(TranslatableMixin, QWidget):
         ):
             btn = self._tr(QPushButton(), key)
             btn.clicked.connect(handler)
+            if key == "sb_run":
+                set_role(btn, "primary")
             run_buttons.append(btn)
         self._tr(self._reveal_btn, "sb_one_time_show")
         self._reveal_btn.setEnabled(False)
@@ -283,6 +286,7 @@ class ScriptBuilderTab(TranslatableMixin, QWidget):
         if self._files.tag == "save":
             self._source_path = result
             self._result.setPlainText(_t("sb_saved").replace("{path}", str(result)))
+            script_files().used.emit(str(result))
             return
         path, steps, extras = result
         self._file_extras = extras
@@ -290,6 +294,7 @@ class ScriptBuilderTab(TranslatableMixin, QWidget):
         self._tree.load_steps(steps)
         self._form.load_step(None)
         self._result.setPlainText(_t("sb_loaded").replace("{path}", str(path)))
+        script_files().used.emit(str(path))
 
     def _on_file_failed(self, error: object) -> None:
         self._result.setPlainText("")

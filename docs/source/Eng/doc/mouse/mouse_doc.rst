@@ -1,102 +1,83 @@
-=============
-Mouse Control
-=============
-
-AutoControl provides functions for simulating mouse actions including clicking,
-positioning, scrolling, and drag operations.
-
-Getting Mouse Button Table
-==========================
-
-Retrieve all available mouse button key names:
-
-.. code-block:: python
-
-   from je_auto_control import mouse_table
-
-   print(mouse_table)
-
-.. tip::
-
-   See :doc:`/API/special/mouse_keys` for the full list of available mouse keys per platform.
-
-Press and Release
-=================
-
-Hold down a mouse button and release it after a delay:
-
-.. code-block:: python
-
-   from time import sleep
-   from je_auto_control import press_mouse, release_mouse
-
-   press_mouse("mouse_right")
-   sleep(1)
-   release_mouse("mouse_right")
-
-Click
+=====
+Mouse
 =====
 
-Press and immediately release a mouse button:
+.. code-block:: python
+
+   import je_auto_control as ac
+
+   ac.set_mouse_position(500, 300)
+   ac.click_mouse("mouse_left")
+   ac.click_mouse("mouse_right", x=800, y=400)      # moves there first
+   print(ac.get_mouse_position())
+
+Coordinates count from the top left of the main screen. A screen to the left of it or above it has negative
+coordinates. A fraction is rounded to the nearest pixel.
+
+Buttons
+=======
+
+``mouse_left``, ``mouse_right`` and ``mouse_middle`` work everywhere; Windows and X11 add ``mouse_x1`` and ``mouse_x2``.
+``ac.mouse_keys_table`` holds what the computer you are on accepts, and :doc:`/API/special/mouse_keys` lists every
+platform.
+
+Double click
+============
 
 .. code-block:: python
 
-   from je_auto_control import click_mouse
+   ac.click_mouse("mouse_left", x=500, y=300, clicks=2, interval=0.06)
 
-   # Right click at current position
-   click_mouse("mouse_right")
+Windows and X11 recognise a double click by the time and distance between the clicks, so keep ``interval`` below
+the system's double-click time, 500 ms by default on Windows. macOS programs read a click count from the event
+instead; AutoControl sets it, and when ``interval`` is longer than the system's time each click counts as a single
+one.
 
-   # Left click at specific coordinates
-   click_mouse("mouse_left", x=500, y=300)
-
-   # Double-click: two clicks on the same point, 60 ms apart
-   click_mouse("mouse_left", x=500, y=300, clicks=2, interval=0.06)
-
-Windows and X11 recognise a double-click from the timing and distance of the
-clicks, so keep ``interval`` under the system double-click time (500 ms by
-default on Windows). macOS applications read a click count carried by the
-event instead, so there the n-th click has its click-state field
-(``kCGMouseEventClickState``) set to n; when ``interval`` is longer than the
-system double-click interval every click is sent as a single click.
-
-Position
-========
-
-Get and set the mouse cursor position:
+Hold and drag
+=============
 
 .. code-block:: python
 
-   from je_auto_control import get_mouse_position, set_mouse_position
+   ac.press_mouse("mouse_left", x=200, y=200)
+   ac.set_mouse_position(600, 400)
+   ac.release_mouse("mouse_left")
 
-   # Get current position
-   x, y = get_mouse_position()
-   print(f"Mouse at: ({x}, {y})")
+   ac.tween_drag((200, 200), (600, 400))                    # the same, moving gradually
+   ac.drag_path([(200, 200), (400, 250), (600, 400)])       # through several points
 
-   # Move mouse to (100, 100)
-   set_mouse_position(100, 100)
+Many programs only accept a drag that moves gradually. Use ``tween_drag`` for those.
 
 Scroll
 ======
 
-Scroll the mouse wheel:
-
 .. code-block:: python
 
-   from je_auto_control import mouse_scroll
+   ac.mouse_scroll(5)                    # up
+   ac.mouse_scroll(-5)                   # down
+   ac.mouse_scroll(-5, x=400, y=300)     # with the pointer there
 
-   # Scroll up by 5 notches; a negative value scrolls down
-   mouse_scroll(scroll_value=5)
-   mouse_scroll(scroll_value=-5)
+On X11 and Wayland, ``scroll_direction`` names the direction a positive number takes: ``"scroll_up"`` (the
+default), ``"scroll_down"``, ``"scroll_left"`` or ``"scroll_right"``.
 
-A positive value scrolls up and a negative one down on every platform. Pass
-``x`` / ``y`` to scroll at a point: a fractional coordinate is rounded to the
-nearest pixel, and one that is not a finite number raises
-``AutoControlMouseException`` before the cursor moves.
+In a JSON file
+==============
 
-.. note::
+``AC_set_mouse_position``, ``AC_click_mouse``, ``AC_press_mouse``, ``AC_release_mouse``, ``AC_mouse_scroll`` and
+``AC_get_mouse_position`` take the same arguments:
 
-   On X11 and Wayland ``scroll_direction`` names the direction a positive value
-   takes: ``"scroll_up"`` (the default), ``"scroll_down"``, ``"scroll_left"``,
-   ``"scroll_right"``. The default used to be ``"scroll_down"``, so
-   ``mouse_scroll(5)`` scrolled down there and up on Windows and macOS; pass
-   ``scroll_direction="scroll_down"`` to keep the old meaning.
+.. code-block:: json
+
+   [["AC_click_mouse", {"mouse_keycode": "mouse_left", "x": 500, "y": 300}]]
+
+Errors
+======
+
+An unknown button raises ``AutoControlCantFindKeyException``. A coordinate that is not a finite number raises
+``AutoControlMouseException`` before the pointer moves.
+
+See also
+========
+
+- :doc:`/Eng/doc/image/image_doc` clicks on a picture instead of a position.
+- :doc:`/Eng/doc/new_features/v4_features_doc` has movement that looks human.
+- :doc:`/Eng/doc/background_desktop/background_desktop_doc` clicks without using your pointer.

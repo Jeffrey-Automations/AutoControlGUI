@@ -145,8 +145,9 @@ def summarise(messages: Sequence[SlackMessage]) -> str:
                 ),
             }],
         )
-        return response.content[0].text  # type: ignore[union-attr]
-    except (ImportError, RuntimeError, OSError) as error:
+        # Not content[0]: a model that thinks first puts that in front of its answer.
+        return "".join(block.text for block in response.content if block.type == "text")
+    except Exception as error:  # noqa: BLE001  # reason: the SDK's errors share only Exception; the digest still goes out
         print(f"  warning: Anthropic call failed ({error}); stitching")
         return "Today's digest:\n" + bullet_lines
 

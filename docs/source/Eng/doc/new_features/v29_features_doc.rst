@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Tweened Drag
-==================================================
+==============
+Drag gradually
+==============
 
 Deterministic eased drags along a curved path (PyAutoGUI-style ``tween``),
 complementing the existing humanized jitter. Pure standard library; full

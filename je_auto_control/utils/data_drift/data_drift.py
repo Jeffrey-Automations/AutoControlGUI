@@ -12,7 +12,7 @@ Pure standard library (``math`` / ``bisect`` / ``collections`` + reuse of
 import bisect
 import math
 from collections import Counter
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Sequence, Set, Tuple
 
 from je_auto_control.utils.stats.stats import percentile
 
@@ -38,16 +38,24 @@ def _sample(values: Sequence[Any], name: str) -> List[float]:
     return sample
 
 
-def _bin_edges(reference: Sequence[float], bins: int) -> List[float]:
-    return [percentile(reference, index * 100.0 / bins)
-            for index in range(1, bins)]
+def _bin_edges(reference: Sequence[float], bins: int) -> Tuple[List[float], Set[float]]:
+    """The quantile edges, each once, and those that several quantiles fall on."""
+    edges = [percentile(reference, index * 100.0 / bins) for index in range(1, bins)]
+    single = set(reference) if len(set(reference)) == 1 else set()
+    return sorted(set(edges)), single | {edge for edge, count in Counter(edges).items() if count > 1}
 
 
-def _bucket_fractions(values: Sequence[float],
-                      edges: Sequence[float]) -> List[float]:
-    counts = [0] * (len(edges) + 1)
+def _bucket_fractions(values: Sequence[float], edges: Sequence[float], tied: Set[float]) -> List[float]:
+    """The share of ``values`` between each pair of edges, and at each ``tied`` edge.
+
+    A value that fills several quantiles is a bin of its own. Counted with
+    all that lies above it, a reference of nothing but 5 and a current sample
+    of nothing but 1000 shared one bin, and the drift came out as 0.
+    """
+    counts = [0] * (2 * len(edges) + 1)
     for value in values:
-        counts[bisect.bisect_right(edges, value)] += 1
+        cell = bisect.bisect_left(edges, value) + bisect.bisect_right(edges, value)
+        counts[cell + 1 if cell % 2 and value not in tied else cell] += 1
     total = len(values) or 1
     return [count / total for count in counts]
 
@@ -57,9 +65,9 @@ def psi(reference: Sequence[float], current: Sequence[float],
     """Population Stability Index of ``current`` against ``reference`` bins."""
     _require(reference, current)
     ref_sample, cur_sample = _sample(reference, "reference"), _sample(current, "current")
-    edges = _bin_edges(ref_sample, bins)
-    ref_fractions = _bucket_fractions(ref_sample, edges)
-    cur_fractions = _bucket_fractions(cur_sample, edges)
+    edges, tied = _bin_edges(ref_sample, bins)
+    ref_fractions = _bucket_fractions(ref_sample, edges, tied)
+    cur_fractions = _bucket_fractions(cur_sample, edges, tied)
     score = 0.0
     for ref_part, cur_part in zip(ref_fractions, cur_fractions):
         ref_part = max(ref_part, _EPSILON)

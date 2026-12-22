@@ -6,8 +6,8 @@ A Language Server Protocol (LSP) server and VS Code extension for **AutoControl 
 
 This package is a working scaffold:
 
-- **Implemented:** command-name **completion** for every known `AC_*` command, **hover** documentation from live command docstrings, and file-scoped diagnostics.
-- **Planned:** parameter validation diagnostics, go-to-definition, and signature help.
+- **Implemented:** command-name **completion** for every known `AC_*` command, **hover** documentation from live command docstrings, **signature help**, and diagnostics marked on the action they are about.
+- **Planned:** checks of parameter names and of nested action lists, and go-to-definition.
 
 ## Quick start
 

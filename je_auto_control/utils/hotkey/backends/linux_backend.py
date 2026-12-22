@@ -154,11 +154,10 @@ class LinuxHotkeyBackend(HotkeyBackend):
                      mask: int, keycode: int) -> bool:
         from Xlib import X
 
-        disp = getattr(root, "display", getattr(root, "_display", None))
         catcher_cls = _load_catch_error()
         grabbed: List[int] = []
         for extra_mask in _lock_mask_variants():
-            error = _grab_one(disp, root, keycode, mask | extra_mask, X.GrabModeAsync, catcher_cls)
+            error = _grab_one(root, keycode, mask | extra_mask, X.GrabModeAsync, catcher_cls)
             if error is not None:
                 autocontrol_logger.error(
                     "XGrabKey failed for %s: %r", binding.combo, error,
@@ -207,14 +206,20 @@ def _load_catch_error() -> Any:
     return CatchError
 
 
-def _grab_one(disp: Any, root: Any, keycode: int, modifiers: int,
+def _grab_one(root: Any, keycode: int, modifiers: int,
               grab_mode: int, catcher_cls: Any) -> Any:
-    """Grab one key variant and sync so async ``BadAccess`` errors surface immediately."""
-    catch = catcher_cls() if (catcher_cls is not None and disp is not None) else None
+    """Grab one key variant; return the server's refusal, or ``None``.
+
+    A refusal (``BadAccess``) arrives with the next reply, so the grab is
+    followed by a request that has one. That request goes through the window:
+    ``root.display`` is python-Xlib's protocol-level display, which has no
+    ``sync()``, and calling it there refused every hotkey.
+    """
+    catch = catcher_cls() if catcher_cls is not None else None
     try:
         if catch is not None:
             root.grab_key(keycode, modifiers, True, grab_mode, grab_mode, onerror=catch)
-            disp.sync()
+            root.get_geometry()
             return catch.get_error()
         root.grab_key(keycode, modifiers, True, grab_mode, grab_mode)
     except Exception as error:  # noqa: BLE001  # reason: Xlib/stub grab errors

@@ -56,6 +56,7 @@ class ViewerAuthMixin:
         _auth_deadline_handle: Optional[asyncio.TimerHandle]
         _on_authenticated: Optional[Callable[[], None]]
         _on_pending_viewer: Optional[Callable[[], None]]
+        _release_media: Callable[[], None]
         _send_ctrl: Callable[[Mapping[str, Any]], None]
         _spawn_bg: Callable[[Any], asyncio.Task[Any]]
         _async_stop: Callable[[], Coroutine[Any, Any, None]]
@@ -203,6 +204,7 @@ class ViewerAuthMixin:
         self._has_pending_viewer = False
         self._viewer_id = self._pending_viewer_id   # whom the USB session audits
         self._authenticated = True
+        self._release_media()
         self._send_ctrl({
             "type": "auth_ok",
             "read_only": not self._permissions.allow_input,

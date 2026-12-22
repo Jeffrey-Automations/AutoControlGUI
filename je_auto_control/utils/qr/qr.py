@@ -37,10 +37,36 @@ def _load_np(source: ImageSource, region: Optional[Sequence[int]]) -> Any:
 def _default_decoder(image_np: Any) -> List[str]:
     import cv2
     detector = cv2.QRCodeDetector()
-    ok, decoded, _points, _straight = detector.detectAndDecodeMulti(image_np)
+    if hasattr(detector, "detectAndDecodeBytesMulti"):
+        ok, decoded, _points, _straight = detector.detectAndDecodeBytesMulti(image_np)
+    else:                                                   # OpenCV before 4.11
+        ok, decoded, _points, _straight = detector.detectAndDecodeMulti(image_np)
     if not ok or decoded is None:
         return []
-    return [text for text in decoded if text]
+    return [_text(content) for content in decoded if content]
+
+
+def _text(content: Any) -> str:
+    """A code's content as text.
+
+    OpenCV hands a Kanji-mode segment over as Shift-JIS. Asked for ``str`` it
+    raised UnicodeDecodeError, which lost every other code in the image too.
+    """
+    if isinstance(content, str):
+        return content
+    raw = bytes(content)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp932", errors="replace")
+    if any("\x80" <= char <= "\x9f" for char in text):
+        # OpenCV took Shift-JIS bytes for Latin-1: control characters no text
+        # has are the first halves of its double-byte ones.
+        try:
+            return text.encode("latin-1").decode("cp932")
+        except UnicodeError:
+            return text
+    return text
 
 
 def read_qr_codes(source: ImageSource,

@@ -179,7 +179,7 @@ def quick_connect(boxes, monkeypatch, tmp_path):
 
 def test_dropped_files_upload_off_thread(quick_connect, boxes, monkeypatch):
     screen = quick_connect
-    gate = _Gate()
+    gate = _Gate(result=types.SimpleNamespace(success=True, error=None))
     viewer = _FakeSession(gate)
     monkeypatch.setattr(screen, "_own_viewer", lambda: viewer)
     _returns_at_once(lambda: screen._on_files_dropped(["C:/tmp/a.txt", "C:/tmp/b.txt"]))

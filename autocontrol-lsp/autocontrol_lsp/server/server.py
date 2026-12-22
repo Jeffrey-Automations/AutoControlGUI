@@ -37,6 +37,18 @@ from autocontrol_lsp.server.handlers import (
 
 
 _HEADER_TERMINATOR = b"\r\n\r\n"
+_REQUESTS = frozenset({
+    "initialize", "shutdown", "textDocument/completion", "textDocument/hover", "textDocument/signatureHelp",
+})
+_PARSE_ERROR, _INVALID_REQUEST, _INTERNAL_ERROR = -32700, -32600, -32603
+
+
+class _BadMessage(ValueError):
+    """A message that was read whole but is not a JSON object; the next one may be fine."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class LspServer:
@@ -46,6 +58,8 @@ class LspServer:
         self._store = DocumentStore()
         self._action_files = ActionFileFilter()
         self._pending_diagnostics: List[Dict[str, Any]] = []
+        #: Whether the client asked for a shutdown, after which ``exit`` is a success.
+        self.shut_down = False
 
     @property
     def documents(self) -> DocumentStore:
@@ -64,7 +78,7 @@ class LspServer:
         if method == "textDocument/signatureHelp":
             return handle_signature_help(params, self._store)
         if method == "shutdown":
-            return None
+            self.shut_down = True
         return None
 
     def handle_notification(self, method: str,
@@ -82,6 +96,8 @@ class LspServer:
             )
         elif method == "textDocument/didClose":
             handle_did_close(params, self._store)
+            # The problems of a closed file stayed in the editor's list.
+            self._pending_diagnostics.append(_publish_payload(params, []))
 
     def drain_diagnostics(self) -> List[Dict[str, Any]]:
         """Return + clear the queued ``publishDiagnostics`` notifications."""
@@ -107,7 +123,7 @@ def _dispatch(server: LspServer, method: str,
 
 
 def _read_message(stream) -> Optional[Dict[str, Any]]:
-    """Read one LSP JSON-RPC message from ``stream``."""
+    """Read one LSP JSON-RPC message; ``None`` at the end, :class:`_BadMessage` for a broken one."""
     header_bytes = bytearray()
     while True:
         chunk = stream.read(1)
@@ -125,9 +141,12 @@ def _read_message(stream) -> Optional[Dict[str, Any]]:
     if len(body) != length:
         return None
     try:
-        return json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
+        message = json.loads(body.decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise _BadMessage(_PARSE_ERROR, "Parse error") from error
+    if not isinstance(message, dict):
+        raise _BadMessage(_INVALID_REQUEST, "Invalid Request")
+    return message
 
 
 def _content_length(header: bytes) -> Optional[int]:
@@ -152,14 +171,13 @@ def _write_message(stream, message: Dict[str, Any]) -> None:
 
 
 def _build_reply(method, request_id, result) -> Dict[str, Any]:
-    reply: Dict[str, Any] = {"jsonrpc": "2.0", "id": request_id}
-    if result is None and method != "shutdown":
-        reply["error"] = {
-            "code": -32601, "message": f"method not found: {method}",
-        }
-    else:
-        reply["result"] = result
-    return reply
+    if method not in _REQUESTS:
+        return _error_reply(request_id, -32601, f"method not found: {method}")
+    return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+def _error_reply(request_id, code: int, message: str) -> Dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
 def _publish_diagnostics(stream, payload: Dict[str, Any]) -> None:
@@ -171,7 +189,7 @@ def _publish_diagnostics(stream, payload: Dict[str, Any]) -> None:
 
 
 def run(input_stream=None, output_stream=None) -> int:
-    """Run the LSP loop. Returns 0 on clean shutdown, 1 on transport error."""
+    """Run the LSP loop. Returns 1 on a transport error or an ``exit`` without ``shutdown``."""
     inp = input_stream or sys.stdin.buffer
     out = output_stream or sys.stdout.buffer
     server = LspServer()
@@ -185,21 +203,39 @@ def run(input_stream=None, output_stream=None) -> int:
 
 def _process_one_message(inp, out, server: LspServer) -> bool:
     """Read one LSP message and dispatch it. Returns False to end the loop."""
-    request = _read_message(inp)
-    if request is None or request.get("method") == "exit":
+    try:
+        request = _read_message(inp)
+    except _BadMessage as error:
+        _write_message(out, _error_reply(None, error.code, str(error)))
+        return True
+    if request is None:
+        return False
+    if request.get("method") == "exit":
+        if not server.shut_down:
+            raise ValueError("exit without shutdown")
         return False
     method = request.get("method")
-    params = request.get("params") or {}
-    if not isinstance(method, str):
-        return True
-    if request.get("id") is None:
-        server.handle_notification(method, params)
-    else:
-        result = server.dispatch(method, params)
-        _write_message(out, _build_reply(method, request["id"], result))
+    if isinstance(method, str):
+        _answer(out, server, method, request)
     for payload in server.drain_diagnostics():
         _publish_diagnostics(out, payload)
     return True
+
+
+def _answer(out, server: LspServer, method: str, request: Dict[str, Any]) -> None:
+    """Handle one request or notification; a failure is answered and logged, not fatal."""
+    request_id, params = request.get("id"), request.get("params") or {}
+    try:
+        if request_id is None:
+            server.handle_notification(method, params)
+            return
+        reply = _build_reply(method, request_id, server.dispatch(method, params))
+    except Exception as error:  # noqa: BLE001  # reason: one malformed request must not end the editor's session
+        print(f"autocontrol-lsp: {method} failed: {error!r}", file=sys.stderr)
+        if request_id is None:
+            return
+        reply = _error_reply(request_id, _INTERNAL_ERROR, f"{method} failed: {error!r}")
+    _write_message(out, reply)
 
 
 if __name__ == "__main__":  # pragma: no cover - entry point

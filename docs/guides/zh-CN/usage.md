@@ -1,179 +1,251 @@
-# Python、JSON 与命令行用法
+# 使用 AutoControl
 
-[README](../../../README/README_zh-CN.md) · [文档总索引](../../README.md)
+[README](../../../README/README_zh-CN.md) · [文档](../../README.md)
 
-## 为什么选择 AutoControl
+这份指南从单次点击开始，一直到能自己运行的流程。除非另外注明需要什么，所有范例在运行
+`python -m pip install je_auto_control` 之后就能使用。
 
-- **一套 API 覆盖七大平台：** `wrapper/platform_wrapper.py` 在导入时自动选择后端，同一份脚本可在 Windows、macOS、Linux（X11 / Wayland）、BSD、Android 与 iOS 运行。
-- **无需编写 Python 也能自动化：** 927 个 `AC_*` 命令覆盖全部核心能力，一份 JSON 文件即可表达变量、循环、分支、重试、`try/catch`、宏与断言。
-- **默认无头且按需懒加载：** `import je_auto_control` 绝不导入 Qt；公开导出在首次访问时才加载对应模块（`__all__` 与 `dir()` 可直接检索而不触发全量导入）；在 X11 上导入阶段不会连接显示器或启动键盘监听，直到真正执行操作或读取 `keyboard_keys_table`。
-- **四种元素定位方式自由组合：** 图像模板匹配、OCR、原生无障碍树与视觉语言模型（VLM），支持锚点定位与自愈回退。
-- **轻量核心依赖：** REST 服务器、JSON Schema 校验器、JWT、TOTP、WebSocket 帧、ACME 客户端、USB/IP 协议与 Prometheus 指标全部使用 Python 标准库实现。
+- [鼠标、键盘与屏幕](#鼠标键盘与屏幕)
+- [查找屏幕上的东西](#查找屏幕上的东西)
+- [用 JSON 编写流程](#用-json-编写流程)
+- [录下你的操作](#录下你的操作)
+- [出错的时候](#出错的时候)
+- [自动运行](#自动运行)
+- [密码](#密码)
+- [报告与记录](#报告与记录)
+- [命令行](#命令行)
+- [其他功能](#其他功能)
 
-## 选择合适的自动化层
-
-根据目标界面选择最小巧的工具：
-
-| 使用场景 | 推荐工具 |
-|---|---|
-| 纯浏览器 DOM 或 Web API 测试 | Playwright / Selenium |
-| 简单鼠标与键盘脚本 | PyAutoGUI 或 AutoControl |
-| 原生桌面应用自动化（Win32 / Qt / GTK / macOS / Electron） | **AutoControl** |
-| 无障碍树、OCR 或视觉模型 GUI 自动化 | **AutoControl** |
-| 具备自愈能力的跨平台 UI 定位 | **AutoControl** |
-| 让 AI Agent 控制真实桌面 | **AutoControl + MCP** |
-| 可移植的声明式 JSON 自动化工作流 | **AutoControl** |
-
----
-
-## 60 秒快速上手
-
-### 1. Python 库
+## 鼠标、键盘与屏幕
 
 ```python
 import je_auto_control as ac
 
 ac.set_mouse_position(500, 300)
 ac.click_mouse("mouse_left")
-ac.write("Hello World")
-ac.hotkey(["ctrl_l", "s"])
-
-x, y = ac.locate_image_center("save_button.png", detect_threshold=0.9)
-ac.click_text("Submit")                              # OCR 文字点击
-ac.click_accessibility_element(name="OK")            # 无障碍树点击
-ac.click_by_description("the green Submit button")   # 视觉模型定位
-ac.screenshot("shot.png", screen_region=[0, 0, 800, 600])
+ac.mouse_scroll(3)
+ac.write("Any text, 也可以是中文")
+ac.type_keyboard("enter")
+ac.hotkey(["ctrl", "shift", "s"])
+ac.screenshot("part.png", screen_region=[0, 0, 800, 600])   # 左、上、右、下
+print(ac.get_pixel(10, 10))
 ```
 
-### 2. JSON 动作文件（`flow.json`）
+以下按键名称在每个平台都能使用：`ctrl`、`shift`、`alt`、`enter`、`esc`、`tab`、`space`、`backspace`、方向键
+（`up`、`down`、`left`、`right`）、`home`、`end`、`pageup`、`pagedown`、`help`、英文字母、数字，以及 `f1` 到 `f20`。
+其他名称只属于某些平台，例如 macOS 的 `command` 与其他平台的 `win`。`ac.keyboard_keys_table` 有你这台电脑接受的所有名称。
+
+## 查找屏幕上的东西
+
+窗口一移动，坐标就不对了，所以改用查找的方式。请由上往下，选第一个适用于你的程序的方法：
+
+| 方法 | 适用情况 | Python | JSON 文件 |
+|---|---|---|---|
+| 名称（无障碍功能） | 程序有替控件命名，多数程序都有 | `click_accessibility_element(name="Save")` | `AC_a11y_click` |
+| 图片 | 外观固定不变 | `locate_and_click("save.png", "mouse_left")` | `AC_locate_and_click` |
+| 文字（OCR） | 只有文字是确定的 | `click_text("Save")` | `AC_click_text` |
+| 描述（视觉模型） | 其他方法都不适用 | `click_by_description("the Save button")` | `AC_vlm_click` |
+
+识别文字需要 [OCR 引擎](setup.md#ocr视觉模型与语言模型)，用描述查找需要视觉模型。
+
+除非另外指定，图片必须完全相符。`detect_threshold=0.9` 允许细微差异，最低建议设为 `0.8`。
+
+程序需要时间反应，所以请等待目标出现，不要等固定的秒数：
+
+```python
+x, y = ac.wait_for_text("Welcome", timeout=15)
+```
+
+在 JSON 文件中，对应的命令是 `AC_wait_text`、`AC_wait_image` 与 `AC_wait_pixel`。
+
+### 程序更新时
+
+`self_heal_click` 先用图片查找，找不到时再询问视觉模型。它会记下做了什么，方便以后更换图片：
+
+```python
+ac.self_heal_click(template_path="save.png", description="the Save button")
+```
+
+[自我修复章节](../../source/Zh/doc/new_features/healing_evaluation_doc.rst)说明如何检查点击的结果与更新图片。
+
+## 用 JSON 编写流程
+
+流程是一串步骤，每个步骤是一个命令与它的参数：
 
 ```json
 [
-  ["AC_set_var", {"name": "user", "value": "alice"}],
-  ["AC_locate_and_click", {"image": "login.png", "mouse_keycode": "mouse_left"}],
-  ["AC_write", {"write_string": "${user}"}],
-  ["AC_retry", {"max_attempts": 3, "body": [
-    ["AC_wait_text", {"target": "Welcome", "timeout": 10}]
-  ]}],
-  ["AC_assert_text", {"text": "Welcome"}],
-  ["AC_generate_html_report", {"html_name": "report"}]
+  ["AC_write", {"write_string": "Hello ${who}"}],
+  ["AC_hotkey", {"key_code_list": ["enter"]}]
 ]
 ```
 
 ```bash
-je_auto_control run flow.json --var user=bob
-je_auto_control run flow.json --dry-run   # 预览步骤但不发送输入
+je_auto_control run hello.json --var who=world
 ```
 
-### 3. 桌面 GUI
+共有 927 个 `AC_*` 命令。`je_auto_control list-commands --filter mouse` 可以用名称查找，窗口的“脚本编辑器”会显示每个命令的参数。
+在 Python 中，用 `ac.execute_action(ac.read_action_json("hello.json"))` 运行流程。
 
-```bash
-pip install "je_auto_control[gui]"
-python -c "import je_auto_control; je_auto_control.start_autocontrol_gui()"
+### 变量
+
+步骤运行时，`${who}` 会换成实际的值。值可以来自 `--var who=world`、流程中的 `AC_set_var`，或循环。`AC_set_var` 轮到它时才运行，
+并会覆盖同名的 `--var`，所以要从命令行给的名称，就不要在流程中设置。`--var count=10` 是数字；不是有效 JSON 的内容则当作文字。
+
+### 判断、重复与恢复
+
+```json
+[
+  ["AC_retry", {"max_attempts": 3, "body": [
+    ["AC_a11y_click", {"name": "Sign in"}],
+    ["AC_wait_text", {"target": "Welcome", "timeout": 10}]
+  ]}],
+  ["AC_if_image_found", {"image": "update.png",
+    "then": [["AC_a11y_click", {"name": "Later"}]]}],
+  ["AC_for_each_row", {"source": {"kind": "csv", "path": "people.csv"}, "as": "person", "body": [
+    ["AC_write", {"write_string": "${person.name}"}],
+    ["AC_type_keyboard", {"keycode": "enter"}]
+  ]}],
+  ["AC_try", {
+    "body": [["AC_assert_text", {"text": "Saved"}]],
+    "error_var": "why",
+    "catch": [["AC_screenshot", {"file_path": "failed.png"}]],
+    "finally": [["AC_a11y_click", {"name": "Close"}]]}]
+]
 ```
 
-在 GUI 中录制流程并用 **Script Builder** 编辑后，保存的正是 CLI 可直接执行的同一种 JSON 动作文件。*（注：`python -m je_auto_control` 是旧版 CLI 运行器，并非启动 GUI。）*
+- `AC_for_each_row` 可以读取 CSV、JSON、SQLite 与 Excel。`${person.name}` 是名为 `name` 的字段。
+- `AC_loop`、`AC_for_each`、`AC_while_var`、`AC_break` 与 `AC_continue` 用来重复；`AC_if_var` 用来比较变量。
+- `AC_parallel` 同时运行多个分支；`AC_define_macro` 配合 `AC_call_macro` 可以重复使用步骤。
 
----
+每个命令的说明请看[执行器章节](../../source/Zh/doc/keyword_and_executor/keyword_and_executor_doc.rst)。
 
-## 功能总览表
+### 检查结果
 
-所有功能均支持无头运行；在 GUI 中，各标签页操作统一放在窗口的 **Actions** 菜单里。
+屏幕、文件或值不符合预期时，`AC_assert_text`、`AC_assert_image` 与其他 `AC_assert_*` 命令会失败。要把多个流程当作测试套件运行并取得
+JUnit 报告，请用 `AC_run_suite`。
 
-| 功能领域 | Python API | `AC_*` 命令 | GUI 标签页 |
-|---|---|---|---|
-| **鼠标控制** | `click_mouse`、`set_mouse_position`、`mouse_scroll`、`tween_drag`、`drag_path` | `AC_click_mouse`、`AC_tween_drag`、`AC_drag_path` | Auto Click |
-| **键盘控制** | `write`、`write_secret`、`hotkey`、`type_keyboard`、`keyboard_key_name` | `AC_write`、`AC_write_secret`、`AC_hotkey` | Auto Click |
-| **屏幕与像素** | `screenshot`、`screen_size`、`get_pixel` | `AC_screenshot` | Screenshot |
-| **图像匹配** | `locate_image_center`、`locate_and_click` | `AC_locate_and_click` | Image Detect |
-| **OCR 文字** | `click_text`、`wait_for_text`、`read_text_in_region`、`ocr_status` | `AC_click_text`、`AC_wait_text`、`AC_ocr_status` | OCR Reader |
-| **无障碍树** | `find_accessibility_element`、`click_accessibility_element` | `AC_a11y_find`、`AC_a11y_click` | Accessibility |
-| **视觉模型定位** | `locate_by_description`、`click_by_description` | `AC_vlm_locate`、`AC_vlm_click` | VLM |
-| **锚点定位** | — | `AC_anchor_click`、`AC_anchor_locate` | — |
-| **自愈定位器** | `self_heal_run`、`self_heal_locate`、`self_heal_click` | `AC_self_heal_click`、`AC_self_heal_run` | Self-Healing |
-| **自然语言规划** | `plan_actions`、`run_from_description` | `AC_llm_plan` | LLM Planner |
-| **Computer-Use Agent** | `AgentLoop`、`run_agent` | `AC_run_agent` | Computer Use |
-| **后台桌面** | `BackgroundDesktop`、`open_background_desktop`、`background_capture`、`background_click`、`background_type` | `AC_background_desktop_*` | Background Desktop |
-| **后台回归测试** | `run_background_regression`、`CliAgentBackend` | `AC_background_regression` | Background Desktop（Actions） |
-| **录制与回放** | `record`、`stop_record` | `AC_record`、`AC_stop_record` | Record |
-| **JSON 脚本执行** | `execute_action`、`execute_files` | 全部 927 个命令 | Script、Script Builder |
-| **变量与流程控制** | `execute_action_with_vars` | `AC_set_var`、`AC_loop`、`AC_for_each`、`AC_try`、`AC_retry` | Variables |
-| **数据驱动执行** | — | `AC_for_each_row`（CSV / JSON / SQLite / Excel） | Data Sources |
-| **断言验证** | `assert_text`、`assert_image` | `AC_assert_text`（另含 20+ 种） | Assertions |
-| **测试套件** | `run_suite` | `AC_run_suite` | Test Suites |
-| **调度 / 热键 / 触发器** | `default_scheduler`、`default_hotkey_daemon`、`default_trigger_engine` | `AC_email_trigger_add` 等 | Scheduler、Hotkeys、Triggers、Webhooks、Email |
-| **窗口管理** *（Win / macOS / X11）* | `list_windows`、`focus_window` | `AC_focus_window`、`AC_snap_window` | Window Manager |
-| **剪贴板（文字与图片）** | `get_clipboard`、`set_clipboard`、`get_clipboard_image`、`set_clipboard_image` | `AC_clipboard_get`、`AC_clipboard_set`、`AC_clipboard_*_image` | — |
-| **远程桌面与 USB** | `RemoteDesktopHost`、`RemoteDesktopViewer`、`list_usb_devices`、`enable_usb_passthrough` | `AC_start_remote_host`、`AC_remote_connect`、`AC_usb_*` | Remote Desktop、USB Devices、USB Share |
-| **密钥库** | `default_secret_manager` | `AC_secret_set` + `${secrets.NAME}` | Secrets |
-| **报告、历史与动作日志** | `generate_html_report`、`HistoryStore`、`manual_history_scope`、`execute_journal_run`、`inspect_journal` | `AC_generate_html_report`、`AC_history_*`、`AC_journal_*` | Report、Run History |
-| **可观测性与诊断** | `default_metric_registry`、`render_metrics_text`、`run_diagnostics` | `AC_diagnose` | Diagnostics |
-| **测试代码生成** | `generate_code`、`generate_candidate_from_log` | `AC_generate_code`、`AC_generate_candidate_from_log` | Script Builder、Recording Editor |
-
-除上表外，`je_auto_control/utils/` 共包含 **315** 个无头子包，完整模块地图见 [architecture_explore.md](../../../architecture_explore.md)。
-
----
-
-## 错误处理与安全边界
-
-### 图像搜索：屏幕未找到 vs. 输入不可用
-AutoControl 在 `AutoControlException` 下区分两个互不继承的并列异常：
-- **`ImageNotFoundException`**：搜索正常执行，但模板不在屏幕上。
-- **`ImageSearchInputException`**：输入本身无法匹配（文件缺失或损坏、纯色模板、阈值超出 `0..1` 或 `NaN`、OpenCV 错误）。
-
-因此 `AC_assert_image`（`present: false`）、`AC_wait_image_gone` 与 `AC_if_image_found` 的 `else` 分支遇到拼错的路径时会明确失败，不会误判通过。自愈定位仍会回退到 VLM 并记录失败原因。
-
-### 外部异常收纳
-当命令抛出框架外异常（如 `cv2.error`、`sqlite3.Error` 或插件自定义异常）时，执行器会包装为 **`AutoControlForeignException`**（通过 `.original` 与 `__cause__` 保留原异常）。在 `raise_on_error=False` 下仅记为该步失败，交由 `AC_try`、`AC_retry`、`AC_loop` 与 `AC_parallel` 正常处理；断言失败（`AutoControlAssertionException` / `AssertionError`）、`AC_break`/`AC_continue`、停止/取消请求、`KeyboardInterrupt` 与 `SystemExit` 始终直接向上传播。
-
-### 密钥脱敏与具名 Registry 上限
-- **自动脱敏：** `${secrets.NAME}` 与 `env://`（`AC_resolve_ref` / `AC_resolve_refs`）获取的值在本次运行期间会自动在日志、journal、MCP 审计、报告、CLI stderr 以及并行/DAG worker 中脱敏为 `***`，同时向调用方返回真实值。`AC_generate_sop` 与 `AC_generate_code` 会原样保留 `${secrets.NAME}` 和未绑定变量。
-- **Registry 数量上限（`MAX_REGISTRY_NAMES = 1024`）：** `AC_cas_*`、`AC_dedup_check`、`AC_idempotency_*`、`AC_bulkhead_run`、`AC_sequence_observe` 与 `AC_outbox_*` 背后的内存存储最多容纳 1,024 个名称，超出抛出 `RegistryFullError`。
-
----
-
-## 自愈定位、动作日志与运行历史
-
-### 自愈定位器与模板候选版本
-- **共享截图：** 实时图像 / VLM 自愈共享单次逻辑截图（`screen_region = [left, top, right, bottom]`），点击前检查取消标志，并记录 schema-v2 审计字段（帧哈希、运行/步骤 ID、后端/模型与耗时）。
-- **事后验证（`self_heal_run`）：** 默认仅定位；传入 `operation="click"` 并配合 `VerificationRequest(verifier=...)`（Python 回调）或 `VerificationRequest(description=...)`（VLM 条件）可在点击后验证效果（`verified` 为 `True`、`False` 或 `unknown`）。
-- **查看原始步骤：** 通过 `inspect_heal_source(path, run_id, step_id)`（`AC_self_heal_source` / **Self-Healing → Actions → Inspect original step**）只读查看触发自愈的原始 journal 快照。
-- **模板更新流程：** 使用 `create_template_candidate`、`preview_template_candidate`、`verify_template_candidate`、`accept_template_candidate` 与 `revert_template_candidate` 在固定数据集上验证后再原子替换或回滚模板（见 `python -m examples.template_candidates` 与 [benchmarks/self_healing/README.md](../../../benchmarks/self_healing/README.md)）。
-
-### 结构化动作日志、运行历史与代码候选
-- **动作日志（Action Journal）：** 使用 `journal_scope` / `execute_journal_run`（`AC_journal_capture`、CLI `run script.json --journal run.jsonl`）记录每步生命周期快照，并用 `inspect_journal`（`AC_journal_read`、CLI `journal run.jsonl` 或 **Run History** 浏览器）查看脱敏记录。
-- **手动运行历史：** 通过 `manual_history_scope`、`AC_history_capture`、CLI `run --history` 或 GUI **Record in Run History** 将手动运行写入历史记录。
-- **日志生成代码候选：** 使用 `generate_candidate_from_log`（`codegen --from-log run.jsonl --run-id ID` 或 **Actions → Review journal candidate**）将日志整理为通过静态与 dry-run 检查的 Python / pytest / Robot 候选代码，详见[日志候选指南](../../source/Zh/doc/journal_candidates/journal_candidates_doc.rst)。
-
----
-
-## 配置同步与远程文件／剪贴板传输
-
-- **持久化配置与因果同步（实验性）：** `ConfigStore` 支持条件式 CAS 写入（`base_revision`、`operation_id`）；`CausalConfigStore`、`SyncOutbox`、`CausalSyncClient`、`SyncWorkspace` 与 `SyncAssetStore` 支持 v3 因果冲突保留、节点控制（`register`/`ack`/`collect`/`retire`/`full_resync`）、分块引用资产及七类原生配置文件导出/加载（`load_sync_profile` 与 **Workspace Sync** 标签页）。详见[因果同步指南](../../source/Zh/doc/causal_sync/causal_sync_doc.rst)与[持久化配置指南](../../source/Zh/doc/config_store/config_store_doc.rst)。
-- **远程桌面文件夹同步与剪贴板：**
-  - `FolderSyncEngine` 基于 SHA-256 内容比对变更、重启保留离线编辑，使用 `FileReceiveReceipt` 避免回声循环，并支持 `require_commit=True`（GUI 文件夹同步强制开启）确保对端原子落盘后才推进同步状态。
-  - 原生接收端在断线或取消时自动丢弃未完成文件；GUI 重连同一主机指纹与目录时可复用内存基线。
-  - TCP / WebSocket 剪贴板推送在每次读写前重新校验连接、鉴权与权限，且绝不自动转发收到的剪贴板数据。
-
----
-
-## 命令行界面（CLI）
-
-每次 `je_auto_control run` 都拥有全新的变量作用域。`--var name=value` 会优先按 JSON 解析（例如 `count=10` 解析为整数），否则保留为字符串；任一动作失败均返回退出码 `1`。
+## 录下你的操作
 
 ```bash
-je_auto_control run script.json [--var name=value] [--dry-run] [--allow-package NAME] [--history] [--journal run.jsonl]
-je_auto_control validate script.json          # 别名：lint
-je_auto_control fmt script.json [--check]
+je_auto_control record out.json --duration 10
+je_auto_control run out.json
+```
+
+不加 `--duration` 时，在终端按 Enter 停止。录制的内容是坐标，所以重要的点击请换成[上面四种方法](#查找屏幕上的东西)之一。
+窗口的“录制编辑器”页可以剪辑录制内容，也能调整速度。
+
+## 出错的时候
+
+这个库的错误都是 `AutoControlException`，用一个 `except` 就能全部接住：
+
+```python
+try:
+    ac.locate_and_click("save.png", "mouse_left", detect_threshold=0.9)
+except ac.ImageNotFoundException:
+    print("The button is not on the screen")
+except ac.AutoControlException as error:
+    print("Something else failed:", error)
+```
+
+`ImageNotFoundException` 表示查找过程正常，但屏幕上没有那张图片。`ImageSearchInputException` 表示无法查找：文件不存在或损坏、图片只有一种颜色，
+或阈值不在 0 到 1 之间。因此检查“某个东西不存在”时，不会因为文件名打错而误判为通过。
+
+步骤失败时，流程的反应取决于它在哪里：
+
+- 单独的步骤：错误会写进结果，流程继续运行。`je_auto_control run` 最后会以退出码 1 结束。
+- `AC_assert_*` 失败：流程在那里停止。
+- 在 `AC_retry` 内：从头重新运行内容，最多 `max_attempts` 次。最后一次仍失败时，这个步骤就算失败。
+- 在 `AC_try` 内：跳过其余内容，运行 `catch`，再运行 `finally`，然后流程继续。`AC_assert_*` 失败时也是如此。
+
+在 Python 中，`execute_action(steps, raise_on_error=True)` 会在第一个错误停止。
+
+要把调查失败所需的数据交给别人，可以用以下命令，其中的机密会先移除：
+
+```bash
+je_auto_control failure-bundle failure.zip --error "The login timed out"
+```
+
+### 停止流程
+
+在窗口按 Ctrl+4 或“停止”会结束所有运行中的工作，再按一次连 `finally` 的步骤也会结束。要从程序或另一个流程停止，请用
+`AC_run_stoppable` 与 `AC_stop_execution`，详见[执行器章节](../../source/Zh/doc/keyword_and_executor/keyword_and_executor_doc.rst)中停止运行的说明。
+
+## 自动运行
+
+```python
+import time
+import je_auto_control as ac
+
+ac.default_scheduler.add_job("backup.json", interval_seconds=3600)       # 每小时
+ac.default_scheduler.add_cron_job("report.json", "0 9 * * 1-5")          # 工作日 09:00
+ac.default_scheduler.start()
+
+ac.default_hotkey_daemon.bind("ctrl+alt+1", "hello.json")
+ac.default_hotkey_daemon.start()
+
+while True:                                                              # 这个程序运行时，它们才会工作
+    time.sleep(60)
+```
+
+触发器可以在图片或窗口出现、像素变化或文件写入时运行流程，Webhook 与收到的邮件也可以。窗口中每一种都有专属页面，首页则有开关。
+
+在 Windows，以及装有 Xvfb 的 Linux 上，流程可以在[后台桌面](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)运行，
+你可以同时使用电脑。
+
+## 密码
+
+不要把密码写在流程文件里。保险库会用你选的密码短语加密：
+
+```python
+import je_auto_control as ac
+
+ac.default_secret_manager.initialize("a long passphrase")      # 只需一次；之后用 .unlock("a long passphrase")
+ac.default_secret_manager.set("bank", "the password")
+```
+
+在流程中这样使用：`["AC_write_secret", {"secret": "${secrets.bank}"}]`。在日志、运行日志、报告与错误中，它的值会换成 `***`。
+运行流程的程序必须先解锁保险库，可以用 `AC_secret_unlock` 或在 Python 中解锁。
+
+## 报告与记录
+
+- `AC_generate_html_report`、`AC_generate_json_report` 与 `AC_generate_xml_report` 写出流程做了什么。
+- `je_auto_control run flow.json --history` 把这次运行加入记录，可在窗口的“执行记录”页查看。
+- `je_auto_control run flow.json --journal run.jsonl` 保存每个步骤与结果，并移除机密。`je_auto_control journal run.jsonl` 用来读取；
+  `codegen --from-log` 可以把它转成 Python、pytest 或 Robot Framework 代码，请看
+  [日志候选代码](../../source/Zh/doc/journal_candidates/journal_candidates_doc.rst)。
+
+## 命令行
+
+```bash
+je_auto_control run flow.json [--var name=value] [--dry-run] [--history] [--journal run.jsonl]
+je_auto_control validate flow.json              # 也可以写成 lint
+je_auto_control fmt flow.json [--check]         # 整理文件格式，或检查是否已整理
 je_auto_control list-commands [--filter mouse] [--json]
 je_auto_control record out.json [--duration 5]
 je_auto_control journal run.jsonl [--run-id ID] [--limit 100]
-je_auto_control codegen script.json --target pytest -o test_flow.py
-je_auto_control failure-bundle failure.zip --error "login timed out"
-je_auto_control list-jobs
-je_auto_control start-server --port 9938      # 需认证的 TCP Socket 服务器（--token、--token-file、--no-auth）
-je_auto_control start-rest   --port 9939      # REST API + Dashboard + Swagger
+je_auto_control codegen flow.json --target pytest -o test_flow.py
+je_auto_control failure-bundle failure.zip --error "what happened"
+je_auto_control start-server --port 9938        # 以 TCP 接收命令，需要令牌
+je_auto_control start-rest --port 9939          # REST API 与仪表板
+je_auto_control users --help                    # 谁可以使用服务器，以及可以做什么
 je_auto_control version
 ```
 
-在 [TestPioneer](https://github.com/Integration-Automation/TestPioneer) 环境（设置了 `TEST_PIONEER_ARTIFACT_DIR`）下，以相对文件名请求的 HTML / JSON / XML 报告会自动写入该产物目录。
+`--dry-run` 只列出步骤，不会运行。所有选项请看[命令行章节](../../source/Zh/doc/cli/cli_doc.rst)。
+
+## 其他功能
+
+`je_auto_control list-commands` 会列出全部 927 个命令。下列每个领域在窗口中都有页面，在[完整手册](../../source/index.rst)中都有章节。
+
+| 要做的事 | 请看 |
+|---|---|
+| 排列窗口、使用剪贴板 | `list_windows`、`focus_window`、`get_clipboard`、`set_clipboard` |
+| 让模型规划或运行工作 | `run_from_description`、`run_agent`、[代理与集成](integrations.md) |
+| 控制另一台电脑、分享 USB 设备 | `RemoteDesktopHost`、`RemoteDesktopViewer`、[代理与集成](integrations.md) |
+| 控制手机 | [移动设备](../../source/Zh/doc/mobile/mobile_doc.rst) |
+| 读取 PDF、Excel、Word 与网络服务 | `AC_pdf_to_var`、`AC_read_workbook`、`AC_read_document`、`AC_http_request` |
+| 收到邮件时运行流程 | `AC_email_trigger_*` 命令 |
+| 测量与监视 | `run_diagnostics`、`default_metric_registry` |
+| 在多台电脑间共用设置 | [因果同步](../../source/Zh/doc/causal_sync/causal_sync_doc.rst)（实验性） |
+
+[architecture_explore.md](../../../architecture_explore.md) 列出每个模块。

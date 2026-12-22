@@ -6,16 +6,16 @@ import socket
 import threading
 from typing import Any, Optional
 
+from je_auto_control.utils.http_headers import allow_restart
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
-from je_auto_control.utils.usbip.backend import (
-    UrbBackend, UrbRequest,
-)
+from je_auto_control.utils.usbip.backend import UrbBackend
 from je_auto_control.utils.usbip.protocol import (
     OP_REQ_DEVLIST, OP_REQ_IMPORT, USBIP_CMD_SUBMIT, USBIP_CMD_UNLINK,
     UsbIpError, decode_cmd_submit, decode_op_request,
     encode_op_rep_devlist, encode_op_rep_import, encode_ret_submit,
-    encode_ret_unlink, parse_op_header, peek_iso_packets, peek_transfer_length,
+    parse_op_header, peek_iso_packets, peek_transfer_length,
 )
+from je_auto_control.utils.usbip.urb_workers import UrbWorkers
 
 _OP_HEADER_BYTES = 8  # version + command + status
 _OP_IMPORT_BUSID_BYTES = 32
@@ -65,7 +65,7 @@ class UsbIpServer:
         if self.is_running:
             return self._port
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        allow_restart(sock)
         sock.bind((self._host, self._port))
         sock.listen(_LISTEN_BACKLOG)
         # 在發布 socket 前、於擁有者執行緒設定 timeout:交給 accept 執行緒
@@ -179,6 +179,14 @@ class UsbIpServer:
         # reach the backend unchecked, so importing one device gave URB
         # access to every device the backend had enumerated.
         imported_devid = (device.busnum << 16) | device.devnum
+        workers = UrbWorkers(sock, self._backend)
+        try:
+            self._serve_urbs(sock, workers, imported_devid, stop)
+        finally:
+            workers.close()
+
+    def _serve_urbs(self, sock: socket.socket, workers: UrbWorkers, imported_devid: int,
+                    stop: threading.Event) -> None:
         while not stop.is_set():
             # Wait for the next URB without the 30 s read timeout: an attached
             # device that is simply quiet (idle storage, a suspended device)
@@ -195,26 +203,18 @@ class UsbIpServer:
                 return
             command = int.from_bytes(header[:4], "big")
             if command == USBIP_CMD_SUBMIT:
-                self._serve_cmd_submit(sock, header, imported_devid)
+                self._serve_cmd_submit(sock, workers, header, imported_devid)
             elif command == USBIP_CMD_UNLINK:
-                _ = _recv_exact(sock, _CMD_SUBMIT_BODY_BYTES)
-                # Unlink: we don't track in-flight URBs in the scaffold,
-                # so just acknowledge with status 0. Reply with a proper
-                # RET_UNLINK (0x4) — a RET_SUBMIT (0x3) would leave the
-                # client's URB-cancel forever pending.
-                seqnum = int.from_bytes(header[4:8], "big")
-                ret = encode_ret_unlink(
-                    seqnum=seqnum, devid=imported_devid,
-                    direction=0, ep=0, status=0,
-                )
-                sock.sendall(ret)
+                body = _recv_exact(sock, _CMD_SUBMIT_BODY_BYTES)
+                workers.unlink(int.from_bytes(header[4:8], "big"), int.from_bytes(body[:4], "big"),
+                               imported_devid)
             else:
                 raise UsbIpError(
                     f"unexpected URB command 0x{command:08x}",
                 )
 
     @staticmethod
-    def _refuse_isochronous(sock: socket.socket, submit: Any, packets: int) -> None:
+    def _refuse_isochronous(sock: socket.socket, workers: UrbWorkers, submit: Any, packets: int) -> None:
         """Read an isochronous URB's packet descriptors and refuse it.
 
         The descriptors (16 bytes a packet) follow the buffer; left unread,
@@ -224,14 +224,14 @@ class UsbIpServer:
         if packets > _MAX_ISO_PACKETS:
             raise UsbIpError(f"CMD_SUBMIT number_of_packets {packets} exceeds {_MAX_ISO_PACKETS}")
         _recv_exact(sock, packets * _ISO_DESCRIPTOR_BYTES)
-        sock.sendall(encode_ret_submit(
+        workers.send(encode_ret_submit(
             seqnum=submit.seqnum, devid=submit.devid,
             direction=submit.direction, ep=submit.ep,
             status=_EOPNOTSUPP, actual_length=0, data=b"",
             setup=submit.setup,
         ))
 
-    def _serve_cmd_submit(self, sock: socket.socket,
+    def _serve_cmd_submit(self, sock: socket.socket, workers: UrbWorkers,
                           header: bytes, imported_devid: int) -> None:
         body = _recv_exact(sock, _CMD_SUBMIT_BODY_BYTES)
         # Two-phase: peek the length first (decode_cmd_submit would raise on
@@ -249,32 +249,17 @@ class UsbIpServer:
         submit = decode_cmd_submit(header + body + extra)
         packets = peek_iso_packets(body)
         if packets > 0:
-            self._refuse_isochronous(sock, submit, packets)
+            self._refuse_isochronous(sock, workers, submit, packets)
             return
         if submit.devid != imported_devid:
-            sock.sendall(encode_ret_submit(
+            workers.send(encode_ret_submit(
                 seqnum=submit.seqnum, devid=submit.devid,
                 direction=submit.direction, ep=submit.ep,
                 status=_ENODEV, actual_length=0, data=b"",
                 setup=submit.setup,
             ))
             return
-        response = self._backend.submit_urb(UrbRequest(
-            seqnum=submit.seqnum, devid=submit.devid,
-            direction=submit.direction, ep=submit.ep,
-            setup=submit.setup,
-            transfer_buffer=submit.transfer_buffer,
-            transfer_buffer_length=submit.transfer_buffer_length,
-        ))
-        ret = encode_ret_submit(
-            seqnum=submit.seqnum, devid=submit.devid,
-            direction=submit.direction, ep=submit.ep,
-            status=response.status,
-            actual_length=response.actual_length,
-            data=response.data,
-            setup=submit.setup,
-        )
-        sock.sendall(ret)
+        workers.submit(submit)
 
 
 _ENODEV = -19  # Linux errno, as usbip reports a URB for a device it lacks

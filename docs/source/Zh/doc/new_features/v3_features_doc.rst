@@ -1,6 +1,6 @@
-==================================
-新功能 (2026-06) — 測試框架層
-==================================
+==============================
+測試：檢查、資料與不穩定的案例
+==============================
 
 新增 9 個功能，把 AutoControl 的自動化原語升級成一套完整的**測試框架**：
 驗證畫面狀態、用資料驅動腳本、偵測並隔離不穩定測試、執行計分套件、輸出 CI
@@ -136,7 +136,7 @@ MCP：``ac_assert_audio / ac_assert_video_changes``。GUI：**Media Checks** 分
         "source": {"kind": "csv", "path": "users.csv"},
         "as": "row",
         "body": [
-            ["AC_type_keyboard", {"keys": "${row.username}"}],
+            ["AC_write", {"write_string": "${row.username}"}],
             ["AC_assert_text", {"text": "${row.expected}"}]
         ]
     }]
@@ -203,8 +203,8 @@ QA 套件執行器 + CI 報告
 
     spec = {
         "name": "Login",
-        "setup":    [["AC_focus_window", {"title": "MyApp"}]],
-        "teardown": [["AC_close_window", {"title": "MyApp"}]],
+        "setup":    [["AC_focus_window", {"title_substring": "MyApp"}]],
+        "teardown": [["AC_close_window", {"title_substring": "MyApp"}]],
         "cases": [
             {"name": "valid login", "tags": ["smoke"],
              "actions": [["AC_assert_text", {"text": "Welcome"}]]},

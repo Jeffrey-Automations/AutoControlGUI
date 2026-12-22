@@ -28,6 +28,9 @@ def _t(key: str) -> str:
 class SchedulerTab(TranslatableMixin, QWidget):
     """Add / remove / start / stop scheduler jobs."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"browse": "_path_input"}
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._tr_init()

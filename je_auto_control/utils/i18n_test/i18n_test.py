@@ -31,6 +31,7 @@ _ICU_CLOSE = re.compile(r"\s*\}")
 # What check_catalog compares: printf conversions and {argument} names.
 _ARGUMENT = re.compile(r"\{\{?\s*(\w+)")
 _PRINTF_ONLY = re.compile(_PRINTF)
+_LITERAL_PERCENT = re.compile(r"(?<=\d)% (?=[^\W\d_])")
 
 
 class _Segmenter:
@@ -151,7 +152,13 @@ def _placeholders(value: Any) -> Set[str]:
     """Printf conversions and ``{argument}`` names -- not ICU case keywords,
     which legitimately differ between languages."""
     text = str(value)
-    return set(_PRINTF_ONLY.findall(text)) | {
+    # "100% sure" is a percent sign, not the "% s" conversion.
+    conversions = [found for found in _PRINTF_ONLY.findall(_LITERAL_PERCENT.sub("", text)) if found != "%%"]
+    ordered = [found for found in conversions if "(" not in found and "$" not in found]
+    # Those without a name or a number are filled in order: which and how
+    # many counts, and so does their order.
+    return {found for found in conversions if found not in ordered} | {
+        f"{index}:{found}" for index, found in enumerate(ordered)} | {
         "{" + name + "}" for name in _argument_names(text)}
 
 

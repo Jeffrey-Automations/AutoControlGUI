@@ -40,6 +40,9 @@ def _t(key: str) -> str:
 class WebhooksTab(TranslatableMixin, QWidget):
     """GUI front-end for :data:`default_webhook_server`."""
 
+    #: Commands shown as an icon inside the field they fill.
+    FIELD_COMMANDS = {"wh_browse": "_script_input"}
+
     #: Checked against the active RBAC role when the page is shown.
     REQUIRED_COMMANDS = ("AC_webhook_start", "AC_webhook_stop", "AC_webhook_add", "AC_webhook_remove")
 

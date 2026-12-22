@@ -143,6 +143,7 @@ class WebRTCDesktopHost(ViewerAuthMixin, MediaNegotiationMixin):
         self._opus_audio_receiver: Optional[OpusMicReceiver] = None
         # Outbound host voice, when the host shares its own microphone.
         self._host_voice_track: Optional[OpusMicAudioTrack] = None
+        self._held_media: list[Tuple[Any, Any]] = []    # (sender, track) kept back until approval
         self._authenticated = False
         self._has_pending_viewer = False
         self._auth_deadline_handle: Optional[asyncio.TimerHandle] = None
@@ -206,13 +207,10 @@ class WebRTCDesktopHost(ViewerAuthMixin, MediaNegotiationMixin):
             await self._stop_peer()
         self._retirement.require_startable()
         self._closed.clear()
-        self._pc = RTCPeerConnection(
-            configuration=self._config.to_rtc_configuration(),
-        )
-        external = self._external_video_track
-        if external is not None:
-            track = external
-        else:
+        self._held_media = []
+        self._pc = RTCPeerConnection(configuration=self._config.to_rtc_configuration())
+        track = self._external_video_track
+        if track is None:
             track = self._media_owners.create("screen track", lambda: ScreenVideoTrack(
                 monitor_index=self._config.monitor_index,
                 fps=self._config.fps,
@@ -239,6 +237,7 @@ class WebRTCDesktopHost(ViewerAuthMixin, MediaNegotiationMixin):
         self._wire_viewer_video_handler(self._pc)
         offer = await self._pc.createOffer()
         await self._pc.setLocalDescription(offer)
+        self._hold_media()
         await wait_for_ice_gathering(self._pc)
         return self._pc.localDescription.sdp
 
@@ -501,6 +500,7 @@ class WebRTCDesktopHost(ViewerAuthMixin, MediaNegotiationMixin):
         def _on_close() -> None:
             if self._control_channel is channel:
                 self._authenticated = False
+                self._hold_media()
                 abort_file_receiver(self._files_receiver, self._files_channel)
 
     def _handle_ctrl_message(self, message: Any) -> None:

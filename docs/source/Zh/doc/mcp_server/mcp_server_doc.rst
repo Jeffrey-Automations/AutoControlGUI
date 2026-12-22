@@ -56,7 +56,7 @@ AutoControl 內建零額外依賴的 **Model Context Protocol（MCP）** 伺服�
 
    claude mcp add autocontrol -- je_auto_control_mcp
 
-或加入專案的 ``.claude/mcp.json`` 。
+或加入專案的 ``.mcp.json`` 。
 
 從 Python 程式啟動
 ------------------
@@ -64,6 +64,7 @@ AutoControl 內建零額外依賴的 **Model Context Protocol（MCP）** 伺服�
 .. code-block:: python
 
    import je_auto_control as ac
+   from je_auto_control.utils.mcp_server import PluginWatcher
 
    # 預設 stdio 伺服器（阻塞至 stdin 關閉）
    ac.start_mcp_stdio_server()
@@ -71,7 +72,7 @@ AutoControl 內建零額外依賴的 **Model Context Protocol（MCP）** 伺服�
    # 或自訂工具表並搭配外掛熱載入
    tools = ac.build_default_tool_registry(read_only=False, aliases=True)
    server = ac.MCPServer(tools=tools)
-   watcher = ac.PluginWatcher(server, "./plugins")
+   watcher = PluginWatcher(server, "./plugins")
    watcher.start()
    server.serve_stdio()
 
@@ -106,7 +107,7 @@ AutoControl 內建零額外依賴的 **Model Context Protocol（MCP）** 伺服�
 * 參數不符 Schema 或執行例外皆回傳 ``isError: true`` 供模型自我修正；未知工具或無效 JSON-RPC 則回傳協定錯誤（ ``-32602`` ／ ``-32600`` ）。
 * 每次 ``tools/call`` 皆以可停止執行（ ``mcp-…`` ）運作：收到 ``notifications/cancelled`` （回傳 ``-32800`` ）或
   ``ac_stop_execution`` 時，會中斷後續動作清單、喚醒輪詢與手勢停頓、終止 ``ac_shell`` 行程樹、關閉進行中的 HTTP socket，
-  並停止等待耗時的影像／OCR／VLM／無障礙樹查詢。
+  並停止等待耗時的影像／OCR／VLM／無障礙樹查詢。以 HTTP 使用 2026-07-28 版協定時，關閉連線就會取消該次呼叫。
 
 資源、提示範本與取樣
 ====================
@@ -203,9 +204,10 @@ Plugin Hot-Reload
 .. code-block:: python
 
    import je_auto_control as ac
+   from je_auto_control.utils.mcp_server import PluginWatcher
 
    server = ac.MCPServer()
-   watcher = ac.PluginWatcher(server, directory="./plugins", poll_seconds=2.0)
+   watcher = PluginWatcher(server, directory="./plugins", poll_seconds=2.0)
    watcher.start()
 
 變更會自動發送 ``notifications/tools/list_changed`` 。外掛工具預設視為可寫入；作者可透過設定
