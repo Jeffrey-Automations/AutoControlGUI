@@ -216,6 +216,16 @@ def _window(session, title, seconds: float = 15.0):
     return _poll(lambda: next((entry for entry in session.windows() if entry["title"] == title), None), seconds)
 
 
+def _restored_window(session, title, least_width):
+    """The program's window once it has its own size. Off-screen it opens minimized and the parker restores it
+    after; until then it is listed with the small rectangle of a minimized window, and a click placed by that
+    size lands on the restored window's title bar."""
+    def restored():
+        window = _window(session, title, 0)
+        return window if window and window["rect"][2] >= least_width else None
+    return _poll(restored, _STARTUP_SECONDS)
+
+
 def _lines(path):
     return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
@@ -352,7 +362,7 @@ def _pick(session, hwnd, at, row_of):
     whether the popup closed after. A click that opens nothing is posted again: on a loaded runner a window just
     shown and parked may not take the first one (another click with no popup open cannot close one)."""
     popup = _first_input(lambda: session.click(hwnd, *at), lambda: _popup_now(session))
-    assert popup, session.windows()
+    assert popup, (at, [(entry["class_name"], entry["rect"]) for entry in session.windows()])
     width, height = popup["rect"][2:]
     time.sleep(0.3)
     session.click(popup["window"], width // 2, round(height * row_of))
@@ -369,7 +379,7 @@ def test_a_posted_click_runs_the_item_of_a_qt_popup_menu(tmp_path, mode):
     script.write_text(_QT_MENUS, encoding="utf-8")
     with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
         pid = session.launch([sys.executable, str(script), str(log)])["pid"]
-        window = _window(session, "ac-qt-menu-test", _STARTUP_SECONDS)
+        window = _restored_window(session, "ac-qt-menu-test", 360)               # the script's own width
         assert window, session.windows()
         hwnd, (width, height) = window["window"], window["rect"][2:]
         time.sleep(1.0)

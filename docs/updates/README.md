@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-02 | 2026-12-22 | The Qt popup menu test clicks by the size of the restored window | #incident #fix #tests #windows | [2026-12](2026-12.md) |
 | U-20261222-01 | 2026-12-22 | Hardware H.264 encoding works with aiortc 1.18 | #incident #fix #remote-desktop #dependencies | [2026-12](2026-12.md) |
 | U-20261213-01 | 2026-12-13 | PySide6 6.12.1 on Python 3.11 too: one pin again | #done #gui #pyside6 #dependencies | [2026-12](2026-12.md) |
 | U-20261206-02 | 2026-12-06 | Fix startup GUI type scale, continuous noninterference, and 10 platform backend bugs | #done #fix #gui #windows #linux #macos | [2026-12](2026-12.md) |
