@@ -702,12 +702,12 @@ anywhere.
   the launched program started; name one with ``program`` when several fit.
 * **Nothing is written, and nothing is searched for.** Commands choose a probe by its file name only, never by a path or
   an address, so who may add files to the folder decides what can be read. Do not describe passwords or tokens.
-* ``unmodified`` launches the program without the library that takes pictures from inside it. A program that has the
-  library is refused. A window drawn with the GPU then has no picture on a hidden desktop.
+* ``unmodified`` launches the program without the libraries that take pictures from inside it. A program launched
+  otherwise, or started by one that was, is refused. A window drawn with the GPU then has no picture on a hidden desktop.
 * **The fields can be from different moments**: the program goes on while they are read. ``revision`` is ``null`` for that
   reason, and a managed task never takes them as proof that it is done. ``publish_state`` has neither problem.
-* At most 32 fields, eight pointers each, 1024 bytes for a text. Values in the program's DLLs and floating-point numbers
-  cannot be described.
+* At most 32 fields, eight pointers each, 1024 bytes for a text. A ``u64`` is read up to 2\ :sup:`63` - 1. Values in the
+  program's DLLs and floating-point numbers cannot be described.
 
 Pasting and copying
 -------------------

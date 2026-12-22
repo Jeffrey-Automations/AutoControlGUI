@@ -3,8 +3,8 @@
 Read-only, and only programs the session launched or that they started: a virtual environment's
 ``python.exe`` and Chromium start another process that does the work. The process is asked for which
 executable it runs, and that file's SHA-256 must be the one the probe is for; another version is refused,
-not guessed at. A program the session loaded a library into, to picture it, is refused too:
-``launch(..., unmodified=True)`` loads none.
+not guessed at. A program launched with what pictures it from inside, or started by one, is refused too:
+``launch(..., unmodified=True)`` leaves that out.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class ProgramProbes:
     """The probes read in one session."""
 
     def __init__(self, session: str, members: Callable[[], List[int]], modified: Callable[[int], bool]) -> None:
-        """``members`` lists the session's processes; ``modified`` says whether a library was loaded into one."""
+        """``members`` lists the session's processes; ``modified`` says whether one was not launched unmodified."""
         self._session, self._members, self._modified = session, members, modified
         self._attested: Dict[Tuple[int, str, str], _Attested] = {}
         self._digests: Dict[Tuple[str, int, int], str] = {}
@@ -127,6 +127,7 @@ class ProgramProbes:
     def _attest(self, probe: ProgramProbe, pid: int) -> _Attested:
         """Ask the process itself, held open meanwhile, for its executable, and digest that."""
         from je_auto_control.utils.process_memory.windows_image import WindowsImageObserver
+        self._refuse_modified(_members.line_of(pid))
         observer = WindowsImageObserver()
         try:
             observed = observer.observe(pid, max_bytes=_MAX_IMAGE_BYTES, timeout=_ATTEST_S,
@@ -137,14 +138,17 @@ class ProgramProbes:
             observer.close()
         return _Attested(self._session, probe, observed)
 
+    def _refuse_modified(self, pids: List[int]) -> None:
+        if any(map(self._modified, pids)):
+            raise ProgramProbeError(FailureReason.UNSUPPORTED, "this program, or the one that started it, was "
+                                    "launched with what pictures it from inside; launch it with unmodified to read it")
+
     # --- reading ----------------------------------------------------------
 
     def read(self, probe: ProgramProbe, program: Optional[int] = None) -> ProbedState:
         """The probe's fields as they are now."""
         pid = self._chosen(probe, program)
-        if self._modified(pid):
-            raise ProgramProbeError(FailureReason.UNSUPPORTED, "a library was loaded into this program to picture "
-                                    "it; launch it with unmodified to read it")
+        self._refuse_modified([pid])
         key = (pid, probe.sha256, probe.name)
         try:
             with self._lock:
@@ -154,6 +158,8 @@ class ProgramProbes:
             found = attested.reader.observe(attested.identity, probe.reviewed(), probe.fields, target_id=self._session)
             if not isinstance(found, Observation):
                 raise MemoryObservationError(found.reason)
+        except ProgramProbeError:                       # says why already
+            raise
         except MemoryObservationError as error:
             if error.reason is FailureReason.TARGET_CHANGED:
                 self._forget(key)

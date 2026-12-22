@@ -232,9 +232,12 @@ def test_another_version_no_program_and_a_program_with_a_library_loaded_are_refu
         running["probes"].read(running["probe"])
     assert caught.value.reason is FailureReason.UNSUPPORTED
     running["processes"][11] = running["good"]
-    running["touched"].add(11)
-    with pytest.raises(ProgramProbeError, match="launch it with unmodified"):
-        running["probes"].read(running["probe"])
+    running["parents"].update({11: 12, 12: 13})                         # 12 and 13 have ended
+    for touched in (11, 13):
+        running["touched"].clear()
+        running["touched"].add(touched)
+        with pytest.raises(ProgramProbeError, match="launch it with unmodified"):
+            running["probes"].read(running["probe"])
 
 
 @WINDOWS_ONLY
@@ -261,10 +264,13 @@ def test_a_program_launched_unmodified_gets_no_library_then_or_later(monkeypatch
     monkeypatch.setattr(_framehook, "_minimized", lambda _window: False)
     frames = _framehook.InsideFrames(lambda _pid: True)
     blank = SimpleNamespace(client_rect=(0, 0, 10, 10), blank=True)
-    assert frames.worth_trying(7, 42, blank, True)
-    frames.leave_others_alone()
-    assert not frames.worth_trying(7, 42, blank, True)
-    assert not frames.modified(42)
+    frames.created(41, False)
+    frames.created(42, False)
+    assert frames.worth_trying(7, 42, blank, True) and frames.worth_trying(7, 43, blank, True)
+    frames.created(42, True)                                             # a number Windows gave out again
+    assert frames.modified(41) and not frames.modified(42)
+    assert frames.worth_trying(7, 41, blank, True)
+    assert not any(frames.worth_trying(7, pid, blank, True) for pid in (42, 43))
 
 
 # --- a real program ----------------------------------------------------------
@@ -310,6 +316,7 @@ def _spare_data(image: bytes) -> int:
 @WINDOWS_ONLY
 def test_a_program_that_publishes_nothing_is_driven_and_read_on_a_hidden_desktop(tmp_path):
     pytest.importorskip("tkinter")
+    from je_auto_control.utils.background_desktop._members import line_of
     from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
     program = Path(getattr(sys, "_base_executable", "") or sys.executable)     # behind a virtual environment's
     image = program.read_bytes()
@@ -336,3 +343,4 @@ def test_a_program_that_publishes_nothing_is_driven_and_read_on_a_hidden_desktop
         assert dict(state.fields) == {"number": 8, "saved": True, "title": "早安", "author": "Ann"}
         with pytest.raises(ProgramProbeError, match="another version"):
             desktop.state(probe=stale)
+        assert set(line_of(state.program)) >= {state.program, launched["pid"]}

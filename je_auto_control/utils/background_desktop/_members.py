@@ -74,6 +74,15 @@ def _parents() -> Dict[int, int]:
     return found
 
 
+def line_of(pid: int, parents: Optional[Dict[int, int]] = None) -> List[int]:
+    """A process, the one that started it, the one that started that, and so on; ended ones by number only."""
+    parents = _parents() if parents is None else parents
+    line = [pid]
+    while (parent := parents.get(line[-1])) and parent not in line:
+        line.append(parent)
+    return line
+
+
 def started_by(program: int, members: Iterable[int], parents: Optional[Dict[int, int]] = None) -> Set[int]:
     """Those of ``members`` that ``program`` started, directly or through others of them."""
     members = set(members)

@@ -277,13 +277,18 @@ class InsideFrames:
         self._modified: Set[int] = set()
         self._only_known = False
 
-    def leave_others_alone(self) -> None:
-        """From now on, load the hook into no program it was not loaded into at its launch: one of them, or
-        one it started, was launched to stay as it is."""
-        self._only_known = True
+    def created(self, pid: int, unmodified: bool) -> None:
+        """A program was launched, to stay as it is or not. After one that is, the hook is loaded only into
+        programs launched otherwise: any other process may be one it started."""
+        if unmodified:
+            self._only_known = True
+            self._modified.discard(pid)         # the number may have been another program's before
+        else:
+            self._modified.add(pid)
 
     def modified(self, pid: int) -> bool:
-        """Whether loading the hook into a process was tried."""
+        """Whether a process was launched with what pictures it (which it hands on to what it starts), or the
+        hook was loaded into it later."""
         return pid in self._modified
 
     def worth_trying(self, window: int, pid: int, picture: DesktopCapture, hidden: bool) -> bool:

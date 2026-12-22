@@ -280,8 +280,6 @@ class BackgroundDesktop:
         flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW | _win32.CREATE_UNICODE_ENVIRONMENT
         machine = _program_machine(cleaned[0])
         environment, layered = _launch_environment(machine, page.environment if page is not None else {}, unmodified)
-        if unmodified:
-            self._inside.leave_others_alone()
         if layered:
             family = machine == 0xAA64
             if family not in self._held_layers:
@@ -291,6 +289,7 @@ class BackgroundDesktop:
         if not self._api.kernel32.CreateProcessW(None, command_line, None, None, False, flags, environment, cwd,
                                                  ctypes.byref(startup), ctypes.byref(info)):
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r} (error {_win32.last_error()})")
+        self._inside.created(int(info.dwProcessId), unmodified)
         return info
 
     def _park_point(self) -> Optional[Tuple[int, int]]:
