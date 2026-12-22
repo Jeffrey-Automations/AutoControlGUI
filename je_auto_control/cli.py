@@ -266,6 +266,8 @@ def cmd_failure_bundle(args: argparse.Namespace) -> int:
 def cmd_list_jobs(_: argparse.Namespace) -> int:
     from je_auto_control.utils.scheduler.scheduler import default_scheduler
     jobs = default_scheduler.list_jobs()
+    if not jobs:
+        sys.stderr.write("no jobs: jobs belong to the program that added them, and this one has none\n")
     for job in jobs:
         kind = "cron" if job.is_cron else f"{job.interval_seconds}s"
         sys.stdout.write(

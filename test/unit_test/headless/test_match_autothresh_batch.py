@@ -1,4 +1,4 @@
-"""Headless tests for Otsu auto-thresholded template matching."""
+"""Headless tests for template matching with an automatic threshold."""
 import pytest
 
 import je_auto_control as ac
@@ -38,6 +38,48 @@ def test_auto_threshold_reports_metrics():
     assert info["separability"] > blank["separability"]
 
 
+def _busy_screen(rng, *tops_lefts):
+    """Text-like clutter in which nothing equals the target but much resembles it a little."""
+    import cv2
+    def blobs(height, width):
+        noise = cv2.GaussianBlur(rng.integers(0, 255, (height, width), np.uint8), (0, 0), 3)
+        return cv2.normalize(noise, None, 0, 255, cv2.NORM_MINMAX)
+
+    target, clutter = blobs(30, 60), blobs(400, 600)
+    for top, left in tops_lefts:
+        clutter[top:top + 30, left:left + 60] = np.clip(target * 0.9 + 12, 0, 255)
+    return target, clutter
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_threshold_lies_between_the_targets_and_the_clutter(seed):
+    """Splitting every value of the score map put it near 0, below most of the clutter."""
+    target, screen = _busy_screen(np.random.default_rng(seed), (100, 60), (300, 450))
+    info = auto_threshold(target, haystack=screen)
+    assert info["threshold"] > 0.6
+    assert info["n_above"] == 2
+    assert sorted(m.x for m in match_auto(target, haystack=screen, floor=0.0)) == [60, 450]
+
+
+def _threshold_on(rng, *tops_lefts):
+    target, screen = _busy_screen(rng, *tops_lefts)
+    return auto_threshold(target, haystack=screen)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_separability_tells_whether_the_target_is_there(seed):
+    present = _threshold_on(np.random.default_rng(seed), (100, 60))
+    absent = _threshold_on(np.random.default_rng(seed))
+    assert absent["separability"] < present["separability"] - 0.1
+
+
+def test_a_frame_the_size_of_the_target_is_one_place():
+    target = _template()
+    info = auto_threshold(target, haystack=target)
+    assert info["n_above"] == 1
+    assert len(match_auto(target, haystack=target)) == 1
+
+
 def test_match_auto_finds_both_occurrences():
     matches = match_auto(_template(), haystack=_haystack((20, 30), (20, 150)),
                          floor=0.5)
@@ -56,7 +98,7 @@ def test_floor_prevents_noise_on_blank():
 
 def test_blank_separability_is_low():
     info = auto_threshold(_template(), haystack=np.zeros((160, 220), np.uint8))
-    assert info["separability"] < 0.3   # unimodal → do not trust the threshold
+    assert info["separability"] < 0.25   # no gap: do not trust the threshold
 
 
 # --- wiring ---------------------------------------------------------------

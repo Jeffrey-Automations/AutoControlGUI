@@ -712,16 +712,16 @@ def _add_image_specs(specs: List[CommandSpec]) -> None:
                 FieldSpec("region", FieldType.STRING, optional=True,
                           placeholder=_RECT_PLACEHOLDER),
             ),
-            description="Find a template with an Otsu auto-threshold (no min_score).",
+            description="Find a template with an automatic threshold (no min_score).",
         ),
         CommandSpec(
-            "AC_auto_threshold", "Image", "Auto Threshold (Otsu on scores)",
+            "AC_auto_threshold", "Image", "Auto Threshold",
             fields=(
                 FieldSpec("template", FieldType.FILE_PATH),
                 FieldSpec("region", FieldType.STRING, optional=True,
                           placeholder=_RECT_PLACEHOLDER),
             ),
-            description="Derive a match threshold + separability from the score map.",
+            description="The match threshold this screen suggests, and how clear it is.",
         ),
         CommandSpec(
             "AC_edge_match", "Image", "Match Template (edge shape)",

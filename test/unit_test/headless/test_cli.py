@@ -51,9 +51,11 @@ def test_list_jobs_prints_nothing_when_empty(capsys):
     rc = main(["list-jobs"])
     assert rc == 0
     # default_scheduler is shared; we just check that output is tab-separated
-    out = capsys.readouterr().out
-    for line in out.splitlines():
+    captured = capsys.readouterr()
+    for line in captured.out.splitlines():
         assert "\t" in line
+    # Jobs live in the process that added them, so a shell always sees an empty list: say so.
+    assert bool(captured.out) != ("no jobs" in captured.err)
 
 
 def _write(tmp_path, actions, name="s.json"):

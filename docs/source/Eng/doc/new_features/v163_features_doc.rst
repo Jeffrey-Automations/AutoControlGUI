@@ -24,9 +24,9 @@ Headless API
     from je_auto_control import delta_observation, delta_index, summarize_delta
 
     summary = delta_observation(prev_elements, curr_elements, max_lines=40)
-    # + [12] dialog "Saved"
-    # ~ [4] button "Submit" (enabled)
-    # - button "Spinner"
+    # + [12] dialog "Saved" @(340,25)
+    # ~ [4] button "Submit" @(40,25) (enabled)
+    # - button "Spinner" @(140,25)
 
     delta = delta_index(prev_elements, curr_elements)   # {added, removed, changed, stable}
     text = summarize_delta(delta, max_lines=20)
@@ -34,7 +34,8 @@ Headless API
 ``delta_index`` returns ``{added, removed, changed, stable}`` (``changed`` items are
 ``{"after", "fields"}``); ``summarize_delta`` renders a ``delta_index`` result as budget-capped
 ``+`` / ``~`` / ``-`` lines; ``delta_observation`` indexes both frames (reading order, viewport
-clip, interactive-only) then diffs and renders in one call.
+clip, controls and dialogs only) then diffs and renders in one call. Pass
+``interactive_only=False`` to include labels and other plain elements.
 
 Executor command
 ----------------

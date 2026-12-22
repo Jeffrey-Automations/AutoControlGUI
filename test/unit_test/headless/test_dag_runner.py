@@ -6,7 +6,7 @@ import time
 import pytest
 
 from je_auto_control.utils.dag import (
-    DagDefinition, DagDefinitionError, DagNode, STATUS_FAILED,
+    DagDefinition, DagDefinitionError, DagNode, NodeResult, STATUS_FAILED,
     STATUS_SKIPPED, STATUS_SUCCEEDED, parse_dag, run_dag,
 )
 
@@ -274,3 +274,18 @@ def test_definition_round_trips_through_json():
     })
     reparsed = parse_dag(json.loads(encoded))
     assert {n.id for n in reparsed.nodes} == {"a", "b"}
+
+
+def test_a_result_is_json_at_every_depth():
+    """Only the outer value was checked, so a picture or a match inside a list broke the REST and MCP answers."""
+    class Match:
+        def __repr__(self):
+            return "<match>"
+
+    loop = []
+    loop.append(loop)
+    for value, expected in (({"hits": [Match(), 1]}, {"hits": ["<match>", 1]}), ((1920, 1200), [1920, 1200]),
+                            (Match(), "<match>"), (loop, "[[...]]")):
+        outcome = NodeResult(id="a", host="local", result=value).to_dict()
+        assert outcome["result"] == expected
+        json.dumps(outcome)

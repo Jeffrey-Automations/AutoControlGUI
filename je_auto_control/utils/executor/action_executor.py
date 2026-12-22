@@ -4350,7 +4350,7 @@ def _match_with_trust(template: str, min_score: Any = 0.0, scales: Any = None,
 
 def _auto_threshold(template: str, region: Any = None,
                     method: str = "ccoeff_normed") -> Dict[str, Any]:
-    """Adapter: Otsu-derived accept threshold for a template (+ separability)."""
+    """Adapter: the accept threshold a frame suggests for a template (+ separability)."""
     import json
     from je_auto_control.utils.match_autothresh import auto_threshold
     if isinstance(region, str):
@@ -4361,7 +4361,7 @@ def _auto_threshold(template: str, region: Any = None,
 
 def _match_auto(template: str, floor: Any = 0.5, max_results: Any = 20,
                 region: Any = None, method: str = "ccoeff_normed") -> Dict[str, Any]:
-    """Adapter: matches above the auto-derived (Otsu) threshold, one per region."""
+    """Adapter: matches above the automatic threshold, one per region."""
     import json
     from je_auto_control.utils.match_autothresh import match_auto
     if isinstance(region, str):

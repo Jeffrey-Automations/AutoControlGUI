@@ -42,6 +42,8 @@ _INTERACTIVE_KEYS = frozenset({
     "textbox", "searchbox", "radio", "switch", "option", "menu", "menuitemcheckbox",
     "menuitemradio",
 })
+#: Not controls, but news: ARIA and AT-SPI dialogs and alerts, and the sheets of macOS.
+_ANNOUNCING_KEYS = frozenset({"dialog", "alert", "alertdialog", "sheet"})
 
 
 def _role_key(role: str | int) -> str:
@@ -55,6 +57,11 @@ def _role_key(role: str | int) -> str:
 def is_interactive_role(role: str | int) -> bool:
     """Return True if ``role`` is one that normally accepts keyboard focus (any platform's spelling)."""
     return _role_key(role) in _INTERACTIVE_KEYS
+
+
+def is_announcing_role(role: str | int) -> bool:
+    """Return True if ``role`` interrupts the user: a dialog, an alert or a macOS sheet."""
+    return _role_key(role) in _ANNOUNCING_KEYS
 
 
 def _box(element: AccessibilityElement, index: int) -> Dict[str, Any]:

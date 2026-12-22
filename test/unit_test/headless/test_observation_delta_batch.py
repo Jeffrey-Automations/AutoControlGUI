@@ -1,4 +1,6 @@
 """Headless tests for the token-budgeted observation delta (pure stdlib)."""
+import pytest
+
 import je_auto_control as ac
 from je_auto_control.utils.observation_delta import (
     delta_index, delta_observation, summarize_delta,
@@ -54,6 +56,16 @@ def test_delta_observation_end_to_end():
     text = delta_observation(prev, curr, interactive_only=False)
     assert '+ [' in text
     assert '"New"' in text
+
+
+@pytest.mark.parametrize("role", ["dialog", "Dialog", "alert", "alertdialog", "AXSheet"])
+def test_a_dialog_that_opens_is_news_with_the_default_filter(role):
+    """Only controls passed the filter, so the one change a model must see was left out."""
+    prev = [_el(0, 0, name="Save")]
+    curr = [_el(0, 0, name="Save"), _el(0, 60, role=role, name="Saved"), _el(0, 90, role="text", name="label")]
+    text = delta_observation(prev, curr)
+    assert f'+ [1] {role} "Saved"' in text
+    assert "label" not in text
 
 
 # --- wiring ---------------------------------------------------------------
