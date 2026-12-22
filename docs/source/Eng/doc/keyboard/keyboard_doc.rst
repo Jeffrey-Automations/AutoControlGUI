@@ -104,6 +104,14 @@ holds Shift for every key, and does so on every platform; the same is true of
 ``type_keyboard``, ``press_keyboard_key`` and ``hotkey``, where it used to be
 ignored outside macOS.
 
+On X11 the key for each character comes from the server's keymap, so ``write``
+types the same text on any layout: ``@`` is AltGr with ``q`` on a German
+keyboard, and digits take Shift on a French one. A character no key has (another
+script, an emoji, or ``^`` where the layout only has the dead key) is bound for
+the moment to a keycode the keymap leaves unused, and those keycodes are cleared
+when the process ends. With ``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` such a
+character raises ``AutoControlKeyboardException`` instead.
+
 ``write`` logs the text, records it in the test record and returns it. For a
 password or token use ``write_secret`` (``AC_write_secret`` with ``secret``):
 the log gets the length only, the record a masked value, it returns nothing, and

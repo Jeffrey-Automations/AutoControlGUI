@@ -44,15 +44,6 @@ _ICONIC_STATE = 3
 #: Button names the project uses, in X11's button numbering.
 _BUTTONS = {"left": 1, "middle": 2, "right": 3}
 
-#: Keysyms above this are Unicode characters, ``0x01000000`` plus the code point (``keysymdef.h``).
-_UNICODE_KEYSYM_BASE = 0x01000000
-
-
-def _character_keysym(character: str) -> int:
-    """The keysym X names a character by: its code point in Latin-1, the Unicode range beyond."""
-    point = ord(character[0])
-    return point if 0x20 <= point <= 0x7E or 0xA0 <= point <= 0xFF else _UNICODE_KEYSYM_BASE | point
-
 
 def _is_linux() -> bool:
     return sys.platform in ("linux", "linux2")
@@ -351,9 +342,10 @@ class X11WindowBackend(WindowManageBackend):
         the window and use the ordinary keyboard API.
 
         X11 has no "type this character" event, so a ``character`` is sent as
-        the key the server's keymap binds it to, with Shift held in the
-        event's state when it sits on the key's shifted level: ``"%"`` is the
-        5 key with Shift, ``"Z"`` the z key with Shift. A character the keymap
+        the key the server's keymap binds it to, with Shift (and AltGr) held
+        in the event's state when it sits on that level of the key: on a US
+        keyboard ``"%"`` is the 5 key with Shift, ``"Z"`` the z key with
+        Shift. A character the keymap
         does not bind falls back to ``keycode``; with no keycode either,
         nothing is sent and the answer is ``False``.
         """
@@ -385,14 +377,14 @@ class X11WindowBackend(WindowManageBackend):
             return keycode, 0
         from Xlib import X
 
-        display = self._display()
-        keysym = _character_keysym(character)
-        bound = int(display.keysym_to_keycode(keysym))
-        if not bound:
+        from je_auto_control.linux_with_x11.core.utils.x11_keymap import layout_key
+
+        found = layout_key(self._display(), character)
+        if found is None:
             return keycode, 0
-        shifted = (display.keycode_to_keysym(bound, 0) != keysym
-                   and display.keycode_to_keysym(bound, 1) == keysym)
-        return bound, (X.ShiftMask if shifted else 0)
+        # Mod5 is where XKB keymaps put the third-level chooser.
+        return found.keycode, ((X.ShiftMask if found.shift else 0)
+                               | (X.Mod5Mask if found.level3_key else 0))
 
     def post_click(self, window_id: int, button: str, x: int, y: int) -> bool:
         """Send one click to the window without focusing it.

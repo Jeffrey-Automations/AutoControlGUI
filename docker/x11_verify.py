@@ -221,6 +221,7 @@ _BUTTON_RE = re.compile(r"\bbutton (\d+)\b")
 _KEYCODE_RE = re.compile(r"\bkeycode (\d+)\b")
 _KEYSYM_RE = re.compile(r"\(keysym 0x[0-9a-f]+, (\S+)\)")
 _ROOT_XY_RE = re.compile(r"\broot:\((-?\d+),(-?\d+)\)")
+_STATE_RE = re.compile(r"\bstate (0x[0-9a-f]+)")
 _SYNTHETIC_RE = re.compile(r"\bsynthetic (\w+)\b")
 
 
@@ -271,8 +272,9 @@ class EventTester:
         self.rect = self._read_geometry()
         # The window manager decides where the window lands and what has
         # focus, so ask for focus rather than assume the map gave it.
-        _run(["xdotool", "windowactivate", "--sync", str(self.window_id)])
-        _run(["xdotool", "windowfocus", "--sync", str(self.window_id)])
+        # Repeated because xdotool fails outright until the window manager has
+        # taken the window, which is a moment after the server maps it.
+        self._activate()
         self.flush()
         return self
 
@@ -285,6 +287,18 @@ class EventTester:
                 self._process.kill()
         if self._handle is not None:
             self._handle.close()
+
+    def _activate(self) -> None:
+        deadline = time.monotonic() + EVENT_TIMEOUT
+        while True:
+            try:
+                _run(["xdotool", "windowactivate", "--sync", str(self.window_id)])
+                _run(["xdotool", "windowfocus", "--sync", str(self.window_id)])
+                return
+            except subprocess.CalledProcessError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.1)
 
     def _await_window(self) -> int:
         deadline = time.monotonic() + 20.0
@@ -395,6 +409,7 @@ def _parse_record(kind: str, record: str) -> Dict[str, Any]:
     keycode = _KEYCODE_RE.search(record)
     keysym = _KEYSYM_RE.search(record)
     root_xy = _ROOT_XY_RE.search(record)
+    state = _STATE_RE.search(record)
     synthetic = _SYNTHETIC_RE.search(record)
     return {
         "type": kind,
@@ -403,6 +418,7 @@ def _parse_record(kind: str, record: str) -> Dict[str, Any]:
         "keysym": keysym.group(1) if keysym else None,
         "root": ((int(root_xy.group(1)), int(root_xy.group(2)))
                  if root_xy else None),
+        "state": int(state.group(1), 16) if state else 0,
         "synthetic": synthetic.group(1) if synthetic else None,
     }
 

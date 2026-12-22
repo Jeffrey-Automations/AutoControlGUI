@@ -20,16 +20,17 @@ def _decode_pixel(data: bytes, depth: int = 24) -> Tuple[int, int, int]:
     """Decode a little-endian TrueColor pixel buffer into ``(R, G, B)``.
 
     Supports 24/32-bit BGR(X) buffers as well as 16-bit RGB565 and 15-bit RGB555
-    visuals so 16-bit X11 servers do not raise ``IndexError``.
+    visuals. The depth decides, not the length: a server pads every scanline
+    to 32 bits, so one 16-bit pixel arrives as four bytes.
 
-    :param data: raw ZPixmap bytes
+    :param data: raw ZPixmap bytes, any scanline padding included
     :param depth: visual bit depth (defaults to 24)
     :return: (R, G, B)
     """
-    if len(data) >= 3:
+    if depth not in (15, 16) and len(data) >= 3:
         return data[2], data[1], data[0]
-    if len(data) == 2:
-        value = int.from_bytes(data, "little")
+    if len(data) >= 2:
+        value = int.from_bytes(data[:2], "little")
         if depth == 15:
             return (((value >> 10) & 0x1F) * 255 // 31,
                     ((value >> 5) & 0x1F) * 255 // 31,

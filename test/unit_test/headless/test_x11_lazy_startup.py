@@ -13,6 +13,9 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 import je_auto_control
+# Loaded before a test makes this platform look like Linux: on Windows the
+# file lock would otherwise be imported as its POSIX half, which needs fcntl.
+import je_auto_control.utils.agent_runtime  # noqa: F401  # reason: imported for its side effect
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
 
@@ -120,8 +123,8 @@ def test_key_table_is_complete_real_shared_dict_and_retryable(x11, monkeypatch):
     assert table["enter"] == table["return"] == x11.vk.x11_linux_key_enter
     assert table["a"] == table["A"] == 38
     assert table["\n"] == table["\r"] == table["enter"] == 36
-    assert table["\b"] == table["\\"] == 51
-    assert table["backspace"] == 22
+    assert table["\\"] == 51
+    assert table["\b"] == table["backspace"] == 22
     assert x11.vk.x11_linux_key_escape == table["esc"]
     assert x11.vk.x11_linux_key_printscreen == table["prtsc"]
     table["custom"] = 42

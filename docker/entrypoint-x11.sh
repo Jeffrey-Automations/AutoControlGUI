@@ -130,6 +130,12 @@ python3 /opt/verify/x11_window_verify.py || total=$((total + $?))
 
 echo
 echo "${RULE}"
+echo "typing, hotkeys, drags and shallow visuals, a server each"
+echo "${RULE}"
+sh /opt/verify/x11_input_verify.sh || total=$((total + $?))
+
+echo
+echo "${RULE}"
 echo "accessibility against a real AT-SPI bus"
 echo "${RULE}"
 python3 /opt/verify/x11_atspi_verify.py || total=$((total + $?))

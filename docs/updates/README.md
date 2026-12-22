@@ -58,8 +58,9 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-03 | 2026-12-22 | X11 on a real server: hotkeys, layouts, any character, shallow visuals | #done #linux #x11 #fix | [2026-12](2026-12.md) |
+| U-20261222-02 | 2026-12-22 | Windows ARM64 installs cryptography: the last wheel marker is gone | #done #windows #arm64 #dependencies | [2026-12](2026-12.md) |
 | U-20261222-01 | 2026-12-22 | Hardware H.264 encoding works with aiortc 1.18 | #incident #fix #remote-desktop #dependencies | [2026-12](2026-12.md) |
-| U-20261222-01 | 2026-12-22 | Windows ARM64 installs cryptography: the last wheel marker is gone | #done #windows #arm64 #dependencies | [2026-12](2026-12.md) |
 | U-20261213-01 | 2026-12-13 | PySide6 6.12.1 on Python 3.11 too: one pin again | #done #gui #pyside6 #dependencies | [2026-12](2026-12.md) |
 | U-20261206-02 | 2026-12-06 | Fix startup GUI type scale, continuous noninterference, and 10 platform backend bugs | #done #fix #gui #windows #linux #macos | [2026-12](2026-12.md) |
 | U-20261206-01 | 2026-12-06 | Complete M1-M6 background observation/control engineering & x64/x86 fixture checks | #done #agent #windows | [2026-12](2026-12.md) |

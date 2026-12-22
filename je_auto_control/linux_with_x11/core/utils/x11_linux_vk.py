@@ -12,7 +12,7 @@ class _KeySymbol(NamedTuple):
 
 _KEY_SYMBOLS = (
     _KeySymbol('backspace', 'BackSpace', 'backspace'),
-    _KeySymbol('slash_b', 'backslash', '\x08'),
+    _KeySymbol('slash_b', 'BackSpace', '\x08'),
     _KeySymbol('tab', 'Tab', 'tab'),
     _KeySymbol('enter', 'Return', 'enter'),
     _KeySymbol('return', 'Return', 'return'),

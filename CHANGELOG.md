@@ -5,6 +5,15 @@
 - Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
   with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
   a hardware codec was switched on. Earlier aiortc releases work as before.
+- X11 hotkeys register again. Since 1.2.9 every hotkey was refused on a real X server, and its first
+  grab stayed held: the check for a refused grab called a method python-Xlib does not have there.
+- `write` types the right characters on every X11 keyboard layout. It assumed a US keyboard, so German
+  typed `q` for `@` and French typed `&é"` for `123`, both reported as success. The key and its Shift or
+  AltGr now come from the server's keymap. Characters no key has (other scripts, emoji, `^` where the
+  layout only has the dead key) are typed too, through keycodes the keymap leaves unused; the `uinput`
+  backend cannot press those and still raises. `write("\b")` presses Backspace instead of backslash.
+- `post_key_to_window` finds third-level (AltGr) characters on X11, and `get_pixel` reads the right
+  colour on 15- and 16-bit X servers, whose replies are padded to four bytes.
 - Windows ARM64 installs `cryptography` again: 51.0.0 is the first release at our security floor with
   a `win_arm64` wheel, so the environment marker is gone and the secret vault, action-file
   encryption, Ed25519 signing, ACME/TLS and encrypted recording work there. The errors raised when

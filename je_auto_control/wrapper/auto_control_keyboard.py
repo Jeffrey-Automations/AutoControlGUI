@@ -102,13 +102,22 @@ def _shift_held(is_shift: bool) -> Iterator[None]:
     The release is in ``finally`` and never raises (``_release_still_held``):
     a Shift left down changes every keystroke and click that follows.
     """
-    if not is_shift or sys.platform == "darwin":
+    with _key_held("shift" if is_shift and sys.platform != "darwin" else None):
+        yield
+
+
+@contextmanager
+def _key_held(key: int | str | None) -> Iterator[None]:
+    """按住 ``key`` 直到區塊結束；``None`` 不做事。
+    Hold ``key`` for the block; a no-op for ``None``.
+    """
+    if key is None:
         yield
         return
     still_held: list[int | str] = []
     try:
-        press_keyboard_key("shift", skip_record=True)
-        still_held.append("shift")
+        press_keyboard_key(key, skip_record=True)
+        still_held.append(key)
         yield
     finally:
         _release_still_held(still_held, False)
@@ -321,6 +330,26 @@ def _needs_shift(single_char: str, key: int) -> bool:
     return partner is not None and get_keyboard_keys_table().get(partner) == key
 
 
+def _write_char_via_layout(single_char: str, is_shift: bool) -> Optional[bool]:
+    """Type one character by the key the current keymap has for it.
+
+    Only a backend that can ask its keymap takes part (X11). The key table
+    alone cannot say this: it holds one code per name, so ``?`` typed ``ß``
+    and ``@`` typed ``q`` on a German keyboard.
+
+    :return: ``None`` when there is no layout to ask, else whether a key was found
+    """
+    key_for_character = getattr(keyboard, "key_for_character", None)
+    if not callable(key_for_character) or not single_char.isprintable():
+        return None  # a control character is a key by name, not by layout
+    found = key_for_character(single_char)
+    if found is None:
+        return False
+    with _key_held(found.level3_key):
+        type_keyboard(found.keycode, is_shift or found.shift, skip_record=True)
+    return True
+
+
 def _write_char_via_unicode(single_char: str) -> bool:
     """
     以 Unicode 事件輸入單一字元 (鍵盤對應表沒有的字元)
@@ -370,7 +399,11 @@ def _write_one_char(single_char: str, is_shift: bool) -> None:
         # Before the table lookup: a newline must press Enter, not type
         # U+000A and not fall through to the space fallback below.
         type_keyboard(control_key, is_shift, skip_record=True)
-    elif key is not None:
+        return
+    typed_by_layout = _write_char_via_layout(single_char, is_shift)
+    if typed_by_layout:
+        return
+    if key is not None and typed_by_layout is None:
         type_keyboard(key, is_shift or _needs_shift(single_char, key), skip_record=True)
     elif _write_char_via_unicode(single_char):
         return  # typed as Unicode code units: no key is left to press

@@ -98,6 +98,12 @@ Windows 上有八個名字代表的是\ *字元*\ 而不是按鍵位置：``slas
 ``is_shift=True`` 會在每個鍵外面按住 Shift，而且每個平台都有效；``type_keyboard``、
 ``press_keyboard_key`` 與 ``hotkey`` 也一樣，以前在 macOS 以外會被忽略。
 
+在 X11 上，每個字元用哪個鍵由伺服器目前的鍵盤配置決定，所以不論哪種配置，``write`` 打出的
+文字都相同：德式鍵盤的 ``@`` 是 AltGr 加 ``q``，法式鍵盤的數字要按 Shift。沒有任何按鍵能打的
+字元（其他文字、表情符號，或配置只有死鍵的 ``^``）會暫時綁到配置沒用到的鍵碼，行程結束時清除。
+設定 ``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` 時，這類字元會改為拋出
+``AutoControlKeyboardException``。
+
 ``write`` 會把文字寫進 log、記進測試紀錄並回傳。密碼或 token 請用
 ``write_secret``\ （命令是 ``AC_write_secret``，參數 ``secret``）：log 只記長度、
 紀錄只留遮蔽值、不回傳任何東西，錯誤訊息也不會帶出任何字元。它把每個字元都以

@@ -51,10 +51,8 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
   `post_key` 每個字只到一次、DWM cloak 過濾與最大化視窗的還原都已驗；還沒驗的：另一個 DPI 的螢幕上的還原（只有一個螢幕）、
   工作列在左或上時最大化視窗存下的還原矩形（工作區座標換算只有單元測試，U-20261113-05）、
   WinUI（新版記事本）／Chromium 等非原生編輯控制項、零面積過濾（有標題列的視窗被系統夾到 202×56，到不了零）。
-- **平台後端審查（U-20261126-14）的原生驗收**：Windows 延伸鍵（方向鍵、右 Ctrl、AltGr）、游標拒絕、`is_key_down`，X11／macOS／uinput／Android 的修正都只用替身驗過。
-- **平台後端審查留下、要真機或付費 API 才能確認的**：2026-12-06 已完成下列 9 項程式碼修正與無頭回歸測試（U-20261206-02）：macOS 拖曳改送 `kCGEvent*MouseDragged`、X11 快捷鍵以 `CatchError` + `disp.sync()` 偵測非同步 `BadAccess` 並回滾、libei `_region_point` 於負原點先做原點正規化、Interception `VK_PAUSE` 改送 `E1 1D 45` 雙 stroke、快捷鍵腳本改派駐背景工作執行緒（`AutoControlHotkeyWorker`）、OpenAI VLM 依 Vision API 規格縮放並還原回傳座標、PaddleOCR 支援 2.x/3.x 參數與 dict 回傳、Windows `_win_get` 改經 `get_clipboard_format` 以 `GlobalSize` 限界、X11 `get_pixel` 支援 15/16-bit visual。以上皆仍缺對應實體 OS／硬體／付費 API 原生實測；提升權限程序的 `app_name` 在無權限行程上依 Windows 安全邊界可能維持為空。
-- **X11／Wayland**：大寫與 Shift 標點的判斷假設 `keysym_to_keycode` 把大寫字母對到小寫的 keycode，沒有對著 X server 跑過；
-  `post_key_to_window` 依 keymap 的 Shift 層加 `ShiftMask`（U-20261113-04）也只對 stub keymap 測過。
+- **平台後端審查（U-20261126-14）的原生驗收**：Windows 延伸鍵（方向鍵、右 Ctrl、AltGr）、游標拒絕、`is_key_down`，macOS／uinput／Android 的修正都只用替身驗過。
+- **平台後端審查留下、要真機或付費 API 才能確認的**：2026-12-06 已完成下列程式碼修正與無頭回歸測試（U-20261206-02；其中 X11 的快捷鍵與像素兩項已於 U-20261222-03 對真的 X server 驗過並修正）：macOS 拖曳改送 `kCGEvent*MouseDragged`、libei `_region_point` 於負原點先做原點正規化、Interception `VK_PAUSE` 改送 `E1 1D 45` 雙 stroke、快捷鍵腳本改派駐背景工作執行緒（`AutoControlHotkeyWorker`）、OpenAI VLM 依 Vision API 規格縮放並還原回傳座標、PaddleOCR 支援 2.x/3.x 參數與 dict 回傳、Windows `_win_get` 改經 `get_clipboard_format` 以 `GlobalSize` 限界。以上皆仍缺對應實體 OS／硬體／付費 API 原生實測；提升權限程序的 `app_name` 在無權限行程上依 Windows 安全邊界可能維持為空。
 
 ---
 
@@ -84,9 +82,8 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
 還沒驗的：
 
 - **應用程式是否把 `click_mouse(clicks=2)` 認成雙擊**：只確認了欄位的值，沒有對真的應用程式送事件。
-- **`grab_logical`**（`utils/monitor_layout/macos_frame.py`，點座標、逐螢幕擷取後拼接）完全沒在 macOS 跑過。三個假設要實機確認：
-  `screencapture -R` 接受含負值的全域點座標、Pillow 的 `scale_down=True` 給出點尺寸的影像、`CGDisplayBounds` 與 Quartz 滑鼠事件同一個座標空間。
-  每一格要為每個螢幕各開一次 `screencapture`。CI 的 runner 是 1x 單螢幕，測不到 Retina 與副螢幕。
+- **`grab_logical` 在 Retina 與副螢幕上**（`utils/monitor_layout/macos_frame.py`）：1x 單螢幕已由 `platform-smoke.yml` 的
+  `macos-capabilities` 每次實跑並核對（尺寸、原點、區域擷取）；含負值的全域點座標與 2x 縮放在 CI 的 runner 上測不到。
 - **`list_windows` 在真的桌面上的成本與誤列**：已對 AX 應用程式元件加上 `AXUIElementSetMessagingTimeout`（0.25 s，U-20261206-02）以避免無回應 app 卡死列舉；實際效能與同行程螢幕外輔助視窗是否仍被誤列待真 Mac 實測。
 
 ---
@@ -148,7 +145,6 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   檔案 symlink 的跳脫在這台機器上建不出來（只跑了目錄 junction）；POSIX 的 `:` 分隔與 `~` 沒在 Linux／macOS 跑。
 - **USB passthrough 實機驗收**：仍須對真的舊版 host、WebRTC 通道與 USB 裝置驗證長時間 transfer、
   裝置逾時、通道 ERROR、晚到回覆與重新連線。現有 fake channel／backend 測試不能代替這項驗收。
-- **變數範圍**：free-threaded 原生執行緒繼承與同時存取範圍的行為尚未實測。
 - **遠端桌面的擁有者模型**：主機的 Stop 會停任何擁有者開的 host（刻意的）；Quick Connect 被取代時的提示與不多跳警告只用假的 viewer／host 測過（U-20261126-40），沒對真的 viewer 看過。
 
 ---
@@ -157,8 +153,6 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 
 `TODO` — 小項目，各自獨立
 
-- **free-threaded**：呼叫者身分、綁定的裝置、自愈的執行標記與 stop token 都改成只在設定它的執行緒上有效（`utils/thread_bound.py`）。
-  這台機器沒有 free-threaded 直譯器：驗證用的是模擬繼承與真的 `-X thread_inherit_context=1`（3.14.7，GIL 開著）；`free-threaded-scope` job（3.14t）是第一次真的跑。
 - **Windows 的版面鍵名**（`slash` 等 8 個）只在美式配置上實際呼叫過。
 
 ---
@@ -843,7 +837,7 @@ fixture 的受管 profile／helper 及有時限的靜態診斷已接合；可信
 
 ## Windows arm64：`[webrtc]` extra 還缺一個 wheel
 
-`TODO` — `cryptography` 51.0.0 起有 `win_arm64` wheel，標記已移除（U-20261222-01）；只剩 `aiortc` 的傳遞相依 `google-crc32c`
+`TODO` — `cryptography` 51.0.0 起有 `win_arm64` wheel，標記已移除（U-20261222-02）；只剩 `aiortc` 的傳遞相依 `google-crc32c`
 （1.9.1 仍無 `win_arm64` wheel，2026-12-22 核對）。`platform-smoke.yml` 的 `windows-11-arm` 那格現在會實際安裝 `.[webrtc]`
 並核對 CRC32C 結果；待首次執行確認能否由原始碼安裝，再決定刪除本節或列為不支援。
 
