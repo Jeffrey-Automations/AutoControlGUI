@@ -10,7 +10,7 @@ import json
 import math
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from PySide6.QtGui import QCloseEvent, QIntValidator, QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog, QFormLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QMessageBox, QTextEdit, QVBoxLayout, QWidget,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from je_auto_control.gui._dispose import release_resources
 from je_auto_control.gui._i18n_helpers import TranslatableMixin
 from je_auto_control.gui._tab_task import TabTask
+from je_auto_control.gui._validators import int_validator
 from je_auto_control.gui.adaptive.flow_layout import field_pair, flow_of
 from je_auto_control.gui.adaptive.responsive import ResponsiveBox
 from je_auto_control.gui.adaptive.surfaces import Card, set_role
@@ -66,7 +67,7 @@ class RecordingEditorTab(TranslatableMixin, QWidget):
         self._done: Tuple[str, Dict[str, object]] = ("", {})
         self._trim_start = QLineEdit("0")
         self._trim_end = QLineEdit("")
-        self._trim_end.setValidator(QIntValidator(self))
+        self._trim_end.setValidator(int_validator())
         self._delay_factor = QLineEdit("1.0")
         self._delay_clamp = QLineEdit("0")
         self._scale_x = QLineEdit("1.0")
