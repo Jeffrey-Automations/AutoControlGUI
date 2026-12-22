@@ -286,8 +286,9 @@ def test_an_input_that_looks_like_a_placeholder_stays_text():
 # --- the helper, the host and the model --------------------------------------------------
 
 def test_the_helper_runs_grounded_steps_and_says_that_it_can(editor, monkeypatch):
-    from je_auto_control.utils.agent_runtime import background_desktop_worker
-    monkeypatch.setattr(background_desktop_worker, "check_host_platform", lambda _profile: None)
+    from je_auto_control.utils.agent_runtime import background_desktop_worker, target_config
+    for module in (background_desktop_worker, target_config):       # the stand-in desktop needs no Windows
+        monkeypatch.setattr(module, "check_host_platform", lambda _profile: None)
     worker = BackgroundDesktopWorker(BytesIO(), BytesIO(), target=BackgroundStateTarget(open_desktop=lambda: editor))
     profile = _profile()
     try:

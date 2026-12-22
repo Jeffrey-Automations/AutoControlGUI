@@ -129,6 +129,9 @@ class NativeWorker:
                 self._reply({"id": self._request_id, "result": durable_payload(result)})
             except (AutoControlException, OSError, RuntimeError, TypeError, ValueError, LookupError) as error:
                 self._reply(durable_payload(error_reply(self._request_id, error)))
+            except Exception as error:              # nobody expects it, so the helper ends, but not without a word
+                self._reply(durable_payload(error_reply(self._request_id, error)))
+                raise
 
     def _dispatch(self, operation: str, payload: dict[str, Any]) -> Any:
         if self._browser_readonly:

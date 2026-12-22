@@ -354,3 +354,32 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
             parked.press_key(hwnd, "enter")
             assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"
     assert not os.path.exists(profile)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="UI Automation is Windows'")
+def test_a_control_read_that_cannot_be_made_is_this_modules_error(monkeypatch):
+    """Without comtypes, or when a program does not answer UI Automation, whoever asked is told: the helper
+    process of a managed task used to end on it without a word."""
+    from je_auto_control.utils.accessibility.backends import windows_automation
+    from je_auto_control.utils.background_desktop import _controls
+
+    def missing():
+        raise ImportError("No module named 'comtypes'")
+
+    monkeypatch.setattr(windows_automation, "enter_apartment", lambda: None)
+    monkeypatch.setattr(windows_automation, "import_comtypes_client", missing)
+    for read in (lambda: _controls.read_controls(1, (0, 0), 3, 9),
+                 lambda: _controls.act_on_control(1, (0, 0), (5, 5), None)):
+        with pytest.raises(BackgroundDesktopError, match="needs comtypes: pip install"):
+            read()
+
+    class _Busy:
+        ControlViewWalker = None
+
+        @staticmethod
+        def ElementFromHandle(_hwnd):  # noqa: N802  # reason: UI Automation's name
+            raise OSError("the provider timed out")
+
+    monkeypatch.setattr(_controls, "_automation", lambda: (_Busy(), None, (OSError,)))
+    with pytest.raises(BackgroundDesktopError, match="could not reach the window's controls"):
+        _controls.read_controls(1, (0, 0), 3, 9)

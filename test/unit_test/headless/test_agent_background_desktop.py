@@ -262,8 +262,9 @@ def _payload(profile=None, spec=None):
 
 @pytest.fixture
 def worker(desktop, monkeypatch):
-    from je_auto_control.utils.agent_runtime import background_desktop_worker
-    monkeypatch.setattr(background_desktop_worker, "check_host_platform", lambda _profile: None)
+    from je_auto_control.utils.agent_runtime import background_desktop_worker, target_config
+    for module in (background_desktop_worker, target_config):       # the stand-in desktop needs no Windows
+        monkeypatch.setattr(module, "check_host_platform", lambda _profile: None)
     result = BackgroundDesktopWorker(BytesIO(), BytesIO(), target=managed.BackgroundDesktopTarget(
         open_desktop=lambda: desktop))
     yield result
