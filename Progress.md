@@ -119,7 +119,7 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 - 系統匣路徑在 offscreen 下沒有 tray，`_on_tray_open` 是直接呼叫測的。基準（`benchmarks/gui_*.py`）CI 仍不設門檻。
 - **把 Python 建的 widget 放進分頁列在結束時崩潰**：已查明觸發條件——分頁列按鈕上接了 Python callable、又有排隊中的 `deleteLater()`、而行程經 `os._exit` 離開；
   先把 deferred delete 沖掉就不會。機制（Qt 在行程結束時釋放那個 slot）是推論，沒有 C 堆疊可看。`_tab_close_icon.py` 沒有改回自訂按鈕。
-- 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」；`SO_SNDTIMEO` 的 POSIX 包法與經 TLS socket 的行為沒在這台機器上驗過。
+- 遠端桌面的輸入改成佇列送出後，`AC_remote_send_input` 回的 `{"sent": True}` 意思是「已排入」，不是「已送達」。
 - **首頁卡片取代側邊欄後的導覽偏好**（`DECIDE`）：`workspace/navigation_visible`、`navigation_width` 已不影響畫面，但仍在 `utils/config_sync/workspace_preferences.py`（`_DEFAULTS`、同步契約要求四個鍵齊全）與 `gui/workspace_settings.py` 中讀取、驗證、同步並原樣存回，以免舊版機器收到缺鍵的設定。待維護者決定是否從同步契約移除（需處理與舊版互通），或改作首頁用途。
 - **首頁卡片未在真實桌面審閱**（`WIP`，桌面驗收）：只看過 offscreen 截圖（1280×800 與 700 寬、深淺主題）；高 DPI、日文／中文長標題的換行與鍵盤 Tab 順序未在真實螢幕確認。（「啟動時標題字階未套用」已於 U-20261206-02 修復並以 offscreen 測試驗證。）
 - 沒在 macOS／Linux 上看過新的關閉鈕、捲動與重設樣式；沒在真的多螢幕桌面試過視窗位置還原；PyBreeze 沒有對這一版跑過；各語系新增的字串（日文、簡體中文）沒有母語者看過。
@@ -142,7 +142,6 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
   限於可辨識的絕對路徑、已存在的相對路徑及 `file:` URL；保留原字串，不代表能限制應用程式自行解讀的路徑或尚不存在的相對路徑。
   自由格式物件的已知路徑鍵已納入（U-20261121-06：DAG 節點 `action_file`、suite 案例 `data.path`、斷言 spec 的 `template_path`／`path`）；
   仍管不到執行動作清單的工具、`ac_launch_process`／`ac_shell` 的 `argv`／`command`（刻意不管）與沒標註的外掛工具。
-  檔案 symlink 的跳脫在這台機器上建不出來（只跑了目錄 junction）；POSIX 的 `:` 分隔與 `~` 沒在 Linux／macOS 跑。
 - **USB passthrough 實機驗收**：仍須對真的舊版 host、WebRTC 通道與 USB 裝置驗證長時間 transfer、
   裝置逾時、通道 ERROR、晚到回覆與重新連線。現有 fake channel／backend 測試不能代替這項驗收。
 - **遠端桌面的擁有者模型**：主機的 Stop 會停任何擁有者開的 host（刻意的）；Quick Connect 被取代時的提示與不多跳警告只用假的 viewer／host 測過（U-20261126-40），沒對真的 viewer 看過。

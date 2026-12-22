@@ -19,9 +19,7 @@ from je_auto_control.utils.remote_desktop.file_transfer import (
     FileReceiver, FileSendResult, FileTransferError, ProgressCallback, default_download_dir, send_file,
 )
 from je_auto_control.utils.remote_desktop.host_id import validate_host_id
-from je_auto_control.utils.remote_desktop.input_send_queue import (
-    InputSendQueue, set_send_timeout,
-)
+from je_auto_control.utils.remote_desktop.input_send_queue import InputSendQueue
 from je_auto_control.utils.remote_desktop.protocol import (
     AuthenticationError, MessageType, ProtocolError,
 )
@@ -260,7 +258,7 @@ class RemoteDesktopViewer:
         """Give this connection its input writer; bound its blocking writes."""
         sock = getattr(channel, "sock", None)
         if sock is not None:
-            set_send_timeout(sock, self.SEND_TIMEOUT_S)
+            channel.limit_sends(self.SEND_TIMEOUT_S)
 
         def send(payload: bytes) -> None:
             channel.send_typed(MessageType.INPUT, payload)

@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-04 | 2026-12-22 | A viewer's send limit holds over TLS on Linux and macOS | #done #remote-desktop #tls #fix | [2026-12](2026-12.md) |
 | U-20261222-03 | 2026-12-22 | X11 on a real server: hotkeys, layouts, any character, shallow visuals | #done #linux #x11 #fix | [2026-12](2026-12.md) |
 | U-20261222-02 | 2026-12-22 | Windows ARM64 installs cryptography: the last wheel marker is gone | #done #windows #arm64 #dependencies | [2026-12](2026-12.md) |
 | U-20261222-01 | 2026-12-22 | Hardware H.264 encoding works with aiortc 1.18 | #incident #fix #remote-desktop #dependencies | [2026-12](2026-12.md) |

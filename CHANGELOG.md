@@ -5,6 +5,9 @@
 - Hardware H.264 encoding for the WebRTC host works with aiortc 1.18, which passes the target bit rate
   with each frame instead of keeping it on the encoder. With 1.18.0 every frame raised `TypeError` once
   a hardware codec was switched on. Earlier aiortc releases work as before.
+- A remote-desktop viewer on Linux or macOS no longer waits for ever, over TLS, on a host that stopped
+  reading: its 10 s send limit had no effect there, so sending a file or the clipboard could hang. A
+  write that fails now also closes the connection, since half a message is already on the wire.
 - X11 hotkeys register again. Since 1.2.9 every hotkey was refused on a real X server, and its first
   grab stayed held: the check for a refused grab called a method python-Xlib does not have there.
 - `write` types the right characters on every X11 keyboard layout. It assumed a US keyboard, so German

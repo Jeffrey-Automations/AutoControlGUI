@@ -27,8 +27,8 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 
 | 指標 | 數值 |
 | --- | ---: |
-| Python 模組總數（含周邊子專案） | 1,677 |
-| 程式碼總行數 | 264,927 |
+| Python 模組總數（含周邊子專案） | 1,678 |
+| 程式碼總行數 | 265,041 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -543,14 +543,14 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.10 遠端桌面與 USB
 
-> 6 個套件、約 33,940 行。
+> 6 個套件、約 34,054 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/admin/` | 505 | 多主機管理主控台：平行輪詢 N 個 AutoControl REST 端點 |
 | `utils/config_sync/` | 8,669 | 持久化設定與條件交易：`contract.py` 管理有限 JSON 與協定例外；`store.py` 以 SQLite 原子比較版本／記錄重送收據；`routes.py` 提供第二版 HTTP 與明確盲寫相容；`commands.py` 共用 AC／MCP／Builder；`client.py` 條件提交，另有因果模型、peer ledger 與本機 SQLite outbox；第三版 /causal 交易已接上確認／退休／回收與刪除憑證；client／outbox 已接上原請求重送、有界 CAS 重合併及原子快照確認；持久化控制、原子本機 full-resync／舊待送退役與歷史收據已接上。本機資產工具另提供 manifest、整版雜湊驗證與不可變目錄發布；七種來源 adapters 保存可攜因果 profiles；workspace INI 與 GUI 共用偏好正規化。來源／outbox 與原子 full-resync 基準已由 SyncWorkspace 協調；引用資產以不可變分塊／完整 hash 收據、具驗證 HTTP 與完整 profile 串流發布接上；Sync UI 仍屬 C3。 |
 | `utils/device_matrix/` | 236 | 行動裝置矩陣：同一 action list 於多台裝置平行執行 |
-| `utils/remote_desktop/` | 17,956 | **遠端桌面子系統**：TCP／WebSocket／WebRTC 三條傳輸路徑、主機與檢視端、訊令伺服器、TURN／中繼、多檢視者、錄影、信任清單、TOTP、稽核鏈；私有選用功能模組保留整組匯入結果。 |
+| `utils/remote_desktop/` | 18,070 | **遠端桌面子系統**：TCP／WebSocket／WebRTC 三條傳輸路徑、主機與檢視端、訊令伺服器、TURN／中繼、多檢視者、錄影、信任清單、TOTP、稽核鏈；私有選用功能模組保留整組匯入結果。 |
 | `utils/usb/` | 5,558 | 跨平台 USB 列舉／熱插拔／裝置直通（WinUSB、IOKit、libusb 後端 + ACL + WebRTC DataChannel 通道） |
 | `utils/usbip/` | 1,016 | USB/IP 線路協定主機端（協定封包、TCP 伺服器、libusb URB 後端） |
 
@@ -841,7 +841,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `rate_limit.py` | 48 | 工具呼叫的 token bucket 限流。 |
 | `__main__.py` | 126 | `je_auto_control_mcp` console script 進入點。 |
 
-#### `utils/remote_desktop/`（17,956 行／79 檔）
+#### `utils/remote_desktop/`（18,070 行／80 檔）
 
 三條傳輸路徑並存：**TCP**（JPEG 影格）、**WebSocket**（同協定換傳輸）、**WebRTC**（aiortc 視訊 + DataChannel）。
 `_export_bindings.py` 保存產生的來源對照；`_optional/` 分別管理 WebRTC、錄影、多檢視者、
@@ -857,7 +857,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `webrtc_peer_cleanup.py` | 168 | 逐項清理 host／viewer 的原始資源，保留失敗項目並等候影格任務結束。 |
 | `host.py` | 590 | TCP 主機：生命週期、token／分享碼／TOTP 驗證、音訊與剪貼簿廣播、檔案推送、單次 token。 |
 | `host_admission.py` | 341 | TCP 主機的連線准入：驗證中連線的上限與認證期限。`ConnectionAdmissionMixin`（接受迴圈、每連線握手執行緒、TLS 包裝）與 `PendingAdmission`；驗證中的連線（`max_pending_handshakes`，預設 8，超過在 accept 時拒絕）在 `auth_timeout`（預設 10 秒，最多 60）內要完成 TLS、WebSocket 升級與挑戰回應，身分驗證通過後才占用 `max_clients` 名額。 |
-| `viewer.py` | 749 | TCP 檢視端。 |
+| `viewer.py` | 747 | TCP 檢視端。 |
 | `host_service.py` | 628 | 無頭 WebRTC 主機執行器 + 多平台服務安裝器。 |
 | `host_client.py` | 610 | TCP 主機的每連線處理器：一個檢視端一個實例,擁有它的認證交換、sender／audio／receiver 三條執行緒,以及入站訊息的路由表。 |
 | `registry.py` | 601 | `AC_remote_*` 指令使用的行程級單例。 |
@@ -867,7 +867,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `audit_log.py` | 417 | SQLite 雜湊鏈稽核記錄。 |
 | `host_capture.py` | 358 | TCP 主機的影格與游標產生：螢幕列舉、監視器索引轉擷取區域、預設 JPEG／游標 provider,以及 `FrameProductionMixin`（游標輪詢、擷取迴圈、上線編碼、差分編碼的 backlog 與限速的關鍵影格要求）。 |
 | `delta_frames.py` | 146 | 差分編碼（H.264／HEVC）TCP 串流的關鍵影格感知傳送：共用 8 個封包的 `DeltaFrameHistory`、每個檢視端的 `DeltaFrameGate`（丟過影格就等到下一個關鍵影格）與整個主機每秒最多一次的 `KeyframeRequests`。 |
-| `ws_protocol.py` | 332 | 最小 RFC 6455 WebSocket 框架與握手。 |
+| `ws_protocol.py` | 341 | 最小 RFC 6455 WebSocket 框架與握手。 |
 | `file_transfer.py` | 506 | 分塊檔案傳輸。 |
 | `relay.py` | 378 | NAT 穿透失敗時的 TCP 中繼。 |
 | `fingerprint.py` | 269 | TOFU 主機指紋驗證。 |
@@ -901,7 +901,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `file_receipts.py` | 29 | Immutable local publication receipts keep received bytes distinct from later edits to their target path. |
 | `clipboard_delivery.py` | 62 | Deliver clipboard data under its captured local authority and concrete connection owner. Once-bound ClipboardReceiver weakly pins the origin; queued deliveries keep the concrete peer alive without a registration self-cycle. |
 | `file_sync.py` | 388 | 內容摘要鏡像、固定接收收據、離線重試、停止工作擁有權與不可變交接基準。 |
-| `transport.py` | 141 | 可插拔的型別化訊息傳輸。 |
+| `bounded_writer.py` | 88 | Bound a socket's blocking writes, over TLS as well, without touching its receive side. |
+| `transport.py` | 159 | 可插拔的型別化訊息傳輸。 |
 | `host_access.py` | 112 | TCP 主機的檢視端核准與存取控制：`PendingViewer`、權限字串、分享碼的 TOTP 候選值、IP 白名單。`host` 與 `host_client` 共用,所以獨立成模組。 |
 | `protocol.py` | 99 | 長度前綴的 TCP 框架。 |
 | `resume_tokens.py` / `session_quality_cache.py` / `rate_limit.py` | 94 / 85 / 84 | 快速重連 token、每 session 品質快取、檢視端限流。 |
@@ -1671,7 +1672,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | --- | ---: | ---: |
 | `gui/` | 172 | 47,065 |
 | `utils/mcp_server/` | 64 | 22,849 |
-| `utils/remote_desktop/` | 79 | 17,956 |
+| `utils/remote_desktop/` | 80 | 18,070 |
 | `utils/executor/` | 17 | 11,288 |
 | `utils/usb/` | 22 | 5,558 |
 | `je_auto_control/`（頂層 3 檔） | 5 | 5,267 |
@@ -1690,7 +1691,7 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
 | 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,114 | 122,672 |
-| **總計** | **1,663** | **264,024** |
+| **總計** | **1,664** | **264,138** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

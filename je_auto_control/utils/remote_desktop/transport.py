@@ -10,6 +10,7 @@ import socket
 import threading
 from typing import Optional, Tuple
 
+from je_auto_control.utils.remote_desktop.bounded_writer import BoundedWriter
 from je_auto_control.utils.remote_desktop.protocol import (
     HEADER_SIZE, MessageType, ProtocolError,
     decode_frame_header, encode_frame, read_message,
@@ -27,6 +28,20 @@ _CLOSE_FRAME_TIMEOUT_S = 0.5
 
 class MessageChannel:
     """Abstract bidirectional typed-message endpoint."""
+
+    _sock: socket.socket
+    _send_lock: threading.Lock
+    _writer: Optional[BoundedWriter] = None
+
+    def limit_sends(self, seconds: float) -> None:
+        """End the connection when the peer takes no data for ``seconds``; reads stay unlimited."""
+        with self._send_lock:
+            if self._writer is None:
+                self._writer = BoundedWriter(self._sock, seconds)
+
+    def _stop_writer(self) -> None:
+        if self._writer is not None:
+            self._writer.stop()
 
     def send_typed(self, message_type: MessageType, payload: bytes) -> None:
         raise NotImplementedError
@@ -51,7 +66,7 @@ class TcpMessageChannel(MessageChannel):
     def send_typed(self, message_type: MessageType, payload: bytes) -> None:
         data = encode_frame(message_type, payload)
         with self._send_lock:
-            self._sock.sendall(data)
+            (self._writer or self._sock).sendall(data)
 
     def read_typed(self) -> Tuple[MessageType, bytes]:
         return read_message(self._sock)
@@ -60,6 +75,7 @@ class TcpMessageChannel(MessageChannel):
         self._sock.settimeout(timeout)
 
     def close(self) -> None:
+        self._stop_writer()
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -91,13 +107,14 @@ class WsMessageChannel(MessageChannel):
     def send_typed(self, message_type: MessageType, payload: bytes) -> None:
         data = encode_frame(message_type, payload)
         with self._send_lock:
-            ws_send_binary(self._sock, data, mask=self._mask)
+            ws_send_binary(self._writer or self._sock, data, mask=self._mask)
 
     def read_typed(self) -> Tuple[MessageType, bytes]:
         # A client (masking) channel reads unmasked server frames and vice versa.
         ws_payload = ws_recv_message(self._sock, mask=self._mask,
                                      expect_masked=not self._mask,
-                                     send_lock=self._send_lock)
+                                     send_lock=self._send_lock,
+                                     writer=self._writer)
         if len(ws_payload) < HEADER_SIZE:
             raise ProtocolError("WS payload too short to contain typed header")
         msg_type, length = decode_frame_header(ws_payload[:HEADER_SIZE])
@@ -119,6 +136,7 @@ class WsMessageChannel(MessageChannel):
         that stopped reading it waited as long as that peer liked -- which is
         how long the host's ``stop()`` then took.
         """
+        self._stop_writer()
         if self._send_lock.acquire(blocking=False):
             try:
                 self._sock.settimeout(_CLOSE_FRAME_TIMEOUT_S)
