@@ -1462,6 +1462,7 @@ EXPORTS: dict[str, ExportBinding] = {
     'wait_for_unlock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_unlock'),
     'BackgroundDesktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktop'),
     'BackgroundDesktopError': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopError'),
+    'BackgroundDesktopBusy': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopBusy'),
     'BackgroundDesktopTimeout': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopTimeout'),
     'background_capture': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_capture'),
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),

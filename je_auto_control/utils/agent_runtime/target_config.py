@@ -6,7 +6,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
 
 from je_auto_control.utils.agent_runtime.errors import AgentTaskError
@@ -25,7 +25,9 @@ def reviewed_tools(kind: str) -> frozenset[str]:
     from je_auto_control.utils.agent_runtime.fixture_commands import FIXTURE_COMMAND
     from je_auto_control.utils.agent_runtime.service_observation import SERVICE_TOOLS
     from je_auto_control.utils.agent_runtime.android_profile import ANDROID_PROFILE_TOOLS
-    kinds = {"files": FILE_TOOLS, "desktop": DESKTOP_TOOLS, "browser": BROWSER_ADAPTER_TOOLS,
+    from je_auto_control.utils.agent_runtime.background_desktop_profile import BACKGROUND_DESKTOP_TOOLS
+    kinds = {"background_desktop": BACKGROUND_DESKTOP_TOOLS,
+             "files": FILE_TOOLS, "desktop": DESKTOP_TOOLS, "browser": BROWSER_ADAPTER_TOOLS,
              "fixture": frozenset({FIXTURE_COMMAND}), "uia_fixture": frozenset(), "service": frozenset(SERVICE_TOOLS),
              "android": ANDROID_PROFILE_TOOLS}
     if kind not in kinds:
@@ -124,13 +126,9 @@ def _settings(kind: str, value: Mapping[str, Any]) -> dict[str, Any]:
     data = detached(value)
     if not isinstance(data, dict):
         raise AgentTaskError("target profile settings must be an object")
-    if kind == "android":
-        from je_auto_control.utils.agent_runtime.android_profile import android_settings
-        return android_settings(data)
-    if kind in {"fixture", "uia_fixture", "service"}:
-        from .service_deployment import service_settings
-        parsers = {"fixture": deployment_settings, "uia_fixture": deployment_settings, "service": service_settings}
-        return parsers[kind](data)
+    own = _own_settings(kind)
+    if own is not None:
+        return own(data)
     allowed = {"allowed_origins"} | ({"platform"} if kind == "desktop" else set())
     if kind == "browser":
         allowed |= {"helper_python", "semantic_fields"}
@@ -142,6 +140,20 @@ def _settings(kind: str, value: Mapping[str, Any]) -> dict[str, Any]:
     if kind == "browser":
         _browser_settings(data, value)
     return data
+
+
+def _own_settings(kind: str) -> Callable[[dict[str, Any]], dict[str, Any]] | None:
+    """The parser of a kind whose settings share nothing with the desktop's and the browser's."""
+    if kind == "android":
+        from je_auto_control.utils.agent_runtime.android_profile import android_settings
+        return android_settings
+    if kind == "background_desktop":
+        from je_auto_control.utils.agent_runtime.background_desktop_profile import background_desktop_settings
+        return background_desktop_settings
+    if kind == "service":
+        from .service_deployment import service_settings
+        return service_settings
+    return deployment_settings if kind in {"fixture", "uia_fixture"} else None
 
 
 def _browser_settings(data: dict[str, Any], value: Mapping[str, Any]) -> None:
@@ -172,9 +184,15 @@ def _check_resource_scope(kind: str, spec: AgentTaskSpec) -> None:
         raise AgentTaskError("file target profiles require explicit roots and no desktop applications")
     if kind == "desktop" and not spec.apps:
         raise AgentTaskError("desktop target profiles require explicit application names")
-    scoped = {"browser": _browser_resource_scope, "android": _android_resource_scope}.get(kind)
+    scoped = {"browser": _browser_resource_scope, "android": _android_resource_scope,
+              "background_desktop": _background_desktop_resource_scope}.get(kind)
     if scoped is not None:
         scoped(spec)
+
+
+def _background_desktop_resource_scope(spec: AgentTaskSpec) -> None:
+    if spec.apps:
+        raise AgentTaskError("background desktop profiles name their program in settings, not applications")
 
 
 def _android_resource_scope(spec: AgentTaskSpec) -> None:
@@ -219,6 +237,11 @@ def check_host_platform(profile: AgentTargetProfile) -> None:
     """Reject a resource configured for another OS/session before acquiring native input."""
     if profile.kind == "desktop" and profile.settings["platform"] != desktop_platform():
         raise AgentTaskError("target profile platform does not match this host session")
+    if profile.kind == "background_desktop":
+        from je_auto_control.utils.background_desktop.desktop import background_desktop_support
+        support = background_desktop_support()
+        if not support["available"]:
+            raise AgentTaskError(support["reason"])
     if profile.kind in {"fixture", "uia_fixture", "service"} and (sys.platform != "win32" or sys.maxsize <= 2**32):
         raise AgentTaskError("pinned target requires 64-bit Windows")
 

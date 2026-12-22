@@ -621,7 +621,8 @@ Several desktops at once
 
 Each session has its own desktop, its own thread and its own programs, so an
 action file can drive several at once: give each ``AC_parallel`` branch a
-session. Up to eight are open at a time in one process.
+session. Up to eight are open at a time in one process, and up to sixteen on the
+computer (``JE_AUTOCONTROL_BACKGROUND_DESKTOPS`` changes that).
 
 What one session does never holds up another: opening one leaves calls on the
 others free, and a program that stops answering costs only its own session. A
@@ -655,6 +656,15 @@ The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
 ``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
+
+Managed tasks
+-------------
+
+A managed agent task can have a hidden desktop of its own: its target profile
+(``"kind": "background_desktop"``) names the program, and the task gets the
+window commands above for that program alone. Tasks on different profiles run
+side by side, each in a process of its own, so a program that hangs stops
+nobody else. ``docs/AGENT_TASKS.md`` section 7 has the profile and its limits.
 
 MCP
 ---

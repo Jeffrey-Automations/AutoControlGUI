@@ -105,6 +105,9 @@ filmed, and the run is checked against the film, the controls and pictures of an
 [The background desktop chapter](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) explains that and
 which programs can be pictured.
 
+Several programs can run this way at once, each as a managed task on a hidden desktop of its own:
+see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop).
+
 ## Control AutoControl from another program
 
 Each of these listens on this computer only until you give it another address, and each asks for a token.

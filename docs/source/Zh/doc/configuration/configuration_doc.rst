@@ -315,3 +315,9 @@ OCR 與模型
    * - ``AUTOCONTROL_NO_FRAME_HOOK``
      - 未設定 / ``1``
      - 不從使用 GPU 繪圖的程式內部讀取畫面。
+   * - ``JE_AUTOCONTROL_BACKGROUND_DESKTOPS``
+     - ``16`` / ``1``-``64``
+     - 這台電腦同時最多開幾個背景桌面，所有程式合計。
+   * - ``JE_AUTOCONTROL_AGENT_WORKERS``
+     - ``4`` / ``1``-``32``
+     - 受管任務服務同時執行幾個任務。

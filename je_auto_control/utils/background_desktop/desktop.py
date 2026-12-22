@@ -25,12 +25,12 @@ import re
 import shutil
 import subprocess  # nosec B404  # reason: list2cmdline only, to quote an argv list for CreateProcessW
 import sys
-import tempfile
 import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from je_auto_control.utils.background_desktop._slots import MachineSlot, require_slot
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S, wait_for_window
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.exception.exceptions import AutoControlException
@@ -125,6 +125,7 @@ class BackgroundDesktop:
     _processes: Dict[int, Any]
     _closed: bool
     _woke_display: bool
+    _slot: MachineSlot
 
     def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
         """On Linux a session is an Xvfb display of its own (``XvfbDesktop``)."""
@@ -155,7 +156,12 @@ class BackgroundDesktop:
         self._chromium = ChromiumRoutes()
         self._closed = self._woke_display = False
         self._handle = self._parker = None
-        self._open_place()
+        self._slot = require_slot()
+        try:
+            self._open_place()
+        except BaseException:
+            self._slot.release()
+            raise
         autocontrol_logger.info("background desktop %s opened (%s)", self.name, mode)
         if wake_display and self._parker is not None:
             self._wake_if_dark()
@@ -346,7 +352,8 @@ class BackgroundDesktop:
         Without a profile of its own a Chromium browser hands the request to the one the user already
         has open, which then opens it in a window on the user's screen, and the launched process exits.
         """
-        folder = tempfile.mkdtemp(prefix="autocontrol-chromium-")
+        from je_auto_control.utils.background_desktop._profiles import new_profile
+        folder = new_profile()
         with self._lock:
             self._profiles.append(folder)
         return folder
@@ -528,6 +535,7 @@ class BackgroundDesktop:
         for step in (self._stop_parker, self._inside.close, self._release_layers, self._release_programs,
                      self._remove_profiles):
             self._take_step(step)
+        self._slot.release()
         if ended:
             self._release_place()
         else:

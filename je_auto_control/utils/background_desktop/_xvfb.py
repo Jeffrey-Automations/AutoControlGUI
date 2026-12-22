@@ -8,7 +8,8 @@ memory, so GPU-drawn applications have pictures too: the Windows off-screen mode
 
 The display only accepts clients holding a random cookie, written to a file only the user can read, so
 no other program on the machine can see it or type into it. Every program is started in a process group
-of its own, and closing the session ends those groups and the server.
+of its own, and closing the session ends those groups and the server; if this process dies first,
+:mod:`._guardian` does.
 """
 import os
 import secrets
@@ -22,6 +23,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from je_auto_control.utils.background_desktop._guardian import Guardian
+from je_auto_control.utils.background_desktop._slots import require_slot
 from je_auto_control.utils.background_desktop._x11_names import xauthority_entries
 from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop, _chord_parts, _checked_name, _clean_argv,
@@ -118,16 +121,20 @@ class XvfbDesktop(BackgroundDesktop):
         self._processes: Dict[int, Any] = {}
         self._profiles: List[str] = []
         self._closed = self._woke_display = False
+        self._slot = require_slot()
         self._folder = tempfile.mkdtemp(prefix="autocontrol-xvfb-")
         self._authority = os.path.join(self._folder, "Xauthority")
         self._display: Any = None
         self._keyboard: Any = None
+        self._guardian = Guardian()
+        self._guardian.folder(self._folder)
         cookie = secrets.token_bytes(_COOKIE_BYTES)
         try:
             descriptor = os.open(self._authority, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(xauthority_entries(0, cookie))     # rewritten once the display number is known
             self._server, self.number = _start_server(self._authority)
+            self._guardian.started(self._server.pid)
             with open(self._authority, "wb") as handle:
                 handle.write(xauthority_entries(self.number, cookie))
             self._thread = DesktopThread(self._connect, self.name, self._disconnect)
@@ -189,6 +196,7 @@ class XvfbDesktop(BackgroundDesktop):
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as error:
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r}: {error}") from error
+        self._guardian.started(process.pid)
         with self._lock:
             self._processes[process.pid] = process
         return {"pid": process.pid, "argv": cleaned, "desktop": self.name, "mode": self.mode}
@@ -361,6 +369,7 @@ class XvfbDesktop(BackgroundDesktop):
             launched = list(self._processes.values())
         for process in launched:
             _end_group(process)
+            self._guardian.ended(process.pid)
         self._thread.stop()                             # a call held in the display returns once it is gone
         self._release()
         autocontrol_logger.info("background desktop %s closed", self.name)
@@ -372,3 +381,10 @@ class XvfbDesktop(BackgroundDesktop):
             _end_group(server)
         self._remove_profiles()
         shutil.rmtree(self._folder, ignore_errors=True)
+        self._guardian.close()
+        self._slot.release()
+
+    def _chromium_profile(self) -> str:
+        folder = super()._chromium_profile()
+        self._guardian.folder(folder)
+        return folder

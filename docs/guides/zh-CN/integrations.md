@@ -97,6 +97,9 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 `"via": "api"` 会改用 API 密钥。得到满意的运行结果后，可以把它记录下来，之后不需要模型就能重复运行。
 [后台桌面章节](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)说明做法，以及哪些程序可以截图。
 
+也可以同时运行好几个程序，每个都是一个受管任务，各自在自己的隐藏桌面上：
+见 [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop)。
+
 ## 从其他程序控制 AutoControl
 
 以下每一种默认都只接受这台电脑的连接，除非你指定其他地址；而且每一种都需要令牌。

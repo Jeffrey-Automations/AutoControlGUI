@@ -202,6 +202,8 @@ python -m examples.capabilities             # 在原始碼資料夾中執行
 | 變數 | 預設值 | 說明 |
 |---|---|---|
 | `AUTOCONTROL_NO_FRAME_HOOK` | 未設定 | `1`：不從使用 GPU 繪圖的程式內部讀取畫面。 |
+| `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` | `16` | 這台電腦同時最多開幾個背景桌面（`1`–`64`）。 |
+| `JE_AUTOCONTROL_AGENT_WORKERS` | `4` | 受管任務服務同時執行幾個任務（`1`–`32`）。 |
 
 ### 多台電腦共用的設定
 

@@ -32,6 +32,7 @@ from je_auto_control.utils.agent_runtime.evidence_handoff import OPERATIONS as H
 from je_auto_control.utils.agent_runtime.trigger_config import KINDS as TRIGGER_KINDS
 from je_auto_control.utils.agent_runtime.target_profiles import OPERATIONS as TARGET_OPERATIONS
 from je_auto_control.utils.agent_runtime.target_config import AgentTargetProfile
+from je_auto_control.utils.agent_runtime.background_desktop_profile import BACKGROUND_DESKTOP_TOOLS
 from je_auto_control.utils.agent_runtime.browser_commands import (
     BROWSER_CORE_TOOLS, BROWSER_ADAPTER_TOOLS, BROWSER_ELEMENT_TOOLS,
 )
@@ -255,6 +256,7 @@ class AgentTasksTab(TranslatableMixin, QWidget):
                 ("agent_browser_example", self._browser_example),
                 ("agent_browser_completion_example", self._browser_completion_example),
                 ("agent_browser_files_example", self._browser_files_example),
+                ("agent_background_desktop_example", self._background_desktop_example),
                 ("agent_target_list", partial(self._dispatch, "targets", {})),
                 ("agent_readiness", partial(self._dispatch, "readiness", {})),
                 ("agent_submit", self._submit), ("agent_refresh", partial(self._dispatch, "list")),
@@ -351,6 +353,13 @@ class AgentTasksTab(TranslatableMixin, QWidget):
             "files": [{"name": "report.bin", "selector": "#download"}]}, ensure_ascii=False, indent=2))
         self._action.setPlainText(json.dumps({"tool": "AC_browser_upload", "arguments": {
             "selector": "input[type=file]", "path": str(Path(root) / "upload.bin"), "sha256": ""}}, indent=2))
+        self._pages.setCurrentIndex(self._page_keys.index("agent_page_targets"))
+
+    def _background_desktop_example(self) -> None:
+        profile = AgentTargetProfile(name="reviewed-program", kind="background_desktop",
+                                     allowed_tools=tuple(sorted(BACKGROUND_DESKTOP_TOOLS)),
+                                     settings={"program": [str(Path.cwd() / "program")], "window": "title"})
+        self._target_request.setPlainText(json.dumps(profile.to_dict(), ensure_ascii=False, indent=2))
         self._pages.setCurrentIndex(self._page_keys.index("agent_page_targets"))
 
     def _clear_observation(self, _task_id: str = "") -> None:

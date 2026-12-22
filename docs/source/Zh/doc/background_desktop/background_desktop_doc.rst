@@ -396,7 +396,8 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
 ----------------
 
 每個 session 有自己的桌面、自己的執行緒和自己的程式，所以一個動作檔可以同時操作好幾個：讓 ``AC_parallel`` 的
-每個分支各用一個 session。一個行程最多同時開八個。
+每個分支各用一個 session。一個行程最多同時開八個，
+整台電腦最多十六個（可用 ``JE_AUTOCONTROL_BACKGROUND_DESKTOPS`` 更改）。
 
 一個 session 做什麼都不會拖住別的：開啟某一個時，其他 session 的呼叫照常進行；程式停止回應時，只影響它自己的
 session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout``\ （既是 ``BackgroundDesktopError``，
@@ -423,6 +424,13 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_windows``、
 ``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
+
+受管任務
+--------
+
+受管任務可以有自己的隱藏桌面：由目標設定檔（ ``"kind": "background_desktop"`` ）指定程式，
+任務只拿得到操作這個程式的視窗指令。不同設定檔的任務可以同時執行，各在自己的行程裡，
+所以一個程式卡死不會影響其他任務。設定檔寫法與限制見 ``docs/AGENT_TASKS.md`` 第 7 節。
 
 MCP
 ---

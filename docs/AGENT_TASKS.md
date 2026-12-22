@@ -117,8 +117,29 @@ All four workflows also accept `"backend": "background"`, which compiles strictl
 ## 7. Host target profiles (`manage_agent_target`)
 
 Host administrators (`manage_hosts`) register immutable target profiles (`register` / `get` / `disable` / `enable` / `probe`):
-- **Supported kinds:** `desktop`, `file`, `browser` (delegates to `je_web_runner` SDK contract v1 with exact `allowed_origins` and optional `-I` `helper_python`), `android` (device-side helper via `HelperControlProvider`), plus internal `fixture`, `uia_fixture`, and `service` observation profiles.
+- **Supported kinds:** `desktop`, `file`, `browser` (delegates to `je_web_runner` SDK contract v1 with exact `allowed_origins` and optional `-I` `helper_python`), `android` (device-side helper via `HelperControlProvider`), `background_desktop` (one program on a hidden desktop of its own, see below), plus internal `fixture`, `uia_fixture`, and `service` observation profiles.
 - Tasks pin the host profile digest and cannot widen its tools, apps, roots, or origins. Disabling a profile pauses active tasks and retires input.
+
+### Programs on hidden desktops (`background_desktop`)
+
+A task on such a profile opens a hidden desktop ([Windows, or Linux with Xvfb](source/Eng/doc/background_desktop/background_desktop_doc.rst)), starts the profile's program there and drives it with messages to its windows. Your pointer, keyboard and screen stay yours, so these tasks need no idle desktop and run side by side:
+
+```json
+{
+  "name": "invoice-editor",
+  "kind": "background_desktop",
+  "roots": ["C:/invoices"],
+  "allowed_tools": ["AC_background_desktop_type", "AC_background_desktop_key", "AC_background_desktop_wait"],
+  "settings": {"program": ["C:/tools/editor.exe", "C:/invoices/march.txt"], "window": "Editor"}
+}
+```
+
+- **Settings:** `program` (an argument list whose first entry is an absolute path; a task cannot change it), and optionally `working_directory`, `window` (text of the main window's title), `start_seconds` (20 by default, at most 300, and never past the task's `action_seconds`), `chromium` or `electron`. The desktop is always `hidden`; `offscreen` is not available to managed tasks.
+- **Tools:** `AC_background_desktop_windows`, `_capture`, `_controls`, `_click`, `_type`, `_key`, `_set_text`, `_invoke` and `_wait`, without `session`: they reach this program's windows and nothing else.
+- **Observations** hold the program's windows and controls in the pixels of its picture. Text inside fields is left out; grant `AC_background_desktop_controls` to a task that needs it. With `options.vision` they carry a picture, redacted like every other.
+- **Completion** is proven by files, results and artifacts as for any task: the controls and the picture have no revision and prove nothing by themselves.
+- **One task at a time per profile.** Register one profile for each program that should run beside the others. A service runs four tasks at once; `JE_AUTOCONTROL_AGENT_WORKERS` (1–32) changes that. At most 16 background desktops are open on the computer at once; `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` (1–64) changes that, and a task that finds no room stays queued.
+- **A program that hangs** ends its own task with `the program does not answer`; the others go on. Cancelling a task, disabling its profile, stopping the service or losing its process ends the program and everything it started. A task that had already acted does not start over in a new program: it asks for a person.
 
 ---
 

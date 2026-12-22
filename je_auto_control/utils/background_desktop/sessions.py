@@ -20,7 +20,7 @@ from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
-#: How many background desktops may be open at once.
+#: How many background desktops one process may keep open; :mod:`._slots` counts the whole machine's.
 MAX_SESSIONS = 8
 
 _sessions: Dict[str, BackgroundDesktop] = {}

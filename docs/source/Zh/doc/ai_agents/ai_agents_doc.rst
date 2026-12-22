@@ -110,7 +110,8 @@ MCP session 工具清單與探索
   不確定的效果絕不自動重播，須以 ``reconcile_agent_task`` 留下審查紀錄。
 * **主機目標設定檔（ ``manage_agent_target`` ）：** 由管理者註冊不可變的 ``desktop`` 、 ``file`` 、
   ``browser`` （委派 ``je_web_runner`` SDK 契約 v1、鎖定 ``allowed_origins`` 與可選 ``-I`` ``helper_python`` ）、
-  ``android`` （裝置端 helper）及內部觀測 profile（ ``fixture`` 、 ``uia_fixture`` 、 ``service`` ）。
+  ``android`` （裝置端 helper）、 ``background_desktop`` （一個程式在自己的隱藏桌面上，可多個同時執行，
+  見 :doc:`../background_desktop/background_desktop_doc` ）及內部觀測 profile（ ``fixture`` 、 ``uia_fixture`` 、 ``service`` ）。
 * **錄製技能與觸發器：** 完整審核的技能生命週期（ ``record`` → ``preview`` → ``validate`` →
   ``accept`` → ``run`` → ``repair`` ，含 ``review_execution`` 與 ``review_authorization`` ）以及
   具去重保護的 ``interval`` ／ ``cron`` ／ ``file`` ／ ``event`` 觸發器（ ``manage_agent_trigger`` ）。
