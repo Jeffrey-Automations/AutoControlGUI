@@ -12,6 +12,7 @@ from je_auto_control.utils.agent.agent_loop import AgentStep
 from je_auto_control.utils.agent.backends.base import (
     AgentBackendError, encode_screenshot_b64,
 )
+from je_auto_control.utils.claude_models import incomplete_reason
 
 
 def _final_answer(content: List[Any]) -> Dict[str, Any]:
@@ -23,13 +24,10 @@ def _final_answer(content: List[Any]) -> Dict[str, Any]:
     return {"stop": True, "message": "\n".join(text_parts).strip()}
 
 
-_TRUNCATION_STOP_REASONS = frozenset({"max_tokens", "refusal"})
-
-
 def _raise_if_truncated(response: Any) -> None:
     """Reject an incomplete turn instead of treating it as a final answer."""
-    stop_reason = _attr(response, "stop_reason")
-    if stop_reason in _TRUNCATION_STOP_REASONS:
+    stop_reason = incomplete_reason(response)
+    if stop_reason is not None:
         raise AgentBackendError(
             "anthropic computer-use response was incomplete "
             f"(stop_reason={stop_reason!r})",

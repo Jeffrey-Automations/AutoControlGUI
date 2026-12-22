@@ -25,6 +25,7 @@ from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
 from je_auto_control.utils.agent.computer_use import (
     result_to_dict, run_computer_use,
 )
+from je_auto_control.utils.claude_models import COMPUTER_USE_MODEL, MAX_REPLY_TOKENS
 
 
 def _t(key: str) -> str:
@@ -43,7 +44,7 @@ class ComputerUseTab(TranslatableMixin, QWidget):
         super().__init__(parent)
         self._tr_init()
         self._goal_input = QLineEdit()
-        self._model_input = QLineEdit("claude-opus-4-7")
+        self._model_input = QLineEdit(COMPUTER_USE_MODEL)
         self._max_steps = QSpinBox()
         self._max_steps.setRange(1, 200)
         self._max_steps.setValue(25)
@@ -51,8 +52,8 @@ class ComputerUseTab(TranslatableMixin, QWidget):
         self._wall_seconds.setRange(10, 3600)
         self._wall_seconds.setValue(300)
         self._max_tokens = QSpinBox()
-        self._max_tokens.setRange(64, 8192)
-        self._max_tokens.setValue(1024)
+        self._max_tokens.setRange(64, 16384)
+        self._max_tokens.setValue(MAX_REPLY_TOKENS)
         self._output = QTextEdit()
         self._output.setReadOnly(True)
         self._status = QLabel()
@@ -135,7 +136,7 @@ class ComputerUseTab(TranslatableMixin, QWidget):
             return
         params = {
             "goal": goal,
-            "model": self._model_input.text().strip() or "claude-opus-4-7",
+            "model": self._model_input.text().strip() or COMPUTER_USE_MODEL,
             "max_steps": int(self._max_steps.value()),
             "wall_seconds": float(self._wall_seconds.value()),
             "max_tokens": int(self._max_tokens.value()),

@@ -1,6 +1,7 @@
 """Common protocol shared by every LLM backend."""
 from typing import Optional
 
+from je_auto_control.utils.claude_models import MAX_REPLY_TOKENS
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
 
@@ -17,7 +18,7 @@ class LLMBackend:
     def complete(self, prompt: str,
                  system: Optional[str] = None,
                  model: Optional[str] = None,
-                 max_tokens: int = 2048) -> str:
+                 max_tokens: int = MAX_REPLY_TOKENS) -> str:
         """Return the model's text response for ``prompt``.
 
         Backends should return an empty string (not raise) on transient

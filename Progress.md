@@ -158,13 +158,23 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 
 ---
 
-## Computer use 的預設還是 beta 的 `computer_20251124`
+## Computer use：GA toolset 與工具版本還沒對真的 API 跑過
 
-`TODO` — 在 `claude-opus-5`（兩種形式都接受）上實測 GA toolset 後，把它設成所有模型的預設
+`TODO` — 付費 API 驗收，維護者暫緩
 
-驗收入口：`utils/agent/backends/anthropic_computer_use.py` 與 `_computer_toolset.py`。
-需驗證多呼叫回覆、toolset 名稱、截圖尺寸、座標換算與 zoom；未取得真實 API 證據前，
-其他模型的預設切換仍待完成。
+驗收入口：`utils/agent/backends/anthropic_computer_use.py`、`_computer_toolset.py` 與 `utils/claude_models.py`。
+各模型送的工具版本依官方文件（2026-12）決定，只用替身客戶端驗過請求形狀。
+需驗證多呼叫回覆、toolset 名稱、截圖尺寸、座標換算與 zoom。通過後，兩種形式都接受的模型
+（Opus 4.8／5、Sonnet 5、Fable 5／5.1）也改送 toolset。
+
+## 預設用哪個 Claude 模型
+
+`DECIDE` — 電腦操作預設 `claude-opus-5`；`AC_run_agent`、規劃器與視覺定位預設 `claude-opus-4-7`。兩者都還在服務。
+
+`claude-opus-5-6` 較新，單價也較低（輸入／輸出每百萬 token 4／20 美元，前兩者是 5／25），但要求帳號保留資料 30 天，
+零資料保留的帳號會被拒絕；思考不能關閉，每次回覆的用量也會不同。要換的話，改
+`utils/agent/backends/{anthropic,anthropic_computer_use}.py`、`utils/{llm,vision}/backends/anthropic_backend.py` 的預設，
+以及 `action_executor.py` 與 MCP `_handlers_operations.py` 中寫明的名稱。
 
 ---
 
@@ -591,6 +601,9 @@ F 還缺：
 `DECIDE` — GitHub 組織已由 `Integration-Automation` 改名為 `Jeffrey-Automations`（舊網址會轉址）。文件與套件資訊已更新；
 `utils/mcp_registry/registry.py` 的伺服器名稱 `io.github.integration-automation/autocontrol` 仍是舊的，因為登錄後改名會變成
 另一個項目。若尚未登錄，可直接改名。
+
+`DECIDE` — Codacy 還登記在 `Integration-Automation/AutoControlGUI`，它的 PR 清單停在 2026-11-03 的 #550，
+2026-12 的 PR 都沒有 Codacy 檢查。推測與組織改名有關；要由有權限的維護者在 Codacy 重新連接倉庫，或決定不再使用它。
 
 ## 一般開發規劃與相依問題
 

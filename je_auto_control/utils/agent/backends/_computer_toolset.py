@@ -24,15 +24,12 @@ from __future__ import annotations
 
 import io
 import math
-import re
 from typing import Any, Dict, List, Optional, Tuple
 
-TOOLSET_TYPE = "computer_toolset_20260801"
-TOOLSET_NAME = "computer"
+from je_auto_control.utils.claude_models import COMPUTER_TOOLSET, model_version
 
-#: Models that take computer use only as the toolset: ``computer_20251124``
-#: is a 400 on them.
-TOOLSET_ONLY_MODELS = frozenset({"claude-opus-5-5"})
+TOOLSET_TYPE = COMPUTER_TOOLSET
+TOOLSET_NAME = "computer"
 
 #: The toolset definition sent to the API; every member, ``zoom`` included,
 #: is enabled by default.
@@ -48,22 +45,15 @@ STANDARD_TIER = (1568, 1568)
 MAX_LONG_EDGE_PX, MAX_VISUAL_TOKENS = HIGH_RES_TIER
 PATCH_PX = 28
 
-#: "claude-<family>-<major>[-<minor>]", minor being one or two digits (a date
-#: suffix is eight), anywhere in the id so Bedrock / Vertex ids match too.
-_MODEL_VERSION = re.compile(
-    r"claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?![0-9])")  # NOSONAR python:S6353  # reason: \d also matches Unicode digits
-
 
 def image_tier(model: Optional[str]) -> Tuple[int, int]:
     """The image tier of ``model``: high-resolution from Claude 4.7 on, else standard.
 
     An id this cannot read gets the standard tier, whose limits every model accepts.
     """
-    match = _MODEL_VERSION.search(model or "")
-    if match is None:
-        return STANDARD_TIER
-    version = (int(match.group(1)), int(match.group(2) or 0))
-    return HIGH_RES_TIER if version >= (4, 7) else STANDARD_TIER
+    known = model_version(model)
+    return HIGH_RES_TIER if known is not None and known[1] >= (4, 7) else STANDARD_TIER
+
 
 _SKIPPED = "not run: an earlier action in this batch failed"
 

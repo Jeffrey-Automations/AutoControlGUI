@@ -18,12 +18,11 @@ from je_auto_control.utils.agent.agent_loop import (
 from je_auto_control.utils.agent.backends import (
     AgentBackendError, ComputerUseAgentBackend,
 )
+from je_auto_control.utils.claude_models import COMPUTER_USE_MODEL, MAX_REPLY_TOKENS
 
 
 _DEFAULT_MAX_STEPS = 25
 _DEFAULT_WALL_SECONDS = 300.0
-_DEFAULT_MAX_TOKENS = 1024
-_DEFAULT_MODEL = "claude-opus-4-7"
 
 
 def _resolve_display() -> tuple[int, int]:
@@ -46,8 +45,8 @@ def run_computer_use(goal: str,
                      display_number: Optional[int] = None,
                      max_steps: int = _DEFAULT_MAX_STEPS,
                      wall_seconds: float = _DEFAULT_WALL_SECONDS,
-                     model: str = _DEFAULT_MODEL,
-                     max_tokens: int = _DEFAULT_MAX_TOKENS,
+                     model: str = COMPUTER_USE_MODEL,
+                     max_tokens: int = MAX_REPLY_TOKENS,
                      api_key: Optional[str] = None,
                      client: Optional[Any] = None,
                      backend: Optional[ComputerUseAgentBackend] = None,

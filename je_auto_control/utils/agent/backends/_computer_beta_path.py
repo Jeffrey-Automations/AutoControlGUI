@@ -18,15 +18,16 @@ from je_auto_control.utils.agent.backends._computer_messages import (
 )
 from je_auto_control.utils.agent.backends._computer_toolset import unscale_decision
 from je_auto_control.utils.agent.backends.base import AgentBackendError
+from je_auto_control.utils.claude_models import COMPUTER_BETA_TOOL, COMPUTER_FIRST_TOOL
 
-_DEFAULT_TOOL_TYPE = "computer_20251124"
+_DEFAULT_TOOL_TYPE = COMPUTER_BETA_TOOL
 
 #: The beta each computer-use tool version is sent under. Every version is
 #: beta-only: posted through the plain ``messages.create`` without one, the
 #: API rejects the request, so the backend could never run.
 _TOOL_BETAS = {
-    "computer_20250124": "computer-use-2025-01-24",
-    "computer_20251124": "computer-use-2025-11-24",
+    COMPUTER_FIRST_TOOL: "computer-use-2025-01-24",
+    COMPUTER_BETA_TOOL: "computer-use-2025-11-24",
 }
 
 

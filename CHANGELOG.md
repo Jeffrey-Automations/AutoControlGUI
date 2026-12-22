@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Computer use sends each Claude model the tool version it accepts. Opus 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2,
+  Haiku 4.5 and Sonnet 4.5 were refused by the API.
+- `run_computer_use`, `AC_computer_use`, `ac_computer_use` and the Computer Use page use `claude-opus-5` unless told
+  otherwise, as documented; it was `claude-opus-4-7`.
+- `max_tokens` is 8192 by default for the Claude agents and the planner (it was 1024 and 2048), because newer models
+  spend part of it on thinking.
+- Finding by description raises `VLMRequestError` when Claude did not finish its reply, instead of "not found".
+- The cost estimate knows the Claude models up to Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2.
 - MCP over HTTP, revision 2026-07-28: closing the connection cancels the running `tools/call`. Earlier revisions
   still need `notifications/cancelled`.
 - The MCP server answers JSON-RPC batches.

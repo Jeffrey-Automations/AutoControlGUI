@@ -3,12 +3,14 @@
 Bridges Anthropic's computer-use tool to AutoControl's executor, in either of
 its two request shapes:
 
-* the beta ``computer_20251124`` tool (the default): one ``computer`` call per
-  turn with an ``action`` field (``screenshot`` / ``left_click`` / ...);
-* the GA ``computer_toolset_20260801`` (chosen automatically for models that
-  accept nothing else, such as ``claude-opus-5-5``): one call per member name,
-  possibly several per turn; see :mod:`._computer_toolset`.
+* the beta ``computer_20251124`` tool (``computer_20250124`` for the models
+  older than it): one ``computer`` call per turn with an ``action`` field
+  (``screenshot`` / ``left_click`` / ...);
+* the GA ``computer_toolset_20260801``: one call per member name, possibly
+  several per turn; see :mod:`._computer_toolset`.
 
+A model refuses the versions it was not made for, so the version follows the
+model (:func:`~je_auto_control.utils.claude_models.computer_tool_type`).
 Either way each action becomes the equivalent ``AC_*`` invocation.
 
 Layout. This module is the backend itself: construction, the conversation and
@@ -46,7 +48,7 @@ from je_auto_control.utils.agent.backends._computer_messages import (  # noqa: F
     _initial_user_content, _tool_result_content,
 )
 from je_auto_control.utils.agent.backends._computer_toolset import (
-    TOOLSET_ONLY_MODELS, TOOLSET_SCHEMA, TOOLSET_TYPE, ToolsetBatch,
+    TOOLSET_SCHEMA, TOOLSET_TYPE, ToolsetBatch,
     fitted_size, image_tier, resize_png,
 )
 from je_auto_control.utils.agent.backends._computer_toolset_path import ToolsetPath
@@ -54,9 +56,10 @@ from je_auto_control.utils.agent.backends.base import (
     REQUEST_TIMEOUT_S, AgentBackendError, build_default_system_prompt,
     compact_history, image_block, needs_compaction, summarise_steps,
 )
+from je_auto_control.utils.claude_models import COMPUTER_USE_MODEL, MAX_REPLY_TOKENS, computer_tool_type
 
 
-_DEFAULT_MODEL = "claude-opus-5"
+_DEFAULT_MODEL = COMPUTER_USE_MODEL
 
 
 class ComputerUseAgentBackend(BetaToolPath, ToolsetPath, AgentBackend):
@@ -77,19 +80,17 @@ class ComputerUseAgentBackend(BetaToolPath, ToolsetPath, AgentBackend):
                  model: str = _DEFAULT_MODEL,
                  tool_type: Optional[str] = None,
                  beta: Optional[str] = None,
-                 max_tokens: int = 1024,
+                 max_tokens: int = MAX_REPLY_TOKENS,
                  system_prompt_builder: Optional[Callable[[str], str]] = None,
                  ) -> None:
-        """``tool_type`` defaults to the toolset for models that take only
-        that (``claude-opus-5-5``) and to ``computer_20251124`` otherwise; the
+        """``tool_type`` defaults to the version ``model`` accepts; the
         display size still bounds every coordinate in toolset mode."""
         if display_width_px <= 0 or display_height_px <= 0:
             raise AgentBackendError(
                 "display_width_px / display_height_px must be positive",
             )
         self._display = (int(display_width_px), int(display_height_px))
-        tool_type = tool_type or (TOOLSET_TYPE if model in TOOLSET_ONLY_MODELS
-                                  else _DEFAULT_TOOL_TYPE)
+        tool_type = tool_type or computer_tool_type(model)
         self._batch: Optional[ToolsetBatch] = None
         self._scale = (1.0, 1.0)
         self._tier = image_tier(model)
