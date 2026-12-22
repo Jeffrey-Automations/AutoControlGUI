@@ -8,7 +8,9 @@ import os
 import shutil
 import struct
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -109,6 +111,35 @@ def test_a_program_on_the_sessions_own_display_is_seen_clicked_and_typed_into(tm
         server = session._server  # pylint: disable=protected-access  # reason: check the close ends it
     assert server.poll() is not None
     assert not os.path.exists(authority)
+
+
+def _typed_on_a_display_of_its_own(folder, number, together):
+    """Open a session, drive its program at the same time as the others drive theirs; what the program was sent."""
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    log = folder / f"events-{number}.log"
+    log.write_text("", encoding="utf-8")
+    with BackgroundDesktop() as session:
+        session.launch([sys.executable, str(folder / "target.py"), str(log)])
+        window = _poll(lambda: next((w for w in session.windows() if w["title"] == "ac-xvfb-test"), None))
+        assert window, session.windows()
+        together.wait(60)                                   # every session is open and has its window
+        for _ in range(5):
+            session.type_text(window["window"], "abcd"[number] * 4)
+            assert session.capture(window["window"]).image.getpixel((5, 5)) == (0xE0, 0x10, 0x20)
+        session.press_key(window["window"], "ctrl+s")
+        _poll(lambda: "ctrl+s" in log.read_text(encoding="utf-8"))
+        assert len(session.windows()) == 1                  # no other session's program
+    return log.read_text(encoding="utf-8").split()
+
+
+@pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
+def test_sessions_at_once_each_see_and_drive_their_own_program(tmp_path):
+    pytest.importorskip("Xlib")
+    (tmp_path / "target.py").write_text(_TARGET, encoding="utf-8")
+    together = threading.Barrier(4)
+    with ThreadPoolExecutor(4) as pool:
+        sent = list(pool.map(lambda number: _typed_on_a_display_of_its_own(tmp_path, number, together), range(4)))
+    assert sent == [[letter] * 20 + ["ctrl+s"] for letter in "abcd"]
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")

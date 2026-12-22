@@ -39,7 +39,7 @@ comtypes 來自專案環境以外的隔離目錄）；部署 pin 只核對自己
 
 - 兩個 `offscreen` session 的程式互搶前景時，前景是否回到使用者的視窗（目前只用替身重現過錯誤）。
 - 使用者正在使用電腦時，四個受管任務同時在隱藏桌面上完成。沒有人操作時已驗過：一個程式卡死，另外三個照常完成（U-20261222-26）。
-- 多個 GPU 程式、多個 Chromium、Linux 上多個 Xvfb 同時跑的表現。
+- Linux 上四個 Xvfb 同時跑：測試已寫好（`test_background_desktop_linux.py`），等 CI 的 Linux 工作第一次跑過。
 
 ### 桌面行為驗收
 
