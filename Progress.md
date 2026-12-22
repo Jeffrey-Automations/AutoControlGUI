@@ -206,15 +206,6 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 Antigravity CLI（`agy -p`，U-20261205-04）（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai|google` 跑
 `test_background_regression.py` 的實機案例）。還沒跑過的是 `"via": "api"` 的 Anthropic／OpenAI API 後端。
 
-## 背景回歸：WaywardCrown 地圖的按鍵要在遊戲裡再確認
-
-`TODO` — 2026-12-05 playtest 發現的其他缺口已處理（U-20261205-03、-05、-06）
-
-playtest 說地圖的按鍵（Space、F1、1-3）沒有反應。U-20261205-06 在小的 Qt 程式上實測，Qt 的視窗快捷鍵與
-`keyPressEvent` 對投遞的按鍵都有反應（隱藏桌面與螢幕外、全螢幕、無框、另一個視窗關閉後），按鍵也沒被當成自動重複，
-所以原因不在 Qt 收按鍵的方式。下一步要對遊戲本身確認按鍵落在哪裡：playtest 的 `SeenDesktop._keyboard` 選的視窗，
-以及遊戲當時的焦點元件是不是 `GameWidget` 底下的（WaywardCrown `tools/agent_playtest/seen_desktop.py`）。
-
 ---
 
 ## libei 半開交握的原生資源回收尚待驗證
@@ -622,7 +613,6 @@ F 還缺：
 `TODO` — 2026-12-22 使用者要求接續規劃；設計、量測、完成條件見 [規劃文件](docs/superpowers/plans/2026-12-22-parallel-background-desktops-and-program-state.md)。
 目標：使用者照常用電腦時，多個任務各自在隱藏桌面上操作程式，並以程式的實際狀態確認完成。
 
-6. `TODO` **第一個真實程式**：WaywardCrown（2026-12-22 決定），順便回答上方「地圖的按鍵」那一項。
 7. `TODO` **批次與總覽**：對一批資料限量並行的命令；GUI 分頁目前只管一個 session。
 9. `TODO` **不配合的程式**：以資料描述位置的唯讀記憶體 probe（2026-12-22 決定要做）。還沒有指定程式，先以自有測試程式驗證；
    沒有序號的資料仍不能用來確認完成。

@@ -13,7 +13,7 @@ def test_shutdown_cancels_model_initialization_before_any_lease_or_display_page(
     entered = threading.Event()
 
     class WaitingModel:
-        def __init__(self, _spec):
+        def __init__(self, _spec, _steps):
             operation = current_operation()
             entered.set()
             while not threading.Event().wait(0.01):
