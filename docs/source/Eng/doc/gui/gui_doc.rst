@@ -78,3 +78,12 @@ Ctrl+Shift+D       Show or hide the execution details
 
 While a remote screen has the keyboard, all keys go to the remote computer,
 these included.
+
+Opening it from your own program
+================================
+
+``start_autocontrol_gui()`` returns when the window is closed. While it is open,
+Python's cyclic garbage collection runs on the window's thread instead of on
+whichever thread happens to allocate, because Qt objects may only be destroyed
+there. ``gc.isenabled()`` is therefore ``False`` meanwhile. ``gc.collect()``
+works as usual, and the normal behaviour returns when the window closes.

@@ -1,6 +1,6 @@
-==================================
-New Features (2026-06) — QA Layer
-==================================
+===================================
+Tests: checks, data and flaky cases
+===================================
 
 Nine additions that turn AutoControl's automation primitives into a
 full **test framework**: assert screen state, drive scripts from data,
@@ -151,7 +151,7 @@ addressable as ``${row.column}``::
         "source": {"kind": "csv", "path": "users.csv"},
         "as": "row",
         "body": [
-            ["AC_type_keyboard", {"keys": "${row.username}"}],
+            ["AC_write", {"write_string": "${row.username}"}],
             ["AC_assert_text", {"text": "${row.expected}"}]
         ]
     }]
@@ -226,8 +226,8 @@ to one scored case per row::
 
     spec = {
         "name": "Login",
-        "setup":    [["AC_focus_window", {"title": "MyApp"}]],
-        "teardown": [["AC_close_window", {"title": "MyApp"}]],
+        "setup":    [["AC_focus_window", {"title_substring": "MyApp"}]],
+        "teardown": [["AC_close_window", {"title_substring": "MyApp"}]],
         "cases": [
             {"name": "valid login", "tags": ["smoke"],
              "actions": [["AC_assert_text", {"text": "Welcome"}]]},

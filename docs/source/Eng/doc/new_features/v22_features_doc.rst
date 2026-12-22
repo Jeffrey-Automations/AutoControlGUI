@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Set-of-Marks Overlay
-==================================================
+============================
+Numbered marks on the screen
+============================
 
 Modern GUI agents ground far more reliably when shown a screenshot with
 **numbered boxes** over the interactable elements plus an ``id -> bbox``

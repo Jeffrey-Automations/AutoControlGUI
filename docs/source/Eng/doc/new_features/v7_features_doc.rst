@@ -1,6 +1,6 @@
-==============================================
-New Features (2026-06-19) — Native UI Control
-==============================================
+=====================
+Read and set controls
+=====================
 
 Object-level desktop automation: read and drive native controls through
 the OS accessibility API instead of clicking pixels or OCR-ing text. This

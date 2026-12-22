@@ -10,10 +10,6 @@ Nothing here is required. With no variable set, AutoControl picks the platform
 backend by itself, servers bind ``127.0.0.1``, and every opt-in feature
 (signature enforcement, RBAC, USB passthrough, tool-path roots) is off.
 
-``test/unit_test/headless/test_modernization_examples.py`` compares this page
-with the code: a variable the package reads and this page does not name fails
-CI, in both languages.
-
 .. contents::
    :local:
    :depth: 1
@@ -66,8 +62,9 @@ Wayland
      - Values (default first)
      - Effect
    * - ``JE_AUTOCONTROL_WAYLAND_INPUT_BACKEND``
-     - ``auto`` / ``cli``
-     - ``cli`` sends input through ``ydotool`` and never asks the desktop
+     - ``auto`` / ``libei`` / ``cli``
+     - ``libei`` always uses the desktop portal and reports an error where it is
+       not available. ``cli`` sends input through ``ydotool`` and never asks the desktop
        portal. It is a choice made before starting: after a refused consent
        AutoControl does not switch to it by itself.
    * - ``JE_AUTOCONTROL_WAYLAND_POINTER_ACCEL``
@@ -119,6 +116,10 @@ Logging and local state
      - Where the pytest plugin writes failure screenshots when a test did not
        request the ``autocontrol_screenshot_dir`` fixture. Unset:
        ``./autocontrol_screenshots``.
+   * - ``AUTOCONTROL_ALLOWED_PATH_ROOTS``
+     - unset / directories
+     - Folders the command-line tools may read and write besides the current one, the home
+       folder and the temporary folder (separated by ``os.pathsep``).
 
 Executing and signing action files
 ==================================
@@ -176,6 +177,11 @@ See :doc:`../mcp_server/mcp_server_doc`.
    * - ``JE_AUTOCONTROL_MCP_TOOL_PROFILE``
      - unset / comma-separated entries
      - Tool names and ``category:<name>`` entries of the ``static`` profile.
+   * - ``JE_AUTOCONTROL_MCP_DISCLOSURE``
+     - ``full`` / ``progressive`` / ``static``
+     - How many tools a client sees at first. ``progressive`` offers a few and lets the
+       client look for the others; ``static`` offers only those that
+       ``JE_AUTOCONTROL_MCP_TOOL_PROFILE`` lists.
    * - ``JE_AUTOCONTROL_MCP_ALIASES``
      - ``1`` / ``0``
      - Whether the short aliases (``click``, ``screenshot``, …) are registered
@@ -212,8 +218,9 @@ See :doc:`../mcp_server/mcp_server_doc`.
      - A screenshot is saved there each time a tool fails.
    * - ``JE_AUTOCONTROL_FAKE_BACKEND``
      - unset / ``1``
-     - The MCP server records mouse, keyboard and clipboard calls in memory
-       instead of performing them, for CI without a display.
+     - **The MCP server only**: it records mouse, keyboard and clipboard calls in
+       memory instead of performing them, for CI without a display. Flows run
+       from Python, the command line or another server still operate the computer.
 
 Access control and servers
 ==========================
@@ -231,8 +238,14 @@ See :doc:`../operations_layer/operations_layer_doc` and
    * - ``JE_AUTOCONTROL_RBAC_USERS``
      - unset / a path
      - The user store file. Setting it is what switches roles on for the REST
-       API and the MCP HTTP transport; unset leaves both on their shared
-       token.
+       API, MCP over HTTP and the socket server; unset leaves them on their
+       shared tokens.
+   * - ``JE_AUTOCONTROL_SOCKET_TOKEN``
+     - random / a token
+     - The token clients of the socket server must send.
+   * - ``AC_TOKEN``
+     - random / a token
+     - The token clients of the REST server must send.
    * - ``JE_AUTOCONTROL_USB_PASSTHROUGH``
      - unset / ``1``
      - Enables USB passthrough opcodes on the remote-desktop channel.
@@ -245,3 +258,77 @@ See :doc:`../operations_layer/operations_layer_doc` and
      - Shared secret of the signaling / config-sync server
        (``X-Signaling-Secret``). Read by the server when ``--shared-secret``
        is not given.
+
+OCR and models
+==============
+
+See :doc:`../ocr_backends/ocr_backends_doc` and :doc:`../ai_agents/ai_agents_doc`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - Variable
+     - Values (default first)
+     - Effect
+   * - ``AUTOCONTROL_OCR_BACKEND``
+     - the first that works / ``tesseract`` / ``easyocr`` / ``paddleocr``
+     - The engine that reads text.
+   * - ``TESSERACT_CMD``
+     - unset / a path
+     - Where ``find_tesseract_cmd()`` looks first for the Tesseract program.
+   * - ``AUTOCONTROL_VLM_BACKEND``
+     - the one with an API key / ``anthropic`` / ``openai``
+     - The provider for finding things by description.
+   * - ``AUTOCONTROL_VLM_MODEL``
+     - the provider's own / a name
+     - The model for finding things by description.
+   * - ``AUTOCONTROL_LLM_BACKEND``
+     - ``anthropic``
+     - The provider for planning steps, currently the only one.
+   * - ``AUTOCONTROL_LLM_MODEL``
+     - the provider's own / a name
+     - The model for planning steps.
+
+
+Settings synchronisation
+========================
+
+See :doc:`../causal_sync/causal_sync_doc`. The files are created on first use.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - Variable
+     - Values (default first)
+     - Effect
+   * - ``AUTOCONTROL_CONFIG_STORE``
+     - ``~/.autocontrol/config-sync.sqlite3`` / a path
+     - Where settings are stored.
+   * - ``AUTOCONTROL_SYNC_OUTBOX``
+     - ``~/.autocontrol/config-outbox.sqlite3`` / a path
+     - Changes that were not sent yet.
+   * - ``AUTOCONTROL_SYNC_ASSET_STORE``
+     - ``~/.autocontrol/sync-assets.sqlite3`` / a path
+     - Files the settings use.
+   * - ``AUTOCONTROL_SYNC_ADAPTER_STATE``
+     - ``~/.autocontrol/sync-adapters.sqlite3`` / a path
+     - What was applied to this computer last.
+
+
+Background desktop
+==================
+
+See :doc:`../background_desktop/background_desktop_doc`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - Variable
+     - Values (default first)
+     - Effect
+   * - ``AUTOCONTROL_NO_FRAME_HOOK``
+     - unset / ``1``
+     - Do not read the picture from inside programs that draw with the GPU.

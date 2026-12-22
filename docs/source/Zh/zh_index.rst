@@ -1,266 +1,85 @@
-====================
-繁體中文文件
-====================
+========
+使用指南
+========
 
-AutoControl 所有功能的完整使用指南。
+每一章都從多數人需要的內容開始，越往後越詳細。
 
 .. toctree::
-   :maxdepth: 2
-   :caption: 使用者指南
+   :maxdepth: 1
+   :caption: 從這裡開始
 
    doc/installation/installation_doc
-   doc/configuration/configuration_doc
+   doc/quickstart/quickstart_doc
    doc/gui/gui_doc
+   doc/configuration/configuration_doc
+
+.. toctree::
+   :maxdepth: 1
+   :caption: 控制電腦
+
    doc/mouse/mouse_doc
    doc/keyboard/keyboard_doc
    doc/screen/screen_doc
    doc/image/image_doc
+   doc/ocr_backends/ocr_backends_doc
+   doc/window/window_doc
    doc/record/record_doc
+   doc/background_desktop/background_desktop_doc
+   doc/mobile/mobile_doc
+
+.. toctree::
+   :maxdepth: 1
+   :caption: 撰寫與執行流程
+
    doc/keyword_and_executor/keyword_and_executor_doc
+   doc/scheduler/scheduler_doc
    doc/generate_report/generate_report_doc
    doc/callback_function/callback_function_doc
-   doc/scheduler/scheduler_doc
-   doc/socket_driver/socket_driver_doc
-   doc/mcp_server/mcp_server_doc
-   doc/background_desktop/background_desktop_doc
-   doc/ai_agents/ai_agents_doc
-   doc/critical_exit/critical_exit_doc
-   doc/cli/cli_doc
    doc/create_project/create_project_doc
+   doc/cli/cli_doc
+   doc/critical_exit/critical_exit_doc
+
+.. toctree::
+   :maxdepth: 1
+   :caption: 伺服器、AI 與其他電腦
+
+   doc/mcp_server/mcp_server_doc
+   doc/ai_agents/ai_agents_doc
+   doc/socket_driver/socket_driver_doc
+   doc/operations_layer/operations_layer_doc
+   doc/operations_layer/usb_passthrough_operator_guide
+
+.. toctree::
+   :maxdepth: 1
+   :caption: 依主題列出所有功能
+
    doc/new_features/new_features_doc
-   doc/new_features/media_retirement_doc
    doc/new_features/v2_features_doc
-   doc/new_features/healing_evaluation_doc
-   doc/new_features/v3_features_doc
-   doc/new_features/v4_features_doc
-   doc/new_features/v5_features_doc
-   doc/new_features/v6_features_doc
-   doc/new_features/v7_features_doc
-   doc/new_features/v8_features_doc
-   doc/new_features/v9_features_doc
-   doc/new_features/v10_features_doc
-   doc/new_features/v11_features_doc
-   doc/new_features/v12_features_doc
-   doc/new_features/v13_features_doc
-   doc/new_features/v14_features_doc
-   doc/new_features/v15_features_doc
-   doc/new_features/v16_features_doc
-   doc/new_features/v17_features_doc
-   doc/new_features/v18_features_doc
-   doc/new_features/v19_features_doc
-   doc/new_features/v20_features_doc
-   doc/new_features/v21_features_doc
-   doc/new_features/v22_features_doc
-   doc/new_features/v23_features_doc
-   doc/new_features/v24_features_doc
-   doc/new_features/v25_features_doc
-   doc/new_features/v26_features_doc
-   doc/new_features/v27_features_doc
-   doc/new_features/v28_features_doc
-   doc/new_features/v29_features_doc
-   doc/new_features/v30_features_doc
-   doc/new_features/v31_features_doc
-   doc/new_features/v32_features_doc
-   doc/new_features/v33_features_doc
-   doc/new_features/v34_features_doc
-   doc/new_features/v35_features_doc
-   doc/new_features/v36_features_doc
-   doc/new_features/v37_features_doc
-   doc/new_features/v38_features_doc
-   doc/new_features/v39_features_doc
-   doc/new_features/v40_features_doc
-   doc/new_features/v41_features_doc
-   doc/new_features/v42_features_doc
-   doc/new_features/v43_features_doc
-   doc/new_features/v44_features_doc
-   doc/new_features/v45_features_doc
-   doc/new_features/v46_features_doc
-   doc/new_features/v47_features_doc
-   doc/new_features/v48_features_doc
-   doc/new_features/v49_features_doc
-   doc/new_features/v50_features_doc
-   doc/new_features/v51_features_doc
-   doc/new_features/v52_features_doc
-   doc/new_features/v53_features_doc
-   doc/new_features/v54_features_doc
-   doc/new_features/v55_features_doc
-   doc/new_features/v56_features_doc
-   doc/new_features/v57_features_doc
-   doc/new_features/v58_features_doc
-   doc/new_features/v59_features_doc
-   doc/new_features/v60_features_doc
-   doc/new_features/v61_features_doc
-   doc/new_features/v62_features_doc
-   doc/new_features/v63_features_doc
-   doc/new_features/v64_features_doc
-   doc/new_features/v65_features_doc
-   doc/new_features/v66_features_doc
-   doc/new_features/v67_features_doc
-   doc/new_features/v68_features_doc
-   doc/new_features/v69_features_doc
-   doc/new_features/v70_features_doc
-   doc/new_features/v71_features_doc
-   doc/new_features/v72_features_doc
-   doc/new_features/v73_features_doc
-   doc/new_features/v74_features_doc
-   doc/new_features/v75_features_doc
-   doc/new_features/v76_features_doc
-   doc/new_features/v77_features_doc
-   doc/new_features/v78_features_doc
-   doc/new_features/v79_features_doc
-   doc/new_features/v80_features_doc
-   doc/new_features/v81_features_doc
-   doc/new_features/v82_features_doc
-   doc/new_features/v83_features_doc
-   doc/new_features/v84_features_doc
-   doc/new_features/v85_features_doc
-   doc/new_features/v86_features_doc
-   doc/new_features/v87_features_doc
-   doc/new_features/v88_features_doc
-   doc/new_features/v89_features_doc
-   doc/new_features/v90_features_doc
-   doc/new_features/v91_features_doc
-   doc/new_features/v92_features_doc
-   doc/new_features/v93_features_doc
-   doc/new_features/v94_features_doc
-   doc/new_features/v95_features_doc
-   doc/new_features/v96_features_doc
-   doc/new_features/v97_features_doc
-   doc/new_features/v98_features_doc
-   doc/new_features/v99_features_doc
-   doc/new_features/v100_features_doc
-   doc/new_features/v101_features_doc
-   doc/new_features/v102_features_doc
-   doc/new_features/v103_features_doc
-   doc/new_features/v104_features_doc
-   doc/new_features/v105_features_doc
-   doc/new_features/v106_features_doc
-   doc/new_features/v107_features_doc
-   doc/new_features/v108_features_doc
-   doc/new_features/v109_features_doc
-   doc/new_features/v110_features_doc
-   doc/new_features/v111_features_doc
-   doc/new_features/v112_features_doc
-   doc/new_features/v113_features_doc
-   doc/new_features/v114_features_doc
-   doc/new_features/v115_features_doc
-   doc/new_features/v116_features_doc
-   doc/new_features/v117_features_doc
-   doc/new_features/v118_features_doc
-   doc/new_features/v119_features_doc
-   doc/new_features/v120_features_doc
-   doc/new_features/v121_features_doc
-   doc/new_features/v122_features_doc
-   doc/new_features/v123_features_doc
-   doc/new_features/v124_features_doc
-   doc/new_features/v125_features_doc
-   doc/new_features/v126_features_doc
-   doc/new_features/v127_features_doc
-   doc/new_features/v128_features_doc
-   doc/new_features/v129_features_doc
-   doc/new_features/v130_features_doc
-   doc/new_features/v131_features_doc
-   doc/new_features/v132_features_doc
-   doc/new_features/v133_features_doc
-   doc/new_features/v134_features_doc
-   doc/new_features/v135_features_doc
-   doc/new_features/v136_features_doc
-   doc/new_features/v137_features_doc
-   doc/new_features/v138_features_doc
-   doc/new_features/v139_features_doc
-   doc/new_features/v140_features_doc
-   doc/new_features/v141_features_doc
-   doc/new_features/v142_features_doc
-   doc/new_features/v143_features_doc
-   doc/new_features/v144_features_doc
-   doc/new_features/v145_features_doc
-   doc/new_features/v146_features_doc
-   doc/new_features/v147_features_doc
-   doc/new_features/v148_features_doc
-   doc/new_features/v149_features_doc
-   doc/new_features/v150_features_doc
-   doc/new_features/v151_features_doc
-   doc/new_features/v152_features_doc
-   doc/new_features/v153_features_doc
-   doc/new_features/v154_features_doc
-   doc/new_features/v155_features_doc
-   doc/new_features/v156_features_doc
-   doc/new_features/v157_features_doc
-   doc/new_features/v158_features_doc
-   doc/new_features/v159_features_doc
-   doc/new_features/v160_features_doc
-   doc/new_features/v161_features_doc
-   doc/new_features/v162_features_doc
-   doc/new_features/v163_features_doc
-   doc/new_features/v164_features_doc
-   doc/new_features/v165_features_doc
-   doc/new_features/v166_features_doc
-   doc/new_features/v167_features_doc
-   doc/new_features/v168_features_doc
-   doc/new_features/v169_features_doc
-   doc/new_features/v170_features_doc
-   doc/new_features/v171_features_doc
-   doc/new_features/v172_features_doc
-   doc/new_features/v173_features_doc
-   doc/new_features/v174_features_doc
-   doc/new_features/v175_features_doc
-   doc/new_features/v176_features_doc
-   doc/new_features/v177_features_doc
-   doc/new_features/v178_features_doc
-   doc/new_features/v179_features_doc
-   doc/new_features/v180_features_doc
-   doc/new_features/v181_features_doc
-   doc/new_features/v182_features_doc
-   doc/new_features/v183_features_doc
-   doc/new_features/v184_features_doc
-   doc/new_features/v185_features_doc
-   doc/new_features/v186_features_doc
-   doc/new_features/v187_features_doc
-   doc/new_features/v188_features_doc
-   doc/new_features/v189_features_doc
-   doc/new_features/v190_features_doc
-   doc/new_features/v191_features_doc
-   doc/new_features/v192_features_doc
-   doc/new_features/v193_features_doc
-   doc/new_features/v194_features_doc
-   doc/new_features/v195_features_doc
-   doc/new_features/v196_features_doc
-   doc/new_features/v197_features_doc
-   doc/new_features/v198_features_doc
-   doc/new_features/v199_features_doc
-   doc/new_features/v200_features_doc
-   doc/new_features/v201_features_doc
-   doc/new_features/v202_features_doc
-   doc/new_features/v203_features_doc
-   doc/new_features/v204_features_doc
-   doc/new_features/v205_features_doc
-   doc/new_features/v206_features_doc
-   doc/new_features/v207_features_doc
-   doc/new_features/v208_features_doc
-   doc/new_features/v209_features_doc
-   doc/new_features/v210_features_doc
-   doc/new_features/v211_features_doc
-   doc/new_features/v212_features_doc
-   doc/new_features/v213_features_doc
-   doc/new_features/v214_features_doc
-   doc/new_features/v215_features_doc
-   doc/new_features/v216_features_doc
-   doc/new_features/v217_features_doc
-   doc/new_features/v218_features_doc
-   doc/new_features/v219_features_doc
-   doc/new_features/v220_features_doc
-   doc/new_features/v221_features_doc
-   doc/new_features/v222_features_doc
-   doc/new_features/v223_features_doc
-   doc/new_features/v224_features_doc
-   doc/new_features/v225_features_doc
-   doc/mobile/mobile_doc
-   doc/ocr_backends/ocr_backends_doc
+   doc/features/pictures
+   doc/features/text_and_layout
+   doc/features/controls
+   doc/features/locators
+   doc/features/input
+   doc/features/waiting
+   doc/features/windows
+   doc/features/agents
+   doc/features/testing
+   doc/features/flows
+   doc/features/data
+   doc/features/language
+   doc/features/web
+   doc/features/monitoring
+   doc/features/security
+   doc/features/window_history
+
+.. toctree::
+   :maxdepth: 1
+   :caption: 進階與實驗性功能
+
    doc/observability/observability_doc
    doc/journal_candidates/journal_candidates_doc
    doc/config_store/config_store_doc
    doc/causal_sync/causal_sync_doc
-   doc/operations_layer/operations_layer_doc
+   doc/new_features/media_retirement_doc
    doc/operations_layer/usb_passthrough_design
    doc/operations_layer/usb_passthrough_security_review
-   doc/operations_layer/usb_passthrough_operator_guide

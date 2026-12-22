@@ -1,6 +1,6 @@
-=========================================================
-New Features (2026-06-19) — Visual Regression & FSM
-=========================================================
+====================================
+Visual regression and state machines
+====================================
 
 Two headless cores that already existed but were never wired through the
 rest of the stack are now first-class: **golden-image visual regression**
@@ -54,7 +54,7 @@ loops / ifs for screen-flow automation::
     spec = {
         "initial": "login",
         "states": {
-            "login": {"on_enter": [["AC_click_text", {"text": "Sign in"}]],
+            "login": {"on_enter": [["AC_click_text", {"target": "Sign in"}]],
                        "transitions": [{"go_to": "home", "after": 1.0}]},
             "home": {"final": True},
         },

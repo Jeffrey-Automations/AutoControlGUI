@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Timed Input Macros
-==================================================
+============================
+Replay input with its timing
+============================
 
 Replay recorded input with timing fidelity, and author press-hold-release
 combos with a small declarative DSL. Pure standard library; full stack.

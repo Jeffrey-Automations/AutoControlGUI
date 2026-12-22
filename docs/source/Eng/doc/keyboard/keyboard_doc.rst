@@ -1,151 +1,100 @@
-================
-Keyboard Control
-================
-
-AutoControl provides functions for simulating keyboard input including key press/release,
-typing strings, hotkey combinations, and key state detection.
-
-Getting Key Tables
-==================
-
-Retrieve available key names:
+========
+Keyboard
+========
 
 .. code-block:: python
 
-   from je_auto_control import keys_table, get_special_table
+   import je_auto_control as ac
 
-   # All available keys for your platform
-   print(keys_table)
+   ac.write("Any text, with Capitals")
+   ac.type_keyboard("enter")
+   ac.hotkey(["ctrl", "shift", "s"])
 
-   # Special keys (platform-specific)
-   print(get_special_table())
+``write`` types text, ``type_keyboard`` presses one key, and ``hotkey`` holds keys down in order and releases them
+in reverse.
 
-.. tip::
+Key names
+=========
 
-   See :doc:`/API/special/keyboard_keys` for the full list of available keyboard keys per platform.
+These names work on every platform: ``ctrl``, ``shift``, ``alt``, ``enter``, ``esc``, ``tab``, ``space``,
+``backspace``, ``up``, ``down``, ``left``, ``right``, ``home``, ``end``, ``pageup``, ``pagedown``, ``help``, letters,
+digits and ``f1`` to ``f20``. Others belong to one platform, such as ``command`` on macOS and ``win`` elsewhere.
 
-On Windows the table also accepts common aliases (``ctrl``, ``alt``, ``enter``,
-``esc``, ``win``, ``backspace``, ``del``, ``pgup``, ``capslock``, ``prtsc``,
-``numpad0`` ...). To turn a captured key code back into a name, use
-``keyboard_key_name``; it always answers with the canonical name, never an
-alias:
-
-.. code-block:: python
-
-   from je_auto_control import keyboard_key_name
-
-   keyboard_key_name(27)     # "escape" on Windows
-   keyboard_key_name(0xBB)   # "oem_plus"
-
-Eight Windows names stand for a *character* rather than a key position:
-``slash`` (``/``), ``backslash`` (``\``), ``semicolon`` (``;``), ``quote``
-(``'``), ``backquote`` (the backtick), ``bracketleft`` (``[``), ``bracketright``
-(``]``) and ``equal`` (``=``). Each is resolved when it is looked up, by
-asking the keyboard layout of the foreground window which key types that
-character (``VkKeyScanExW``), so ``press_keyboard_key("semicolon")`` presses
-the right key on a layout where ``;`` is not at the US position. When the
-layout has no bare key for the character -- a German keyboard types ``/``
-with Shift+7 -- the name falls back to the key at the US position. The
-``oem_1`` ... ``oem_8`` names remain fixed positions, and ``keys_table``
-lists the eight names with their US-position codes.
-
-Press and Release
-=================
-
-Hold a key down and release it after a delay:
+``ac.keyboard_keys_table`` holds every name the computer you are on accepts, and
+:doc:`/API/special/keyboard_keys` lists them for each platform. To turn a key code back into its name:
 
 .. code-block:: python
 
-   from time import sleep
-   from je_auto_control import press_keyboard_key, release_keyboard_key
+   print(ac.keyboard_key_name(27))     # "escape" on Windows
 
-   press_keyboard_key("a")
-   sleep(1)
-   release_keyboard_key("a")
+Type text
+=========
 
-Type a Single Key
-=================
+``write`` types capitals, line breaks and tabs as they stand. On Windows and X11 it types any character, on any
+keyboard layout, Chinese and emoji included.
 
-Press and immediately release a key:
-
-.. code-block:: python
-
-   from je_auto_control import type_keyboard
-
-   type_keyboard("a")
-
-Check Key State
-===============
-
-Check whether a specific key is currently pressed:
-
-.. code-block:: python
-
-   from je_auto_control import check_key_is_press
-
-   is_pressed = check_key_is_press("a")
-   print(f"Key 'a' is pressed: {is_pressed}")
-
-Type a String
-=============
-
-Type a sequence of characters one by one:
-
-.. code-block:: python
-
-   from je_auto_control import write
-
-   write("Hello World")
-
-A capital letter is typed as a capital: ``write`` holds Shift around it on
-Windows and X11 (it used to arrive in lower case). A Windows line ending
-(CR LF) is one line break and presses Enter once, not twice. ``is_shift=True``
-holds Shift for every key, and does so on every platform; the same is true of
-``type_keyboard``, ``press_keyboard_key`` and ``hotkey``, where it used to be
-ignored outside macOS.
-
-On X11 the key for each character comes from the server's keymap, so ``write``
-types the same text on any layout: ``@`` is AltGr with ``q`` on a German
-keyboard, and digits take Shift on a French one. A character no key has (another
-script, an emoji, or ``^`` where the layout only has the dead key) is bound for
-the moment to a keycode the keymap leaves unused, and those keycodes are cleared
-when the process ends. With ``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` such a
-character raises ``AutoControlKeyboardException`` instead.
-
-``write`` logs the text, records it in the test record and returns it. For a
-password or token use ``write_secret`` (``AC_write_secret`` with ``secret``):
-the log gets the length only, the record a masked value, it returns nothing, and
-an error never names a character. It types every character as a Unicode key
-event, so the text arrives exactly whatever the layout and Caps Lock say (line
-breaks, Tab and Backspace are pressed as keys); a backend without Unicode typing
-(only Windows has it) refuses before typing anything.
+``write`` puts the text into the log and the test record, and returns it. For a password, use ``write_secret``: the
+log gets only the length, and an error never shows a character.
 
 .. code-block:: python
 
    import os
-   from je_auto_control import write_secret
 
-   write_secret(os.environ["APP_PASSWORD"])
+   ac.write_secret(os.environ["APP_PASSWORD"])
 
-Hotkey Combinations
-===================
+``write_secret`` needs a keyboard backend that types characters directly, which only Windows has. Elsewhere it
+refuses before typing anything.
 
-Press multiple keys in sequence, then release them in reverse order:
+Hold a key
+==========
 
 .. code-block:: python
 
-   import sys
-   from je_auto_control import hotkey
+   ac.press_keyboard_key("shift")
+   ac.click_mouse("mouse_left", x=500, y=300)
+   ac.release_keyboard_key("shift")
 
-   if sys.platform in ["win32", "cygwin", "msys"]:
-       hotkey(["lcontrol", "a", "lcontrol", "c", "lcontrol", "v"])
+   ac.hold_key("down", 1.5)              # for 1.5 seconds
+   print(ac.check_key_is_press("a"))     # is somebody holding it now?
 
-   elif sys.platform == "darwin":
-       hotkey(["command", "a", "command", "c", "command", "v"])
+``is_shift=True`` holds Shift around ``type_keyboard``, ``press_keyboard_key``, ``hotkey`` and every key of
+``write``.
 
-   elif sys.platform in ["linux", "linux2"]:
-       hotkey(["ctrl", "a", "ctrl", "c", "ctrl", "v"])
+In a JSON file
+==============
 
-.. warning::
+.. code-block:: json
 
-   Key names differ across platforms. Always check the key table for your target platform.
+   [
+     ["AC_write", {"write_string": "Hello"}],
+     ["AC_type_keyboard", {"keycode": "enter"}],
+     ["AC_hotkey", {"key_code_list": ["ctrl", "s"]}]
+   ]
+
+``AC_press_keyboard_key``, ``AC_release_keyboard_key``, ``AC_check_key_is_press`` and ``AC_write_secret`` (argument
+``secret``) are the others.
+
+Keyboard layouts
+================
+
+Eight Windows names stand for a *character* rather than a key: ``slash``, ``backslash``, ``semicolon``, ``quote``,
+``backquote``, ``bracketleft``, ``bracketright`` and ``equal``. AutoControl asks the layout of the window in front
+which key types it. If the layout has no such key without Shift, as ``/`` on a German keyboard, the key at the US
+position is pressed. ``oem_1`` to ``oem_8`` always mean a position.
+
+On X11, ``write`` takes the key of each character from the server's current layout: ``@`` is AltGr with ``q`` on a
+German keyboard. A character no key has is put on an unused key for the moment. With
+``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` that is not possible, and such a character raises
+``AutoControlKeyboardException``.
+
+Errors
+======
+
+An unknown key name raises ``AutoControlCantFindKeyException``.
+
+See also
+========
+
+- :doc:`/Eng/doc/new_features/v122_features_doc` types through the clipboard, for programs that lose keys.
+- :doc:`/Eng/doc/new_features/v210_features_doc` checks a field after typing.
+- :doc:`/Eng/doc/new_features/v208_features_doc` covers Chinese and Japanese input methods.

@@ -1,107 +1,43 @@
-==========================
-Socket Server (Remote API)
-==========================
+=============
+Socket server
+=============
 
-.. warning::
-
-   This is an **experimental** feature.
-
-The Socket Server allows other programming languages (or remote machines) to use AutoControl
-by sending JSON commands over TCP. Every connection must authenticate first.
-
-Starting the Server
-===================
-
-.. code-block:: python
-
-   import time
-   from je_auto_control import start_autocontrol_socket_server
-
-   server = start_autocontrol_socket_server(host="127.0.0.1", port=9938)
-   print("token file:", server.token_path)
-   # quit_server closes the listening socket.
-   while server.socket.fileno() != -1:
-       time.sleep(0.5)
-
-Or from the command line:
+The socket server runs flows for programs written in any language, over a plain TCP connection. Start it:
 
 .. code-block:: bash
 
-   je_auto_control start-server --port 9938 [--token T] [--token-file PATH] [--no-auth]
-
-The server runs in a background thread and binds ``127.0.0.1`` by default.
-
-Authentication
-==============
-
-The first line a client sends on a connection must be ``AUTH <token>``. The
-server answers ``AUTH_OK`` and then reads one command as before.
-
-Which token the server accepts:
-
-- **RBAC off** (``JE_AUTOCONTROL_RBAC_USERS`` unset): the server token. It is
-  the ``token`` argument (CLI ``--token``), else the environment variable
-  ``JE_AUTOCONTROL_SOCKET_TOKEN``, else a random ``secrets.token_urlsafe(32)``
-  generated at start. It grants the trusted behaviour the server always had.
-- **RBAC on**: a user's token from the RBAC user store, and nothing else. The
-  server token is not accepted and no token file is written: as on REST and
-  MCP, a token without an identity would switch RBAC off for whoever holds
-  it. Each command runs under that user's role. Running an action list needs
-  ``drive_input``; the whole list is checked before its first action runs,
-  and commands nested in action files are checked by the executor under the
-  same role. ``quit_server`` needs ``manage_hosts``.
-
-The server token is written atomically to
-``~/.je_auto_control/socket_server_<port>.token`` (the bound port; CLI
-``--token-file`` / argument ``token_path`` overrides it). The file is readable
-by its owner only: mode 0600 on POSIX, an access list naming only the current
-user on Windows. It is deleted when the server closes, unless another server
-has since replaced it. The CLI prints the file's path, never the token.
-
-Limits on failed authentication:
-
-- 10 seconds from connecting to ``AUTH_OK``; a client that has not
-  authenticated by then is disconnected.
-- 3 wrong tokens per connection, then the connection is closed.
-- Failed attempts are rate-limited per client address (the REST server's
-  gate): after 8 failures in a minute, wrong tokens are answered
-  ``authentication refused: too many failed attempts``. A valid token is
-  never locked out.
-
-A command (or ``quit_server``) sent without ``AUTH`` is refused with
-``authentication required`` and is not run.
-
-**Legacy opt-out.** ``require_auth=False`` (CLI ``--no-auth``) serves every
-connection as trusted without an ``AUTH`` line, and logs a warning at start
-that any process able to reach the server can run any command, including
-``quit_server``. A client that sends ``AUTH`` anyway is answered ``AUTH_OK``.
-
-Sending Commands (Client)
-=========================
-
-``send_socket_command`` authenticates, sends one command and returns the
-reply lines. The token is the ``token`` argument, else
-``JE_AUTOCONTROL_SOCKET_TOKEN``, else the server's token file for that port
-(``token_path`` overrides the path). Under RBAC, pass the user's token. A
-refused token raises ``SocketAuthError``.
+   je_auto_control start-server --port 9938
 
 .. code-block:: python
 
    import je_auto_control as ac
 
-   lines = ac.send_socket_command([
-       ["AC_set_mouse_position", {"x": 500, "y": 300}],
-       ["AC_click_mouse", {"mouse_keycode": "mouse_left"}],
-   ], host="127.0.0.1", port=9938)
-   print(lines)
-   ac.send_socket_command("quit_server", port=9938)
+   server = ac.start_autocontrol_socket_server(host="127.0.0.1", port=9938)     # runs in the background
+   print(server.token_path)
 
-``read_socket_token(port)`` returns the token from the file, and
-``authenticate_connection(connection, stream, token)`` performs the handshake
-on a socket you opened yourself. Talking to a ``--no-auth`` server, pass
-``require_auth=False``.
+It listens on this computer only. For HTTP, use the REST server instead: :doc:`/Eng/doc/cli/cli_doc`.
 
-A raw client, in any language:
+Send a flow from Python
+=======================
+
+.. code-block:: python
+
+   import je_auto_control as ac
+
+   print(ac.send_socket_command([["AC_screen_size"]], port=9938))
+   ac.send_socket_command("quit_server", port=9938)              # stops the server
+
+``send_socket_command`` finds the token in the file of the server on this computer. Pass ``token="..."`` for a server on
+another computer. A refused token raises ``SocketAuthError``.
+
+Send a flow from another language
+=================================
+
+Each connection carries one flow:
+
+1. Send ``AUTH <token>`` and a newline. The server answers ``AUTH_OK``.
+2. Send the flow as JSON and a newline.
+3. Read lines until ``Return_Data_Over_JE``. There is one line per result.
 
 .. code-block:: python
 
@@ -110,83 +46,48 @@ A raw client, in any language:
    import socket
 
    token = (pathlib.Path.home() / ".je_auto_control" / "socket_server_9938.token").read_text().strip()
-   sock = socket.create_connection(("127.0.0.1", 9938))
-   sock.sendall(f"AUTH {token}\n".encode("utf-8"))
-   command = json.dumps([["AC_set_mouse_position", {"x": 500, "y": 300}]])
-   sock.sendall((command + "\n").encode("utf-8"))
 
-   response = b""
-   while b"Return_Data_Over_JE" not in response:
-       chunk = sock.recv(8192)
-       if not chunk:
-           break
-       response += chunk
-   print(response.decode("utf-8"))  # starts with AUTH_OK
-   sock.close()
+   with socket.create_connection(("127.0.0.1", 9938)) as connection:
+       connection.sendall(f"AUTH {token}\n".encode())
+       connection.sendall((json.dumps([["AC_screen_size"]]) + "\n").encode())
+       reply = b""
+       while b"Return_Data_Over_JE" not in reply:
+           block = connection.recv(8192)
+           if not block:
+               break
+           reply += block
+   print(reply.decode())
 
-Migrating an existing client
-============================
+Everything is UTF-8. The JSON may be indented. ``quit_server`` instead of a flow stops the server and has no answer.
 
-A client written for the unauthenticated protocol now gets
-``authentication required`` and its command does not run. Either:
+The token
+=========
 
-- send ``AUTH <token>\n`` as the first line and read the ``AUTH_OK`` line
-  before the command's reply, taking the token from the token file, from
-  ``JE_AUTOCONTROL_SOCKET_TOKEN``, or (under RBAC) from the user's token; or
-- start the server with ``--no-auth`` / ``require_auth=False`` to keep the
-  old protocol, accepting that any local process can then drive the machine.
+The server takes the token from ``--token``, else from ``JE_AUTOCONTROL_SOCKET_TOKEN``, else it makes a random one. It
+writes it to ``~/.je_auto_control/socket_server_<port>.token``, which only your account can read, and removes the file
+when it stops.
 
-Protocol Details
-================
+With users and roles (``JE_AUTOCONTROL_RBAC_USERS``, see :doc:`/Eng/doc/operations_layer/operations_layer_doc`), only the
+tokens of the users are accepted and no file is written. A flow runs with the rights of its user: the whole flow is checked
+before the first step. Stopping the server needs ``manage_hosts``.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
+A client has 10 seconds and three attempts to send the right token. After eight wrong tokens in a minute from one address,
+the server refuses further wrong ones; the right token always works.
 
-   * - Property
-     - Value
-   * - Encoding
-     - UTF-8
-   * - Handshake
-     - First line ``AUTH <token>``, answered ``AUTH_OK`` (not needed with ``--no-auth``)
-   * - End-of-response marker
-     - ``Return_Data_Over_JE``
-   * - Refusals
-     - One error line, then ``Return_Data_Over_JE``
-   * - Shutdown command
-     - Send ``"quit_server"`` (after ``AUTH``) to stop the server; no reply
-       unless it is refused
-   * - Request framing
-     - One command per connection: the JSON action list followed by a
-       newline. Indented JSON is fine; the command ends at the newline after
-       which it parses (or at the client's half-close).
-   * - Response framing
-     - One line per result, then ``Return_Data_Over_JE`` and a newline. Read
-       until the marker; one ``recv`` may return only part of the reply.
-   * - Default port
-     - 9938
-   * - Token file
-     - ``~/.je_auto_control/socket_server_<port>.token``, owner-only, deleted on close
+Older clients
+=============
 
-Driver Executable
-=================
+A client written before the token was introduced gets ``authentication required``, and its flow does not run. Send the
+``AUTH`` line first. If the client cannot be changed, ``--no-auth`` accepts flows without a token; any program that can
+reach the port can then control the computer.
 
-``autocontrol_driver/generate_autocontrol_driver.py`` starts the authenticated socket server and
-stays up until a client sends ``quit_server``. Its executables are not kept in the repository; the
-``Driver`` workflow (``.github/workflows/driver.yml``) builds them with Nuitka on Windows and Ubuntu
-runners:
+The driver program
+==================
 
-* Windows: one windowless ``AutoControlDriver.exe`` (``--windows-console-mode=disable``).
-* Linux: one ``AutoControlDriver`` binary.
-
-Each build is started once and must refuse a command sent without the token, answer one sent with
-it, and exit on ``quit_server`` (``autocontrol_driver/smoke_driver.py``). The builds are uploaded as
-workflow artifacts and attached to each published GitHub release. To build one locally:
+Each release on GitHub has ``AutoControlDriver``, a single file that is this server, for computers without Python. It has
+no window: read the token from the file above, and stop it with ``quit_server``. To build it yourself:
 
 .. code-block:: bash
 
-    python -m pip install nuitka==4.3.5 zstandard==0.25.0
-    python autocontrol_driver/build_driver.py --output-dir dist
-
-The driver has no window: read the token from the token file above, and stop it with
-``quit_server``.
+   python -m pip install nuitka==4.3.5 zstandard==0.25.0
+   python autocontrol_driver/build_driver.py --output-dir dist

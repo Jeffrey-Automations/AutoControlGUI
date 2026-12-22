@@ -120,10 +120,12 @@ JSON action surface
 
 OCR commands are exposed through the executor for JSON action files::
 
-   {"command": "AC_locate_text", "text": "Sign in", "lang": "eng"}
-   {"command": "AC_click_text",  "text": "OK",      "backend": "easyocr"}
-   {"command": "AC_ocr_status"}
-   {"command": "AC_ocr_languages"}
+   [
+     ["AC_locate_text", {"target": "Sign in", "lang": "eng"}],
+     ["AC_click_text", {"target": "OK", "backend": "easyocr"}],
+     ["AC_ocr_status"],
+     ["AC_ocr_languages"]
+   ]
 
 The commands accept the same arguments as their Python counterparts.
 ``AC_ocr_status`` returns ``{"ok": ..., "reason": ...}`` and

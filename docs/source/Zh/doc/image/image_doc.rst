@@ -1,119 +1,78 @@
-========
-圖片辨識
-========
-
-AutoControl 使用 OpenCV 模板匹配技術在螢幕上定位 UI 元素。
-可用於尋找按鈕、圖示或其他視覺元素並與之互動。
-
-定位所有匹配
-============
-
-尋找螢幕上所有符合模板圖片的位置：
-
-.. code-block:: python
-
-   import time
-   from je_auto_control import locate_all_image, screenshot
-
-   time.sleep(2)
-
-   # detect_threshold: 0.0 ~ 1.0（1.0 = 完全匹配）
-   image_data = locate_all_image(
-       screenshot(),
-       detect_threshold=0.9,
-       draw_image=False
-   )
-   print(image_data)  # [[x1, y1, x2, y2], ...]
-
-定位圖片中心
-============
-
-尋找模板圖片並回傳其中心座標：
-
-.. code-block:: python
-
-   import time
-   from je_auto_control import locate_image_center, screenshot
-
-   time.sleep(2)
-
-   cx, cy = locate_image_center(
-       screenshot(),
-       detect_threshold=0.9,
-       draw_image=False
-   )
-   print(f"找到位置: ({cx}, {cy})")
-
-定位並點擊
+==========
+用圖片尋找
 ==========
 
-尋找模板圖片並自動點擊其中心：
+從截圖中剪下目標的一小塊圖片，存成 PNG 檔。AutoControl 會在畫面上尋找它：
 
 .. code-block:: python
 
-   import time
-   from je_auto_control import locate_and_click, screenshot
+   import je_auto_control as ac
 
-   time.sleep(2)
+   ac.locate_and_click("save.png", "mouse_left", detect_threshold=0.9)
 
-   image_data = locate_and_click(
-       screenshot(),
-       "mouse_left",
-       detect_threshold=0.9,
-       draw_image=False
-   )
-   print(image_data)
-
-參數說明
-========
+   x, y = ac.locate_image_center("save.png", detect_threshold=0.9)
+   boxes = ac.locate_all_image("row.png", detect_threshold=0.9)      # [[左, 上, 右, 下], ...]
 
 .. list-table::
    :header-rows: 1
-   :widths: 25 15 60
+   :widths: 25 75
 
    * - 參數
-     - 型別
-     - 說明
+     - 意義
    * - ``image``
-     - str / PIL Image
-     - 要搜尋的模板圖片（檔案路徑或 PIL ``ImageGrab.grab()`` 結果）
+     - 檔案，或 ``ac.screenshot()`` 傳回的圖片
    * - ``detect_threshold``
-     - float
-     - 偵測精確度，範圍 ``0.0`` 到 ``1.0``。``1.0`` 要求完全匹配。
+     - 需要多相符，從 0 到 1。預設的 1 表示完全相符；0.9 允許些微差異，最低建議設為 0.8。
    * - ``draw_image``
-     - bool
-     - 若為 ``True``，會在回傳的圖片上標記偵測到的區域。
+     - 在被搜尋的圖片上標出找到的位置，供除錯使用
 
-找不到與輸入不能用
-==================
+好的圖片會包含目標、盡量少的周圍內容，而且不只一種顏色。它只會以剪下時的大小與縮放比例被找到。
 
-``ImageNotFoundException`` 代表搜尋跑過、範本不在畫面上。搜尋無法使用的輸入改拋
-``ImageSearchInputException``\ ：
+等待目標出現
+============
 
-* 範本檔不存在或無法解碼；
-* 單一顏色的範本（到處都會得到完全相符的分數）；
-* ``detect_threshold`` 超出 ``0``-``1``\ 、是 NaN 或不是數字；
-* OpenCV 無法比對的影像（不支援的色彩排列或像素型別）。
+.. code-block:: json
 
-兩者在 ``AutoControlException`` 底下是兄弟而非父子，所以處理「找不到」的程式碼
-不會攔到範本路徑打錯的情況：
+   [
+     ["AC_wait_image", {"image": "ready.png", "threshold": 0.9, "timeout": 15}],
+     ["AC_locate_and_click", {"image": "save.png", "mouse_keycode": "mouse_left", "detect_threshold": 0.9}],
+     ["AC_wait_image_gone", {"image": "saving.png", "timeout_s": 30}]
+   ]
+
+找不到的時候
+============
 
 .. code-block:: python
 
-   from je_auto_control import (
-       ImageNotFoundException, ImageSearchInputException, locate_image_center,
-   )
-
    try:
-       locate_image_center("save_button.png", detect_threshold=0.9)
-   except ImageNotFoundException:
+       ac.locate_image_center("save.png", detect_threshold=0.9)
+   except ac.ImageNotFoundException:
        print("不在畫面上")
-   except ImageSearchInputException as error:
-       print(f"請修正範本或門檻: {error}")
+   except ac.ImageSearchInputException as error:
+       print("圖片或門檻無法使用：", error)
 
-因此不存在檢查遇到不能用的輸入會失敗，不再通過：``AC_assert_image`` 加
-``present: false`` 會失敗（"the template could not be used"），``AC_wait_image_gone``
-與 ``ac_wait_for_image`` 直接拋出而不是等待，``AC_if_image_found`` 記成失敗而不是
-執行 ``else`` 分支。用這種範本的影像觸發器會被停用並記錄；觀察者規則、狀態機的
-``if_image_found`` 守衛與 anchor locator 會拋出例外。自我修復仍會退回 VLM 步驟，並
-回報範本失敗的原因。裝置畫面（``DeviceFrame.locate_image``）也採同樣的區分。
+``ImageNotFoundException`` 表示搜尋正常，但目標不在畫面上。``ImageSearchInputException`` 表示無法搜尋：檔案不存在或損壞、圖片只有一種顏色，或門檻不在 0 到
+1 之間。
+
+這兩種錯誤互不包含，所以打錯的檔名絕不會被當作「不在畫面上」：``AC_assert_image`` 搭配 ``"present": false`` 會失敗，``AC_wait_image_gone``
+會拋出錯誤，``AC_if_image_found`` 會失敗，而不是執行 ``else``。使用這種圖片的影像觸發器會被停用，紀錄檔會說明原因。
+
+程式改版時
+==========
+
+``self_heal_click`` 先用圖片尋找，找不到時再詢問視覺模型：
+
+.. code-block:: python
+
+   ac.self_heal_click(template_path="save.png", description="the Save button")
+
+請看 :doc:`/Zh/doc/new_features/healing_evaluation_doc`。
+
+其他比對方式
+============
+
+- 大小或角度不同：:doc:`/Zh/doc/new_features/v158_features_doc`、:doc:`/Zh/doc/new_features/v131_features_doc`
+- 淺色與深色主題：:doc:`/Zh/doc/new_features/v217_features_doc`
+- 相符的分數：:doc:`/Zh/doc/new_features/v127_features_doc`
+- 圖片中要忽略的部分：:doc:`/Zh/doc/new_features/v129_features_doc`
+- 依顏色尋找：:doc:`/Zh/doc/new_features/v128_features_doc`、:doc:`/Zh/doc/new_features/v139_features_doc`

@@ -1,6 +1,6 @@
-================================================
-New Features (2026-06-19) — Transactional Queue
-================================================
+==========
+Work queue
+==========
 
 Turn AutoControl from a "run a script" tool into "run a robot." A
 SQLite-backed work queue implements the standard production-RPA

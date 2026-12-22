@@ -36,7 +36,7 @@
 執行器命令
 ----------
 
-``AC_expect_poll`` 重複執行巢狀 ``action``(例如 ``["AC_get_clipboard"]``),直到其結果的 ``key`` 以 ``op``
+``AC_expect_poll`` 重複執行巢狀 ``action``(例如 ``["AC_clipboard_get"]``),直到其結果的 ``key`` 以 ``op``
 (``truthy`` / ``equals`` / ``contains`` / ``gt`` / ``regex``)對 ``expected`` 符合,或 ``timeout_s`` 逾時——
 回傳 ``{ok, value, attempts, waited_s}``。它以 MCP 工具 ``ac_expect_poll`` 以及 Script Builder 中 **Flow**
 分類下的命令提供。

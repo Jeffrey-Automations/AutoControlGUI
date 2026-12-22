@@ -1,32 +1,27 @@
-==========
-Record API
-==========
+=================
+Record and replay
+=================
 
-Functions for recording and replaying mouse/keyboard events.
-
-----
-
-record
-======
+Guide: :doc:`/Eng/doc/record/record_doc`.
 
 .. function:: record()
 
-   Starts recording all keyboard and mouse events in the background.
-   Recording continues until :func:`stop_record` is called.
-
-   :returns: None
-
-----
-
-stop_record
-===========
+   Starts to record the keyboard and mouse. Returns whether it started; if not, the log says why.
 
 .. function:: stop_record()
 
-   Stops the current recording session and returns the captured events.
+   Stops, and returns what was pressed and where as steps for ``execute_action``.
 
-   :returns: List of recorded actions in executor-compatible format.
-   :rtype: list
+.. function:: stop_record_timeline()
 
-   The returned list can be passed directly to ``execute_action()`` for playback,
-   or saved to a JSON file for later use.
+   Stops, and returns every event with the time since the one before: presses, releases, moves and the wheel.
+
+.. function:: replay_timeline(events, *, speed=1.0, sink=None, sleep=None, min_gap=0.0, max_gap=None)
+
+   Replays what ``stop_record_timeline`` returned, and returns how many events were played.
+
+   :param float speed: 2.0 is twice as fast
+   :param float min_gap: the shortest pause between two events, in seconds
+   :param float max_gap: the longest one
+   :param sink: a function that receives the events instead of the mouse and keyboard
+   :param sleep: a function that waits instead of the usual pause

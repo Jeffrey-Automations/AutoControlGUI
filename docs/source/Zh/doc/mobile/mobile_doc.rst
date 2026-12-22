@@ -201,7 +201,7 @@ iOS 只請求 WDA 的 ``/status``\ 。
 定位直接在 frame 上做——不會去截主機的桌面——而且答案一律是裝置的 point，
 可以直接交給手勢::
 
-    from je_auto_control import Tap, self_heal_locate
+    from je_auto_control import Tap
 
     frame = session.capture()
     session.perform(Tap(*frame.locate_image("login_button.png")))
@@ -209,14 +209,12 @@ iOS 只請求 WDA 的 ``/status``\ 。
     point = frame.locate_text("Sign in")              # OCR，找不到回 None
     point = frame.locate_description("the blue button")   # VLM，找不到回 None
 
-    outcome = self_heal_locate(template_path="login_button.png",
-                               description="the login button", frame=frame)
-    if outcome.found:
-        session.perform(Tap(*outcome.coordinates))
+``AC_android_self_heal`` 與 ``AC_ios_self_heal`` 先用圖片尋找，找不到時再詢問視覺模型::
 
-``self_heal_locate(..., frame=frame)`` 跑的是同一套「先樣板、後 VLM」的退路，
-寫的也是同一份 heal log；\ ``screen_region`` 不適用於 frame。
-``self_heal_click`` 仍然是點桌面的滑鼠，不接受 frame。
+    ["AC_android_self_heal", {"template_path": "login_button.png",
+                              "description": "the login button", "tap": true}]
+
+``self_heal_locate`` 與 ``self_heal_click`` 搜尋與點擊的是桌面，不是裝置。
 
 App 生命週期與 alert
 ====================

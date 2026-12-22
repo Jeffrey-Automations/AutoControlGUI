@@ -1,6 +1,6 @@
-======================
-New Features (2026-04)
-======================
+===========================================================
+Overview: clipboard, triggers, OCR, remote desktop and more
+===========================================================
 
 This page documents the April 2026 additions to AutoControl. Every new
 feature ships with a headless Python API **and** a GUI affordance, and is
@@ -180,11 +180,13 @@ Endpoints:
 - ``GET /jobs`` — scheduler job list
 - ``POST /execute`` with body ``{"actions": [...]}`` — run actions
 
-GUI: **Socket Server** tab now has a separate REST section with its own
-host/port and a ``0.0.0.0`` opt-in.
+GUI: the **REST API** page.
+
+Every endpoint except ``/health`` needs ``Authorization: Bearer <token>``;
+``server.token`` holds the token.
 
 .. note::
-   Defaults to ``127.0.0.1`` per CLAUDE.md policy. Bind to ``0.0.0.0``
+   The server listens on ``127.0.0.1``. Bind to ``0.0.0.0``
    only when you have authenticated the network boundary.
 
 
@@ -218,7 +220,7 @@ Register additional languages at runtime::
    from je_auto_control.gui.language_wrapper.multi_language_wrapper import (
        language_wrapper,
    )
-   language_wrapper.register_language("French", {"menu_file": "Fichier", ...})
+   language_wrapper.register_language("French", {"menu_file": "Fichier"})
 
 Missing keys fall through to the English default, so a feature ships
 with usable labels even before its translations land.
@@ -546,7 +548,7 @@ of the list running them, which also makes ``AC_retry`` retry them and
 
    executor.execute_action([
        ["AC_try", {
-           "body": [["AC_click_image", {"image": "dialog_ok.png"}]],
+           "body": [["AC_locate_and_click", {"image": "dialog_ok.png", "mouse_keycode": "mouse_left"}]],
            "catch": [["AC_set_var", {"name": "dismissed", "value": False}]],
            "finally": [["AC_screenshot", {"file_path": "after.png"}]],
            "error_var": "err",
@@ -857,7 +859,8 @@ Returning ``"view_only"`` admits the viewer but drops their ``INPUT``,
 ``CLIPBOARD`` and file-transfer messages; returning a falsy value (or
 raising) sends ``AUTH_FAIL`` "rejected by host"::
 
-   from je_auto_control import RemoteDesktopHost, PendingViewer
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop import PendingViewer
 
    def gate(p: PendingViewer) -> str:
        if p.address[0].startswith("10."):
@@ -911,7 +914,8 @@ Multi-monitor selection
 
 Capture one specific monitor instead of the combined virtual desktop::
 
-   from je_auto_control import list_host_monitors, RemoteDesktopHost
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop import list_host_monitors
    print(list_host_monitors())
    # [{'index': 0, 'is_combined': True, ...},
    #  {'index': 1, 'left': 0,   'top': 0, ...},
@@ -1071,7 +1075,7 @@ message rides as one full WebSocket frame, so reassembly machinery is
 unnecessary. The same ``ssl_context`` parameter doubles as the
 ``wss://`` switch::
 
-   from je_auto_control import (
+   from je_auto_control.utils.remote_desktop import (
        WebSocketDesktopHost, WebSocketDesktopViewer,
    )
    host = WebSocketDesktopHost(token="tok", ssl_context=ctx)   # wss://
@@ -1093,7 +1097,8 @@ A new ``AUDIO`` message type carries 16-bit signed PCM blocks (default
 ``sounddevice`` dependency is loaded lazily — without it, audio is
 reported disabled and the host stays up::
 
-   from je_auto_control.utils.remote_desktop import AudioCaptureConfig
+   from je_auto_control import RemoteDesktopHost
+   from je_auto_control.utils.remote_desktop.audio import AudioCaptureConfig
    host = RemoteDesktopHost(
        token="tok",
        audio_config=AudioCaptureConfig(
@@ -1641,7 +1646,7 @@ The bound script sees the message metadata via ``${email.*}``::
    [
      ["AC_if_var", {
        "name": "email.subject", "op": "contains", "value": "CRITICAL",
-       "then": [["AC_hotkey", {"keys": ["ctrl", "alt", "p"]}]]
+       "then": [["AC_hotkey", {"key_code_list": ["ctrl", "alt", "p"]}]]
      }]
    ]
 

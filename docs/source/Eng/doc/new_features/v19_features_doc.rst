@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Data Quality
-==================================================
+============================
+Check, extract and mask rows
+============================
 
 Three pure-standard-library data-quality helpers from the data/validation
 research angle — the quality gate between ingestion (``load_rows`` / OCR)

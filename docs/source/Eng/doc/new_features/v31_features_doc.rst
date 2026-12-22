@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Plugin SDK
-==================================================
+==============
+Write a plugin
+==============
 
 A third-party pip package can now register new ``AC_*`` executor commands
 declaratively via a setuptools **entry point** in the

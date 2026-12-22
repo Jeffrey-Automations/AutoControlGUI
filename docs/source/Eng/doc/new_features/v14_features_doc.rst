@@ -1,6 +1,6 @@
-============================================
-New Features (2026-06-19) — Office I/O
-============================================
+==========================
+Excel, Word and PowerPoint
+==========================
 
 Headless read/write for Office documents — Excel (``.xlsx``), Word
 (``.docx``), and PowerPoint (``.pptx``) — so flows can ingest a row-set or

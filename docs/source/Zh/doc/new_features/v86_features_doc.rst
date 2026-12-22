@@ -18,8 +18,8 @@
         check_row_count, load_rows,
     )
 
-    orders = load_rows("orders.csv")
-    users = load_rows("users.csv")
+    orders = load_rows({"kind": "csv", "path": "orders.csv"})
+    users = load_rows({"kind": "csv", "path": "users.csv"})
 
     fk = check_foreign_key(orders, "user_id", users, "id")   # {ok, violations, missing}
     pk = check_unique_key(orders, ["region", "id"])          # {ok, duplicates}

@@ -2,73 +2,55 @@
 AutoControl
 ===========
 
-**AutoControl** is a cross-platform Python GUI automation framework providing mouse control,
-keyboard input, image recognition, screen capture, action scripting, and report generation
--- all through a unified API that works on Windows, macOS, and Linux (X11).
+**AutoControl** controls the mouse and keyboard, finds things on the screen by name, picture, text or description, and
+runs flows written in JSON or Python. It works on Windows, macOS and Linux (X11 and Wayland), and with Android and iOS
+devices connected to the computer.
 
-.. note::
+.. code-block:: bash
 
-   On Linux Wayland, input goes through **libei** and the desktop portal's
-   consent dialog when ``libei`` / ``liboeffis`` are installed, and through
-   the ``ydotool`` daemon (with ``wtype`` for text) otherwise; capture uses
-   ``grim``, ``gnome-screenshot`` or ``spectacle``, or the
-   ``xdg-desktop-portal`` screenshot request when none is on ``PATH``. A
-   refused or revoked consent does not fall back silently. The compositor
-   allows no global input hook, so recording your own keyboard and mouse is an
-   opt-in ``evdev`` reader. ``probe_capabilities()`` reports where input,
-   capture, recording and the stop shortcut each stand, without asking the
-   desktop for anything. See :doc:`getting_started/run_in_ci` for
-   compositor / install notes. Set
-   ``JE_AUTOCONTROL_LINUX_DISPLAY_SERVER=x11`` to force the XWayland
-   fallback, which reaches X11 applications only.
+   python -m pip install je_auto_control
 
-----
+.. code-block:: python
 
-Getting Started
-===============
+   import je_auto_control as ac
+
+   ac.click_accessibility_element(name="Save")
+   ac.write("Hello")
+
+New here? Start with :doc:`getting_started/installation` and :doc:`getting_started/quickstart`. The user guide is ordered by
+what you want to do.
+
+中文讀者請從 :doc:`安裝 <Zh/doc/installation/installation_doc>` 與 :doc:`快速開始 <Zh/doc/quickstart/quickstart_doc>` 開始。
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
+   :caption: Getting started
 
    getting_started/installation
    getting_started/quickstart
    getting_started/run_in_ci
 
-User Guide (English)
-====================
-
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
+   :caption: User guide
 
    Eng/eng_index
 
-User Guide (繁體中文)
-=====================
-
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
+   :caption: 繁體中文
 
    Zh/zh_index
 
-API Reference
-=============
-
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
+   :caption: API reference
 
    API/api_index
-
-----
 
 Links
 =====
 
 * `PyPI <https://pypi.org/project/je_auto_control/>`_
 * `GitHub <https://github.com/Jeffrey-Automations/AutoControlGUI>`_
-* `Project Kanban <https://github.com/orgs/Integration-Automation/projects/2/views/1>`_
-
-Indices and tables
-==================
-
-* :ref:`genindex`
-* :ref:`search`
+* :ref:`genindex` and :ref:`search`

@@ -1,77 +1,60 @@
-============
-錄製與回放
-============
+==========
+錄製與重播
+==========
 
-AutoControl 可以錄製滑鼠與鍵盤事件，並透過執行器回放。
+.. code-block:: bash
 
-使用範例
-========
+   je_auto_control record out.json --duration 10
+   je_auto_control run out.json
+
+不加 ``--duration`` 時，在終端機按 Enter 停止。在 Python 中：
 
 .. code-block:: python
 
-   from time import sleep
-   from je_auto_control import record, stop_record, execute_action
+   import time
+   import je_auto_control as ac
 
-   # 開始錄製所有滑鼠與鍵盤事件
-   record()
+   if ac.record():
+       time.sleep(5)
+       actions = ac.stop_record()
+       ac.execute_action(actions)
 
-   sleep(5)  # 錄製 5 秒
+無法開始錄製時，``record()`` 傳回 ``False``，紀錄檔會說明原因。
 
-   # 停止錄製並取得動作列表
-   actions = stop_record()
-   print(actions)
+兩種錄製內容
+============
 
-   # 回放錄製的動作
-   execute_action(actions)
+``stop_record()`` 傳回給執行器使用的步驟：按了什麼、在哪裡按，不包含間隔時間。``stop_record_timeline()`` 傳回全部內容，包含放開、滾輪與事件之間的時間，
+所以拖曳仍然是拖曳。用 ``replay_timeline`` 重播它：
 
-.. note::
+.. code-block:: python
 
-   macOS **不支援** 動作錄製功能。請參考 :doc:`/getting_started/installation` 了解平台支援詳情。
-
-運作方式
-========
-
-1. ``record()`` 啟動背景監聽器，擷取所有滑鼠與鍵盤事件。
-2. ``stop_record()`` 停止監聯器並回傳與執行器相容的動作列表。
-3. ``execute_action(actions)`` 透過內建執行器回放擷取的動作。
-
-錄製的動作格式與 :doc:`/Zh/doc/keyword_and_executor/keyword_and_executor_doc` 使用的 JSON 格式相同，
-可以儲存為檔案供日後回放。
+   ac.record()
+   time.sleep(5)
+   events = ac.stop_record_timeline()
+   ac.replay_timeline(events, speed=2.0)      # 兩倍速
 
 編輯錄製內容
 ============
 
-原始錄製每個游標取樣都會產生一筆事件，因此檔案龐大且雜亂。
-:mod:`recording_edit.editor` 的輔助函式可加以整理。它們皆為**非破壞式** —
-每個都回傳新的 list，不會更動輸入。
+錄製的內容是座標，所以重要的點擊請換成用 :doc:`圖片 </Zh/doc/image/image_doc>` 或名稱尋找。視窗的 **錄製後製** 頁可以編輯錄製內容，下列函式的作用相同。
+每個函式都傳回新的清單，不會改動原本的清單。
 
 .. code-block:: python
 
-   from je_auto_control import (
-       dedupe_moves, merge_sleeps, trim_actions, adjust_delays,
-       scale_coordinates,
-   )
+   actions = ac.dedupe_moves(actions)                 # 連續移動只保留最後一次
+   actions = ac.merge_sleeps(actions)                 # 把多次暫停合併成一次
+   actions = ac.trim_actions(actions, 2, -1)          # 剪掉頭尾
+   actions = ac.adjust_delays(actions, 0.5)           # 暫停時間減半
+   actions = ac.scale_coordinates(actions, 1.5, 1.5)  # 用於較大的螢幕
+   ac.write_action_json("out.json", actions)
 
-   actions = dedupe_moves(actions)          # 將滑鼠移動連續段壓縮成最後位置
-   actions = merge_sleeps(actions)          # 把連續 AC_sleep 延遲加總成一個
-   actions = trim_actions(actions, 2, -1)   # 去掉頭尾
-   actions = adjust_delays(actions, 0.5)    # 以 2 倍速回放
-   actions = scale_coordinates(actions, 1.5, 1.5)  # 在較大螢幕上回放
+``insert_action``、``remove_action`` 與 ``filter_actions`` 用來更改個別步驟。
 
-``dedupe_moves`` 只保留每個連續移動段的最後一筆(任何非移動動作都會結束該
-段)，通常能把錄製縮小一個數量級且不改變回放行為;傳入 ``move_commands=[...]``
-可將其他指令視為移動。``merge_sleeps`` 把每段連續 ``AC_sleep`` 合併為一個
-加總秒數的 sleep。
+平台
+====
 
-其餘輔助函式 — ``insert_action``、``remove_action``、``filter_actions`` —
-補齊整個工具組。``dedupe_moves``、``merge_sleeps``、``trim_actions``、
-``adjust_delays`` 與 ``scale_coordinates`` 也透過 MCP 暴露為
-``ac_dedupe_moves`` / ``ac_merge_sleeps`` / ``ac_trim_actions`` /
-``ac_adjust_delays`` / ``ac_scale_coordinates``。
+Windows 與 X11 不需要其他設定。macOS 需要「輔助使用」權限。Wayland 不允許任何程式監看鍵盤與滑鼠，所以 ``record()`` 在那裡傳回 ``False``。仍有兩種方式可用：
 
-在 Wayland 上錄製
-=================
-
-``record()`` 在 Wayland 工作階段會拋例外：合成器不允許全域輸入掛鉤。
-``InputStepLog`` 不需要掛鉤就能記下程式執行的步驟，而明確 opt-in 的
-``PhysicalRecorder`` 會從你指名的核心裝置讀取你自己的輸入。
+- ``InputStepLog`` 記下你自己的腳本執行的步驟。
+- ``PhysicalRecorder`` 讀取 ``JE_AUTOCONTROL_WAYLAND_RECORD_DEVICES`` 指定的裝置。

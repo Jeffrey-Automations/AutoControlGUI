@@ -1,142 +1,91 @@
-========
-鍵盤控制
-========
-
-AutoControl 提供模擬鍵盤輸入的功能，包括按鍵按下/釋放、輸入字串、
-熱鍵組合及按鍵狀態偵測。
-
-取得按鍵表
-==========
-
-取得可用的按鍵名稱：
+====
+鍵盤
+====
 
 .. code-block:: python
 
-   from je_auto_control import keys_table, get_special_table
+   import je_auto_control as ac
 
-   # 取得所有可用按鍵
-   print(keys_table)
+   ac.write("Any text, with Capitals")
+   ac.type_keyboard("enter")
+   ac.hotkey(["ctrl", "shift", "s"])
 
-   # 取得特殊按鍵（因平台而異）
-   print(get_special_table())
+``write`` 輸入文字，``type_keyboard`` 按一個鍵，``hotkey`` 依序按住多個鍵，再以相反的順序放開。
 
-.. tip::
-
-   完整的鍵盤按鍵列表請參考 :doc:`/API/special/keyboard_keys`。
-
-Windows 的按鍵表也收常見的別名（``ctrl``、``alt``、``enter``、``esc``、``win``、``backspace``、
-``del``、``pgup``、``capslock``、``prtsc``、``numpad0``……）。要把錄到的鍵碼換回名字，用
-``keyboard_key_name``；它一律回標準名稱，不會回別名：
-
-.. code-block:: python
-
-   from je_auto_control import keyboard_key_name
-
-   keyboard_key_name(27)     # Windows 上是 "escape"
-   keyboard_key_name(0xBB)   # "oem_plus"
-
-Windows 上有八個名字代表的是\ *字元*\ 而不是按鍵位置：``slash``\ （``/``\ ）、
-``backslash``\ （``\``\ ）、``semicolon``\ （``;``\ ）、``quote``\ （``'``\ ）、
-``backquote``\ （反引號）、``bracketleft``\ （``[``\ ）、``bracketright``\ （``]``\ ）
-與 ``equal``\ （``=``\ ）。它們在查表的當下才解析：向前景視窗的鍵盤配置詢問哪個鍵
-打得出該字元（``VkKeyScanExW``\ ），所以在 ``;`` 不在美式位置的配置上，
-``press_keyboard_key("semicolon")`` 仍會按到正確的鍵。配置上沒有不加修飾鍵就能
-打出該字元的鍵時——德文鍵盤的 ``/`` 是 Shift+7——這個名字退回美式位置的鍵。
-``oem_1`` … ``oem_8`` 仍然是固定位置；``keys_table`` 列出這八個名字時顯示的是
-美式位置的鍵碼。
-
-按下與釋放
-==========
-
-按住按鍵，延遲後釋放：
-
-.. code-block:: python
-
-   from time import sleep
-   from je_auto_control import press_keyboard_key, release_keyboard_key
-
-   press_keyboard_key("a")
-   sleep(1)
-   release_keyboard_key("a")
-
-按下單一按鍵
-============
-
-按下並立即釋放一個按鍵：
-
-.. code-block:: python
-
-   from je_auto_control import type_keyboard
-
-   type_keyboard("a")
-
-檢查按鍵狀態
-=============
-
-檢查某個按鍵是否正被按住：
-
-.. code-block:: python
-
-   from je_auto_control import check_key_is_press
-
-   is_pressed = check_key_is_press("a")
-   print(f"按鍵 'a' 被按住: {is_pressed}")
-
-輸入字串
+按鍵名稱
 ========
 
-逐字輸入一串字元：
+以下名稱在每個平台都能使用：``ctrl``、``shift``、``alt``、``enter``、``esc``、``tab``、``space``、``backspace``、``up``、``down``、
+``left``、``right``、``home``、``end``、``pageup``、``pagedown``、``help``、英文字母、數字，以及 ``f1`` 到 ``f20``。其他名稱只屬於某些平台，
+例如 macOS 的 ``command`` 與其他平台的 ``win``。
+
+``ac.keyboard_keys_table`` 有你這台電腦接受的所有名稱，:doc:`/API/special/keyboard_keys` 依平台列出。要把鍵碼換回名稱：
 
 .. code-block:: python
 
-   from je_auto_control import write
+   print(ac.keyboard_key_name(27))     # Windows 上是 "escape"
 
-   write("Hello World")
+輸入文字
+========
 
-大寫字母會打成大寫：``write`` 在 Windows 與 X11 會在那個鍵外面按住 Shift（以前會
-打成小寫）。Windows 換行（CR LF）是一個換行，只按一次 Enter，不是兩次。
-``is_shift=True`` 會在每個鍵外面按住 Shift，而且每個平台都有效；``type_keyboard``、
-``press_keyboard_key`` 與 ``hotkey`` 也一樣，以前在 macOS 以外會被忽略。
+``write`` 會照原樣輸入大寫、換行與 Tab。在 Windows 與 X11 上，不論使用哪種鍵盤配置，任何字元都能輸入，包含中文與表情符號。
 
-在 X11 上，每個字元用哪個鍵由伺服器目前的鍵盤配置決定，所以不論哪種配置，``write`` 打出的
-文字都相同：德式鍵盤的 ``@`` 是 AltGr 加 ``q``，法式鍵盤的數字要按 Shift。沒有任何按鍵能打的
-字元（其他文字、表情符號，或配置只有死鍵的 ``^``）會暫時綁到配置沒用到的鍵碼，行程結束時清除。
-設定 ``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` 時，這類字元會改為拋出
-``AutoControlKeyboardException``。
-
-``write`` 會把文字寫進 log、記進測試紀錄並回傳。密碼或 token 請用
-``write_secret``\ （命令是 ``AC_write_secret``，參數 ``secret``）：log 只記長度、
-紀錄只留遮蔽值、不回傳任何東西，錯誤訊息也不會帶出任何字元。它把每個字元都以
-Unicode 按鍵事件送出，所以不論鍵盤配置與 Caps Lock 狀態，送到的文字一字不差
-（換行、Tab 與 Backspace 以按鍵送出）；鍵盤後端不支援 Unicode 輸入時（目前只有
-Windows 支援），在打任何字之前就拒絕。
+``write`` 會把文字寫進紀錄檔與測試報告，並傳回該文字。密碼請用 ``write_secret``：紀錄檔只會有長度，錯誤訊息也不會出現任何字元。
 
 .. code-block:: python
 
    import os
-   from je_auto_control import write_secret
 
-   write_secret(os.environ["APP_PASSWORD"])
+   ac.write_secret(os.environ["APP_PASSWORD"])
 
-熱鍵組合
+``write_secret`` 需要能直接輸入字元的鍵盤後端，目前只有 Windows 具備。在其他平台上，它會在輸入任何字之前就拒絕。
+
+按住按鍵
 ========
-
-依序按下多個按鍵，再反向釋放：
 
 .. code-block:: python
 
-   import sys
-   from je_auto_control import hotkey
+   ac.press_keyboard_key("shift")
+   ac.click_mouse("mouse_left", x=500, y=300)
+   ac.release_keyboard_key("shift")
 
-   if sys.platform in ["win32", "cygwin", "msys"]:
-       hotkey(["lcontrol", "a", "lcontrol", "c", "lcontrol", "v"])
+   ac.hold_key("down", 1.5)              # 按住 1.5 秒
+   print(ac.check_key_is_press("a"))     # 現在有人按著它嗎？
 
-   elif sys.platform == "darwin":
-       hotkey(["command", "a", "command", "c", "command", "v"])
+``is_shift=True`` 會在 ``type_keyboard``、``press_keyboard_key``、``hotkey`` 與 ``write`` 的每個鍵期間按住 Shift。
 
-   elif sys.platform in ["linux", "linux2"]:
-       hotkey(["ctrl", "a", "ctrl", "c", "ctrl", "v"])
+在 JSON 檔中
+============
 
-.. warning::
+.. code-block:: json
 
-   按鍵名稱在不同平台上有所不同，請務必查閱目標平台的按鍵表。
+   [
+     ["AC_write", {"write_string": "Hello"}],
+     ["AC_type_keyboard", {"keycode": "enter"}],
+     ["AC_hotkey", {"key_code_list": ["ctrl", "s"]}]
+   ]
+
+另外還有 ``AC_press_keyboard_key``、``AC_release_keyboard_key``、``AC_check_key_is_press`` 與 ``AC_write_secret`` （參數是
+``secret``）。
+
+鍵盤配置
+========
+
+Windows 上有八個名稱代表 *字元*，而不是按鍵：``slash``、``backslash``、``semicolon``、``quote``、``backquote``、``bracketleft``、
+``bracketright`` 與 ``equal``。AutoControl 會向最前面視窗的鍵盤配置詢問哪個鍵能輸入該字元。如果該配置要加 Shift 才能輸入，例如德文鍵盤的
+``/``，就按下美式鍵盤位置的鍵。``oem_1`` 到 ``oem_8`` 一律代表位置。
+
+在 X11 上，``write`` 依伺服器目前的配置決定每個字元的按鍵：德文鍵盤的 ``@`` 是 AltGr 加 ``q``。沒有任何按鍵能輸入的字元，會暫時放到沒有使用的鍵上。
+設定 ``JE_AUTOCONTROL_LINUX_BACKEND=uinput`` 時無法這樣做，這類字元會拋出 ``AutoControlKeyboardException``。
+
+錯誤
+====
+
+按鍵名稱不存在時，拋出 ``AutoControlCantFindKeyException``。
+
+另請參閱
+========
+
+- :doc:`/Zh/doc/new_features/v122_features_doc` 經由剪貼簿輸入，適合會漏掉按鍵的程式。
+- :doc:`/Zh/doc/new_features/v210_features_doc` 在輸入後檢查欄位。
+- :doc:`/Zh/doc/new_features/v208_features_doc` 說明中文與日文輸入法。

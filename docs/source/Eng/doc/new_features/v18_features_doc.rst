@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — SBOM & Suite Sharding
-==================================================
+================================================
+Software bill of materials and splitting a suite
+================================================
 
 Two pure-standard-library ops tools from the security and scale research
 angles, wired through the full stack (facade, ``AC_*`` executor commands,

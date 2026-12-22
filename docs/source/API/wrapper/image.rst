@@ -1,73 +1,25 @@
-=========
-Image API
-=========
+=================
+Find by a picture
+=================
 
-.. module:: je_auto_control
+Guide: :doc:`/Eng/doc/image/image_doc`.
 
-Functions for image recognition using OpenCV template matching.
+All three take the picture to look for, a file name or a picture from ``screenshot()``, and these arguments:
 
-----
+- ``detect_threshold``: how closely it has to match, from 0 to 1; 1 is exact
+- ``draw_image``: mark what was found on the picture that is searched
 
-locate_all_image
-================
+They raise ``ImageNotFoundException`` when it is not on the screen, and ``ImageSearchInputException`` when the picture
+or the threshold cannot be used.
 
-.. function:: locate_all_image(image, detect_threshold=1, draw_image=False)
+.. function:: locate_image_center(image, detect_threshold=1.0, draw_image=False)
 
-   Locates all occurrences of a template image on the screen.
+   The middle of the best match, as ``(x, y)``.
 
-   :param image: Template image to search for (file path or PIL image).
-   :type image: str or PIL.Image
-   :param float detect_threshold: Detection precision from ``0.0`` to ``1.0``.
-      ``1.0`` requires an exact match.
-   :param bool draw_image: If ``True``, marks detected areas on the returned image.
-   :returns: List of bounding boxes ``[[x1, y1, x2, y2], ...]``.
-   :rtype: list[list[int]]
+.. function:: locate_all_image(image, detect_threshold=1.0, draw_image=False)
 
-----
+   Every match, as ``[[left, top, right, bottom], ...]``.
 
-locate_image_center
-===================
+.. function:: locate_and_click(image, mouse_keycode, detect_threshold=1.0, draw_image=False)
 
-.. function:: locate_image_center(image, detect_threshold=1, draw_image=False)
-
-   Locates a template image and returns its center position.
-
-   :param image: Template image to search for (file path or PIL image).
-   :type image: str or PIL.Image
-   :param float detect_threshold: Detection precision from ``0.0`` to ``1.0``.
-   :param bool draw_image: If ``True``, marks detected areas on the returned image.
-   :returns: Center coordinates ``(x, y)``.
-   :rtype: list[int, int]
-
-----
-
-locate_and_click
-================
-
-.. function:: locate_and_click(image, mouse_keycode, detect_threshold=1, draw_image=False)
-
-   Locates a template image and clicks on its center position.
-
-   :param image: Template image to search for (file path or PIL image).
-   :type image: str or PIL.Image
-   :param mouse_keycode: Mouse button to click (e.g., ``"mouse_left"``).
-   :type mouse_keycode: int or str
-   :param float detect_threshold: Detection precision from ``0.0`` to ``1.0``.
-   :param bool draw_image: If ``True``, marks detected areas on the returned image.
-   :returns: Center coordinates ``(x, y)`` of the clicked image.
-   :rtype: list[int, int]
-
-----
-
-screenshot
-==========
-
-.. function:: screenshot(file_path=None, region=None)
-
-   Captures the current screen.
-
-   :param str file_path: Path to save the screenshot. If ``None``, the image is not saved to disk.
-   :param list region: Screen region to capture as ``[x1, y1, x2, y2]``.
-      If ``None``, captures the full screen.
-   :returns: The captured screen image.
-   :rtype: PIL.Image
+   Clicks the middle of the best match and returns it.

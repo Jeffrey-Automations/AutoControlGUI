@@ -1,74 +1,27 @@
-============
-Executor API
-============
+========
+Executor
+========
 
-The executor is the JSON action interpreter that parses and executes automation scripts.
+Guide: :doc:`/Eng/doc/keyword_and_executor/keyword_and_executor_doc`.
 
-----
+.. function:: execute_action(action_list, *, raise_on_error=False, dry_run=False, step_callback=None, result_callback=None)
 
-execute_action
-==============
+   Runs a list of steps and returns a dictionary with the result, or the error, of each.
 
-.. function:: execute_action(action_list)
-
-   Executes all actions in the given action list.
-
-   :param action_list: A list of actions to execute. Each action is a list of
-      ``[function_name, {params}]``.
-   :type action_list: list or dict
-   :returns: Dictionary mapping each action to its return value.
-   :rtype: dict
-
-   **Example:**
-
-   .. code-block:: python
-
-      from je_auto_control import execute_action
-
-      result = execute_action([
-          ["AC_set_mouse_position", {"x": 100, "y": 200}],
-          ["AC_click_mouse", {"mouse_keycode": "mouse_left"}]
-      ])
-
-----
-
-execute_files
-=============
+   :param action_list: the steps, or ``{"auto_control": [...]}``
+   :param bool raise_on_error: raise at the first error
+   :param bool dry_run: go through the steps without running them
+   :param step_callback: called with each step before it runs
+   :param result_callback: called with the name, the arguments, the result and the position of each step
+   :raises AutoControlActionException: a command does not exist; nothing has run then
 
 .. function:: execute_files(execute_files_list)
 
-   Executes all JSON action files in the given list.
-
-   :param list execute_files_list: List of file paths to execute.
-   :returns: List of execution results for each file.
-   :rtype: list
-
-   **Example:**
-
-   .. code-block:: python
-
-      from je_auto_control import execute_files, get_dir_files_as_list
-
-      execute_files(get_dir_files_as_list("./actions/"))
-
-----
-
-add_command_to_executor
-=======================
+   Runs action files one after another and returns a list of their results.
 
 .. function:: add_command_to_executor(command_dict)
 
-   Adds custom commands to the executor's event dictionary.
+   Adds commands, as ``{"AC_name": function}``.
 
-   :param dict command_dict: Dictionary of ``{"command_name": callable}`` to add.
-
-   **Example:**
-
-   .. code-block:: python
-
-      from je_auto_control import executor
-
-      def my_custom_function(message):
-          print(f"Custom: {message}")
-
-      executor.event_dict["my_func"] = my_custom_function
+``executor.event_dict`` holds the commands that are functions. ``executor.known_commands()`` also has those for flow
+control, such as ``AC_loop``.

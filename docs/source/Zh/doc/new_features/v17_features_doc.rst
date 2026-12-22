@@ -1,6 +1,6 @@
-==========================================
-新功能 (2026-06-19) — 反應式觀察器
-==========================================
+====================
+對畫面的變化做出反應
+====================
 
 非阻塞的\ **螢幕觀察器**:在區域/條件上註冊監看,當被監看的目標\ **出現**、
 **消失**\ 或\ **改變**\ 時,觸發回呼(或執行一段 action list)。這是阻塞式
@@ -20,7 +20,8 @@ Python API
 
 ::
 
-    from je_auto_control import ScreenObserver, image_predicate, EVENT_APPEAR
+    from je_auto_control import ScreenObserver, image_predicate
+    from je_auto_control.utils.observer import EVENT_APPEAR
 
     obs = ScreenObserver(poll_interval_s=0.5)
     obs.add("error-dialog",

@@ -1,64 +1,34 @@
 =============
-Critical Exit
+Emergency key
 =============
 
-Critical Exit is a safety mechanism that allows you to forcibly stop an automation script
-by pressing a hotkey (default: **F7**).
-
-.. warning::
-
-   Critical Exit is **disabled by default**. Enabling it consumes additional system resources
-   as it runs a background thread that continuously monitors the keyboard.
-
-Enabling Critical Exit
-======================
+A script that moves the mouse can make it hard to stop. Turn on the emergency key before the script starts:
 
 .. code-block:: python
 
-   from je_auto_control import CriticalExit
+   import je_auto_control as ac
 
-   CriticalExit().init_critical_exit()
+   ac.CriticalExit().init_critical_exit()
 
-After calling ``init_critical_exit()``, pressing **F7** will interrupt the main thread
-and terminate the program -- also while it is sleeping or waiting, which the stop
-interrupts at once. A press made before the listener started is ignored, and after
-the key is released the listener arms again for the next press.
+   while True:
+       ac.set_mouse_position(200, 400)
+       ac.set_mouse_position(400, 600)
 
-Changing the Hotkey
-===================
+**F7** now ends the program, also while it sleeps or waits: the main thread gets a ``KeyboardInterrupt``. The key is
+off unless you turn it on.
+
+Another key:
 
 .. code-block:: python
 
-   from je_auto_control import CriticalExit
-
-   critical = CriticalExit()
-   critical.set_critical_key("escape")  # Use Escape instead of F7
+   critical = ac.CriticalExit()
+   critical.set_critical_key("escape")
    critical.init_critical_exit()
 
-Example: Recovering from Runaway Mouse
-=======================================
+``critical.stop()`` turns it off again. An unknown key name raises ``AutoControlCantFindKeyException``.
 
-.. code-block:: python
+A press from before the listener started does not count. Cleaning up in ``finally`` still works, because
+``KeyboardInterrupt`` passes through it.
 
-   import sys
-   from je_auto_control import (
-       CriticalExit, AutoControlMouseException,
-       set_mouse_position, screen_size, press_keyboard_key
-   )
-
-   print(screen_size())
-
-   try:
-       while True:
-           set_mouse_position(200, 400)
-           set_mouse_position(400, 600)
-           raise AutoControlMouseException
-   except Exception as error:
-       print(repr(error), file=sys.stderr)
-       CriticalExit().init_critical_exit()
-       press_keyboard_key("f7")
-
-.. danger::
-
-   Be extremely careful when testing automation loops that move the mouse continuously.
-   Always have Critical Exit enabled or another way to regain control.
+On Wayland no program can watch the keyboard, so use Ctrl+C in the terminal there. In the window, **Stop** (Ctrl+4)
+stops whatever runs without ending the program.

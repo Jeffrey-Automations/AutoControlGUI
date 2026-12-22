@@ -15,8 +15,9 @@
 
     from je_auto_control import (
         store_validators, conditioned_call, is_fresh, is_not_modified,
-        parse_cache_control, build_call,
+        parse_cache_control, http_request,
     )
+    from je_auto_control.utils.http_client.http_client import build_call
 
     response = http_request(url)
     validators = store_validators(response)

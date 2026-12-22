@@ -1,52 +1,42 @@
-=================
-API Reference
-=================
+=============
+API reference
+=============
 
-Complete API documentation for all AutoControl modules.
+The functions behind the first chapters of the guide, with their arguments. Everything is imported from the package
+itself:
 
-The root package resolves public exports when accessed. ``__all__`` and ``dir()``
-list names without loading every feature; wildcard import resolves them all.
-Unresolved exports are absent from ``vars(je_auto_control)``. Exported functions,
-classes and shared objects retain their original identities.
+.. code-block:: python
 
-Wrapper API
-===========
+   import je_auto_control as ac
 
-Platform-agnostic high-level functions.
+``ac.__all__`` names all of it, and ``help(ac.click_mouse)`` describes one part. Names load when they are first used,
+so importing the package is quick and needs none of the optional parts.
+
+``je_auto_control.api`` is a small part of the package that keeps its names and arguments for longer. Use it for
+programs that other people install. What it promises is written in ``docs/API_LIFECYCLE.md`` in the repository.
 
 .. toctree::
    :maxdepth: 2
+   :caption: Mouse, keyboard and screen
 
    wrapper/mouse
    wrapper/keyboard
-   wrapper/image
    wrapper/screen
+   wrapper/image
+   wrapper/window
    wrapper/record
-
-Utils API
-=========
-
-Utility modules for scripting, reporting, and more.
+   special/mouse_keys
+   special/keyboard_keys
 
 .. toctree::
    :maxdepth: 2
+   :caption: Flows and tools
 
    utils/executor
    utils/callback
-   utils/generate_report
    utils/scheduler
+   utils/generate_report
    utils/file
    utils/package_manager
    utils/socket_server
    utils/critical_exit
-
-Key Reference
-=============
-
-Platform-specific key code tables.
-
-.. toctree::
-   :maxdepth: 2
-
-   special/keyboard_keys
-   special/mouse_keys

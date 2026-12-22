@@ -1,6 +1,6 @@
-================================================
-New Features (2026-06-18) — CLI & Integrations
-================================================
+======================================
+Command line, code generation and HTTP
+======================================
 
 Eight headless capabilities that round out scripting, integration, and
 continuous-integration use: a real command-line interface,

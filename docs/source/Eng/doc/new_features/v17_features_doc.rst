@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Reactive Observer
-==================================================
+==============================
+React to changes on the screen
+==============================
 
 A non-blocking **screen observer**: register watches on a region/predicate
 and get a callback (or run an action list) when the watched thing
@@ -21,7 +21,8 @@ Python API
 
 ::
 
-    from je_auto_control import ScreenObserver, image_predicate, EVENT_APPEAR
+    from je_auto_control import ScreenObserver, image_predicate
+    from je_auto_control.utils.observer import EVENT_APPEAR
 
     obs = ScreenObserver(poll_interval_s=0.5)
     obs.add("error-dialog",

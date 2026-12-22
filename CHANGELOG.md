@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `match_auto` and `auto_threshold` find the threshold between the target and what resembles it. It used to be
+  near 0, so `match_auto` returned everything above `floor`. `n_above` counts places instead of pixels, and
+  `separability` is on a new scale: below 0.25 means the target is probably not there.
+- `serialize_observation`, `observation_index` and `delta_observation` keep dialogs and alerts by default.
+- `run_dag(...).to_dict()` is JSON at every depth; an object inside a list or dict becomes its `repr`.
+- `list-jobs` says on stderr that a shell has no jobs, because they live in the program that added them.
 - `callback_function(..., callback_param_method="args")` with a dict passes the values, as documented; it passed
   the names.
 - A new project's `executor_folder.py` leaves out `bad_*.json`, which is refused on purpose, so the example no

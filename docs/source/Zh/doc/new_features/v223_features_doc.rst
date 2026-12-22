@@ -121,12 +121,12 @@ GUI 設定檔):
 分頁裡的背景工作
 ----------------
 
-需要等待網路對端或裝置的分頁,透過 ``je_auto_control.gui.task_controller``
+需要等待網路對端或裝置的分頁,透過 ``je_auto_control.gui.tab_task_controller``
 啟動工作,而不是自己開執行緒:
 
 .. code-block:: python
 
-   from je_auto_control.gui.task_controller import CancellationToken, task_controller
+   from je_auto_control.gui.tab_task_controller import CancellationToken, task_controller
 
    def fetch(url: str, token: CancellationToken) -> dict:
        token.raise_if_cancelled()

@@ -1,48 +1,31 @@
-==================
-Project Management
-==================
-
-AutoControl can scaffold a project directory with template files to help you get started quickly.
-
-Creating a Project
-==================
-
-Using Python:
-
-.. code-block:: python
-
-   from je_auto_control import create_project_dir
-
-   # Create in current working directory
-   create_project_dir()
-
-   # Create at a specific path
-   create_project_dir("path/to/project")
-
-   # Create with a custom directory name
-   create_project_dir("path/to/project", "My First Project")
-
-Using the CLI:
+===============
+Start a project
+===============
 
 .. code-block:: bash
 
-   python -m je_auto_control --create_project "path/to/project"
+   python -m je_auto_control --create_project path/to/project
 
-Generated Structure
-===================
+.. code-block:: python
+
+   import je_auto_control as ac
+
+   ac.create_project_dir("path/to/project")                     # makes path/to/project/AutoControl
+   ac.create_project_dir("path/to/project", "MyFlows")          # makes path/to/project/MyFlows
 
 .. code-block:: text
 
-   my_project/
-   └── AutoControl/
-       ├── keyword/
-       │   ├── keyword1.json          # Template action file
-       │   ├── keyword2.json          # Template action file
-       │   └── bad_keyword_1.json     # Error handling template
-       └── executor/
-           ├── executor_one_file.py   # Execute single file example
-           ├── executor_folder.py     # Execute folder example
-           └── executor_bad_file.py   # Error handling example
+   AutoControl/
+     keyword/
+       keyword1.json           types text and writes a report
+       keyword2.json           moves the mouse and writes a report
+       bad_keyword_1.json      is refused, to show what that looks like
+     executor/
+       executor_one_file.py    runs keyword1.json
+       executor_folder.py      runs every file in keyword/ except bad_*.json
+       executor_bad_file.py    runs bad_keyword_1.json and ends with the error
 
-The ``keyword/`` directory contains JSON action files, and the ``executor/`` directory
-contains Python scripts that demonstrate how to run them.
+The examples really move the mouse and type, into the window in front. Open an empty editor before you start one.
+
+Files that already exist are left alone; ``overwrite=True`` replaces them. The function returns the files it wrote and
+the ones it skipped. The scripts find ``keyword/`` from their own place, so the project can be moved.

@@ -42,7 +42,7 @@ test, never swallowed by ``raise_on_error=False``) that is also an
 Executor command
 ----------------
 
-``AC_expect_poll`` re-runs a nested ``action`` (e.g. ``["AC_get_clipboard"]``) until a
+``AC_expect_poll`` re-runs a nested ``action`` (e.g. ``["AC_clipboard_get"]``) until a
 ``key`` of its result matches ``op`` (``truthy`` / ``equals`` / ``contains`` / ``gt``
 / ``regex``) versus ``expected``, or ``timeout_s`` elapses — returning
 ``{ok, value, attempts, waited_s}``. It is exposed as the MCP tool ``ac_expect_poll``

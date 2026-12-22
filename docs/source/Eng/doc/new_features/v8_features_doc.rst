@@ -1,6 +1,6 @@
-=============================================
-New Features (2026-06-19) — Popup Watchdog
-=============================================
+==========================
+Dismiss unexpected pop-ups
+==========================
 
 The #1 reason unattended automation fails is an unexpected dialog the
 script was never coded for — a UAC prompt, a "session expiring" banner, a

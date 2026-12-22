@@ -1,84 +1,76 @@
-=================
-Report Generation
-=================
+=======
+Reports
+=======
 
-AutoControl can generate test reports in HTML, JSON, and XML formats. Reports record
-which automation steps were executed and whether they succeeded or failed.
+A report lists every step that ran, its arguments, the time, and the error if there was one. Turn recording on before
+the steps, and write the report after them:
 
-Setup
-=====
+.. code-block:: json
 
-Before generating reports, enable test recording:
-
-.. code-block:: python
-
-   from je_auto_control import test_record_instance
-
-   test_record_instance.init_record = True
-
-.. important::
-
-   Recording must be enabled **before** executing actions, otherwise no data will be captured.
-
-Generating Reports
-==================
-
-HTML Report
------------
-
-.. code-block:: python
-
-   from je_auto_control import execute_action, generate_html_report, test_record_instance
-
-   test_record_instance.init_record = True
-
-   actions = [
-       ["set_record_enable", {"set_enable": True}],
-       ["AC_set_mouse_position", {"x": 500, "y": 500}],
-       ["AC_click_mouse", {"mouse_keycode": "mouse_left"}],
-       ["generate_html_report"],
+   [
+     ["AC_set_record_enable", {"set_enable": true}],
+     ["AC_write", {"write_string": "Hello"}],
+     ["AC_generate_html_report", {"html_name": "report"}]
    ]
-   execute_action(actions)
 
-This produces an HTML file where successful actions appear in **cyan** and failed actions in **red**.
-
-JSON Report
------------
+The same from Python:
 
 .. code-block:: python
 
-   from je_auto_control import generate_json_report
+   import je_auto_control as ac
 
-   generate_json_report("test_report")  # -> test_report.json
+   ac.test_record_instance.set_record_enable(True)
+   ac.write("Hello")
+   ac.generate_html_report("report")
 
-XML Report
-----------
+.. list-table::
+   :header-rows: 1
+   :widths: 30 34 36
+
+   * - Command
+     - Argument
+     - Writes
+   * - ``AC_generate_html_report``
+     - ``html_name``
+     - ``report.html``
+   * - ``AC_generate_json_report``
+     - ``json_file_name``
+     - ``report_success.json``, ``report_failure.json``
+   * - ``AC_generate_xml_report``
+     - ``xml_file_name``
+     - ``report_success.xml``, ``report_failure.xml``
+
+Give the name without its ending. The HTML file shows failed steps in red. With nothing recorded, the commands fail
+with ``Record is None``.
+
+``generate_html()``, ``generate_json()`` and ``generate_xml()`` return the content instead of writing a file. The last
+two return two values, for the steps that worked and those that failed.
+``ac.test_record_instance.clean_record()`` starts over.
+
+Text passed to ``write`` is part of the report. Use ``write_secret`` for passwords.
+
+Test suites
+===========
+
+``AC_run_suite`` runs several flows as tests, and writes a JUnit file that CI systems read:
+
+.. code-block:: json
+
+   [["AC_run_suite", {"junit_path": "junit.xml", "spec": {"name": "smoke", "cases": [
+     {"name": "opens", "actions": [["AC_assert_window", {"title": "Notepad"}]]}
+   ]}}]]
+
+See :doc:`/Eng/doc/new_features/v3_features_doc`.
+
+What ran earlier
+================
+
+Runs started by the scheduler, a trigger, a hotkey or the window are kept in the run history, with a screenshot of
+each failure:
 
 .. code-block:: python
 
-   from je_auto_control import generate_xml_report
+   for run in ac.default_history_store.list_runs(limit=10):
+       print(run)
 
-   generate_xml_report("test_report")  # -> test_report.xml
-
-Getting Report Content as String
-================================
-
-If you need the report content without saving to a file:
-
-.. code-block:: python
-
-   from je_auto_control import generate_html, generate_json, generate_xml
-
-   html_string = generate_html()
-   json_data = generate_json()
-   xml_data = generate_xml()
-
-Report Contents
-===============
-
-Each report entry includes:
-
-* **Function name** -- the automation function that was called
-* **Parameters** -- the arguments passed to the function
-* **Timestamp** -- when the action was executed
-* **Exception info** -- error details if the action failed
+``je_auto_control run flow.json --history`` puts a run from the command line there too.

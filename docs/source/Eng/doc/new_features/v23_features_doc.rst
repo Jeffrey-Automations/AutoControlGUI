@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — Semantic Screen State
-==================================================
+============================
+Describe the screen in words
+============================
 
 The *semantic* companion to the existing pixel (visual-regression) diff:
 snapshot the accessibility tree, diff two snapshots into what **appeared /

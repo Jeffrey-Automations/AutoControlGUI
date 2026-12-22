@@ -586,13 +586,7 @@ F 還缺：
 ---
 
 
-## 文件重寫
-
-`WIP` — 2026-12-22 維護者要求重寫 README 與文件。三份 README 與使用指南已重寫；尚缺：
-
-- `docs/source/{Eng,Zh}` 的核心章節：不存在的指令、錯的參數與匯入、從不可用的鍵名（`ctrl_l`）。
-- 227 篇以版本號命名的 `new_features/vNN` 章節沒有依主題的入口。
-- 把文件範例與程式的比對放進 `test/unit_test/headless/`，讓寫錯的範例在 CI 失敗。
+## 專案名稱與網址
 
 `DECIDE` — GitHub 組織已由 `Integration-Automation` 改名為 `Jeffrey-Automations`（舊網址會轉址）。文件與套件資訊已更新；
 `utils/mcp_registry/registry.py` 的伺服器名稱 `io.github.integration-automation/autocontrol` 仍是舊的，因為登錄後改名會變成

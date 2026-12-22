@@ -16,14 +16,15 @@
 
 .. code-block:: python
 
-    from je_auto_control import grid_cells, cell_for_point, point_for_cell, click
+    from je_auto_control import grid_cells, cell_for_point, point_for_cell, click_mouse
 
     # 以 4x4 網格向模型描述螢幕
     for cell in grid_cells(4, 4):
         print(cell.label, cell.center)
 
     # 模型回答「C3」-> 轉成點擊
-    click(*point_for_cell("C3", 4, 4))
+    x, y = point_for_cell("C3", 4, 4)
+    click_mouse("mouse_left", x=x, y=y)
 
     # 使用者點在哪個儲存格?
     cell = cell_for_point(820, 410, 4, 4)

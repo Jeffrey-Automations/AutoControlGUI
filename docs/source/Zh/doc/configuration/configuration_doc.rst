@@ -9,9 +9,6 @@ AutoControl 讀取的每一個環境變數都列在這裡。每一列會指向�
 伺服器只綁定 ``127.0.0.1``，所有需要主動開啟的功能（簽章強制、RBAC、USB
 直通、工具路徑限制）都是關閉的。
 
-``test/unit_test/headless/test_modernization_examples.py`` 會拿本頁和程式碼
-比對：套件讀取但本頁沒有列出的變數，中英兩個版本都會讓 CI 失敗。
-
 .. contents::
    :local:
    :depth: 1
@@ -62,8 +59,9 @@ Wayland
      - 值（預設在前）
      - 作用
    * - ``JE_AUTOCONTROL_WAYLAND_INPUT_BACKEND``
-     - ``auto`` / ``cli``
-     - ``cli`` 透過 ``ydotool`` 送出輸入，完全不向桌面 portal 提出要求。這是
+     - ``auto`` / ``libei`` / ``cli``
+     - ``libei`` 一定使用桌面 portal，無法使用時報錯。
+       ``cli`` 透過 ``ydotool`` 送出輸入，完全不向桌面 portal 提出要求。這是
        啟動前就做好的選擇：使用者拒絕授權後，AutoControl 不會自行切換過去。
    * - ``JE_AUTOCONTROL_WAYLAND_POINTER_ACCEL``
      - ``warn`` / ``flat`` / ``strict``
@@ -110,6 +108,10 @@ Wayland
      - 未設定 / 目錄
      - 測試沒有使用 ``autocontrol_screenshot_dir`` fixture 時，pytest 外掛寫入
        失敗截圖的位置。未設定時為 ``./autocontrol_screenshots``。
+   * - ``AUTOCONTROL_ALLOWED_PATH_ROOTS``
+     - 未設定 / 目錄
+     - 命令列工具除了目前的資料夾、家目錄與暫存資料夾以外，還可以讀寫的資料夾
+       （以 ``os.pathsep`` 分隔）。
 
 執行與簽署動作檔
 ================
@@ -164,6 +166,10 @@ MCP 伺服器
    * - ``JE_AUTOCONTROL_MCP_TOOL_PROFILE``
      - 未設定 / 以逗號分隔的項目
      - ``static`` 模式的工具清單：工具名稱與 ``category:<名稱>``。
+   * - ``JE_AUTOCONTROL_MCP_DISCLOSURE``
+     - ``full`` / ``progressive`` / ``static``
+     - 用戶端一開始看到多少工具。``progressive`` 先提供少數工具，再由用戶端尋找其他的；
+       ``static`` 只提供 ``JE_AUTOCONTROL_MCP_TOOL_PROFILE`` 列出的工具。
    * - ``JE_AUTOCONTROL_MCP_ALIASES``
      - ``1`` / ``0``
      - 是否在 ``ac_*`` 工具之外另外註冊簡短別名（``click``、``screenshot`` …）。
@@ -197,8 +203,9 @@ MCP 伺服器
      - 工具每次失敗時，在這裡存一張截圖。
    * - ``JE_AUTOCONTROL_FAKE_BACKEND``
      - 未設定 / ``1``
-     - MCP 伺服器只在記憶體中記錄滑鼠、鍵盤與剪貼簿呼叫而不實際執行，供沒有
-       顯示器的 CI 使用。
+     - **只影響 MCP 伺服器**：它只在記憶體中記錄滑鼠、鍵盤與剪貼簿呼叫而不實際
+       執行，供沒有顯示器的 CI 使用。從 Python、命令列與其他伺服器執行的流程
+       仍然會真的操作電腦。
 
 存取控制與伺服器
 ================
@@ -215,8 +222,14 @@ MCP 伺服器
      - 作用
    * - ``JE_AUTOCONTROL_RBAC_USERS``
      - 未設定 / 路徑
-     - 使用者檔案。設定它就等於為 REST API 與 MCP HTTP 傳輸啟用角色；未設定時
-       兩者都沿用共用權杖。
+     - 使用者檔案。設定它就等於為 REST API、MCP HTTP 與 socket 伺服器啟用角色；
+       未設定時都沿用共用權杖。
+   * - ``JE_AUTOCONTROL_SOCKET_TOKEN``
+     - 隨機 / 權杖
+     - socket 伺服器的用戶端必須送出的權杖。
+   * - ``AC_TOKEN``
+     - 隨機 / 權杖
+     - REST 伺服器的用戶端必須送出的權杖。
    * - ``JE_AUTOCONTROL_USB_PASSTHROUGH``
      - 未設定 / ``1``
      - 在遠端桌面通道上啟用 USB 直通指令。
@@ -228,3 +241,77 @@ MCP 伺服器
      - 未設定 / 密鑰
      - 信令／設定同步伺服器的共用密鑰（``X-Signaling-Secret``）。伺服器在沒有
        ``--shared-secret`` 時讀取它。
+
+OCR 與模型
+==========
+
+請參考 :doc:`../ocr_backends/ocr_backends_doc` 與 :doc:`../ai_agents/ai_agents_doc`。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - 變數
+     - 值（預設在前）
+     - 作用
+   * - ``AUTOCONTROL_OCR_BACKEND``
+     - 第一個能用的 / ``tesseract`` / ``easyocr`` / ``paddleocr``
+     - 讀取文字的引擎。
+   * - ``TESSERACT_CMD``
+     - 未設定 / 路徑
+     - ``find_tesseract_cmd()`` 最先查看的 Tesseract 程式位置。
+   * - ``AUTOCONTROL_VLM_BACKEND``
+     - 有 API 金鑰的那一個 / ``anthropic`` / ``openai``
+     - 用描述尋找東西時使用的供應商。
+   * - ``AUTOCONTROL_VLM_MODEL``
+     - 供應商的預設 / 名稱
+     - 用描述尋找東西時使用的模型。
+   * - ``AUTOCONTROL_LLM_BACKEND``
+     - ``anthropic``
+     - 規劃步驟時使用的供應商，目前只有這一個。
+   * - ``AUTOCONTROL_LLM_MODEL``
+     - 供應商的預設 / 名稱
+     - 規劃步驟時使用的模型。
+
+
+設定同步
+========
+
+請參考 :doc:`../causal_sync/causal_sync_doc`。這些檔案在第一次使用時建立。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - 變數
+     - 值（預設在前）
+     - 作用
+   * - ``AUTOCONTROL_CONFIG_STORE``
+     - ``~/.autocontrol/config-sync.sqlite3`` / 路徑
+     - 設定的儲存位置。
+   * - ``AUTOCONTROL_SYNC_OUTBOX``
+     - ``~/.autocontrol/config-outbox.sqlite3`` / 路徑
+     - 尚未送出的變更。
+   * - ``AUTOCONTROL_SYNC_ASSET_STORE``
+     - ``~/.autocontrol/sync-assets.sqlite3`` / 路徑
+     - 設定所用到的檔案。
+   * - ``AUTOCONTROL_SYNC_ADAPTER_STATE``
+     - ``~/.autocontrol/sync-adapters.sqlite3`` / 路徑
+     - 上次在這台電腦上套用的內容。
+
+
+背景桌面
+========
+
+請參考 :doc:`../background_desktop/background_desktop_doc`。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 20 46
+
+   * - 變數
+     - 值（預設在前）
+     - 作用
+   * - ``AUTOCONTROL_NO_FRAME_HOOK``
+     - 未設定 / ``1``
+     - 不從使用 GPU 繪圖的程式內部讀取畫面。

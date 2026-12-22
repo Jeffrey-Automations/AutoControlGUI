@@ -81,7 +81,7 @@ These are controlled from a computer, over ADB and WebDriverAgent. See
 
 | Extra | Adds |
 |---|---|
-| `gui` | [the desktop window](../../source/Eng/doc/gui/gui_doc.rst) (PySide6) |
+| `gui` | [the desktop window](../../source/Eng/doc/gui/gui_doc.rst) (52 tabs), made with PySide6 |
 | `webrtc` | remote desktop over WebRTC and USB sharing (aiortc, av) |
 | `signaling` | the server that connects WebRTC peers and synchronises settings (fastapi, uvicorn) |
 | `discovery` | finding remote-desktop hosts on the local network (zeroconf) |
@@ -172,7 +172,7 @@ All of these are environment variables, and none is needed to start.
 | `JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | unset | Comma-separated env-var names/globs (`fnmatch`) readable by `ac_resolve_ref`. |
 | `JE_AUTOCONTROL_MCP_AUDIT` | unset | JSONL file path for per-call MCP audit records. |
 | `JE_AUTOCONTROL_MCP_ERROR_SHOTS` | unset | Directory to save automatic screenshots when a writable MCP tool fails. |
-| `JE_AUTOCONTROL_FAKE_BACKEND` | unset | `1`: record mouse/keyboard/clipboard calls in memory for display-free CI. |
+| `JE_AUTOCONTROL_FAKE_BACKEND` | unset | `1`: the **MCP server** records mouse, keyboard and clipboard calls in memory, for CI without a display. Flows run any other way still operate the computer. |
 
 ### OCR, vision and language models
 
@@ -191,7 +191,7 @@ All of these are environment variables, and none is needed to start.
 |---|---|---|
 | `JE_AUTOCONTROL_RBAC_USERS` | unset | Path to RBAC user store file; enables per-user roles on REST, MCP HTTP, and TCP socket servers. |
 | `JE_AUTOCONTROL_SOCKET_TOKEN` | a random one | Token clients of the TCP socket server must send. |
-| `AC_TOKEN` | a random one | Token of `python -m je_auto_control.utils.rest_api.rest_server`, as the container image starts it. |
+| `AC_TOKEN` | a random one | Token clients of the REST server must send. |
 | `JE_AUTOCONTROL_CHATOPS_SCRIPT_ROOT` | unset (`run` refused) | Directory from which chat-ops `run` may load action files. |
 
 ### Running flows

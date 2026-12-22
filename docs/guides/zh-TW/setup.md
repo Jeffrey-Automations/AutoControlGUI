@@ -75,7 +75,7 @@ Wayland 會限制程式能做的事，所以有些地方和 X11 不同：
 
 | 名稱 | 加入的功能 |
 |---|---|
-| `gui` | [桌面視窗](../../source/Zh/doc/gui/gui_doc.rst)（PySide6） |
+| `gui` | 以 PySide6 製作的[桌面視窗](../../source/Zh/doc/gui/gui_doc.rst)（52 個分頁） |
 | `webrtc` | 經由 WebRTC 的遠端桌面與 USB 分享（aiortc、av） |
 | `signaling` | 為 WebRTC 雙方建立連線並同步設定的伺服器（fastapi、uvicorn） |
 | `discovery` | 在區域網路上尋找遠端桌面主機（zeroconf） |
@@ -163,7 +163,7 @@ python -m examples.capabilities             # 在原始碼資料夾中執行
 | `JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | 未設定 | 允許 `ac_resolve_ref` 讀取的環境變數名稱或 `fnmatch` 樣式（逗號分隔）。 |
 | `JE_AUTOCONTROL_MCP_AUDIT` | 未設定 | 每次 `tools/call` 寫入的 JSONL 稽核檔路徑。 |
 | `JE_AUTOCONTROL_MCP_ERROR_SHOTS` | 未設定 | 可寫入工具失敗時自動儲存錯誤截圖的目錄。 |
-| `JE_AUTOCONTROL_FAKE_BACKEND` | 未設定 | `1`：將滑鼠、鍵盤與剪貼簿呼叫記錄於記憶體中，供無顯示器 CI 使用。 |
+| `JE_AUTOCONTROL_FAKE_BACKEND` | 未設定 | `1`：**MCP 伺服器**只把滑鼠、鍵盤與剪貼簿呼叫記錄在記憶體中，供沒有顯示器的 CI 使用。用其他方式執行的流程仍然會真的操作電腦。 |
 
 ### OCR、視覺模型與語言模型的變數
 
@@ -182,7 +182,7 @@ python -m examples.capabilities             # 在原始碼資料夾中執行
 |---|---|---|
 | `JE_AUTOCONTROL_RBAC_USERS` | 未設定 | RBAC 使用者儲存檔路徑；設定後對 REST、MCP HTTP 與 TCP Socket 啟用角色驗證。 |
 | `JE_AUTOCONTROL_SOCKET_TOKEN` | 隨機產生 | TCP Socket 伺服器的用戶端必須送出的權杖。 |
-| `AC_TOKEN` | 隨機產生 | `python -m je_auto_control.utils.rest_api.rest_server` 的權杖，容器映像檔以這種方式啟動。 |
+| `AC_TOKEN` | 隨機產生 | REST 伺服器的用戶端必須送出的權杖。 |
 | `JE_AUTOCONTROL_CHATOPS_SCRIPT_ROOT` | 未設定（拒絕 `run`） | Chat-Ops `run` 指令唯一允許載入動作檔的目錄。 |
 
 ### 執行流程

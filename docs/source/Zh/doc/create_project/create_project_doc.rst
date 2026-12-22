@@ -1,47 +1,30 @@
 ========
-專案管理
-========
-
-AutoControl 可以建立專案目錄架構與範本檔案，幫助你快速開始。
-
 建立專案
 ========
 
-使用 Python：
+.. code-block:: bash
+
+   python -m je_auto_control --create_project path/to/project
 
 .. code-block:: python
 
-   from je_auto_control import create_project_dir
+   import je_auto_control as ac
 
-   # 在目前工作目錄建立
-   create_project_dir()
-
-   # 在指定路徑建立
-   create_project_dir("path/to/project")
-
-   # 在指定路徑建立，並自訂目錄名稱
-   create_project_dir("path/to/project", "My First Project")
-
-使用 CLI：
-
-.. code-block:: bash
-
-   python -m je_auto_control --create_project "path/to/project"
-
-產生的目錄結構
-==============
+   ac.create_project_dir("path/to/project")                     # 建立 path/to/project/AutoControl
+   ac.create_project_dir("path/to/project", "MyFlows")          # 建立 path/to/project/MyFlows
 
 .. code-block:: text
 
-   my_project/
-   └── AutoControl/
-       ├── keyword/
-       │   ├── keyword1.json          # 動作範本檔案
-       │   ├── keyword2.json          # 動作範本檔案
-       │   └── bad_keyword_1.json     # 錯誤處理範本
-       └── executor/
-           ├── executor_one_file.py   # 執行單一檔案範例
-           ├── executor_folder.py     # 執行資料夾範例
-           └── executor_bad_file.py   # 錯誤處理範例
+   AutoControl/
+     keyword/
+       keyword1.json           輸入文字並產生報告
+       keyword2.json           移動滑鼠並產生報告
+       bad_keyword_1.json      會被拒絕，用來示範被拒絕的樣子
+     executor/
+       executor_one_file.py    執行 keyword1.json
+       executor_folder.py      執行 keyword/ 中除了 bad_*.json 以外的所有檔案
+       executor_bad_file.py    執行 bad_keyword_1.json，並以錯誤結束
 
-``keyword/`` 目錄包含 JSON 動作檔案，``executor/`` 目錄包含示範如何執行的 Python 腳本。
+這些範例真的會移動滑鼠並輸入文字到最前面的視窗。執行之前，請先開啟一個空白的編輯器。
+
+已經存在的檔案不會更動；``overwrite=True`` 會取代它們。函式會傳回寫入與略過的檔案。腳本從自己的位置尋找 ``keyword/``，所以專案可以移動。

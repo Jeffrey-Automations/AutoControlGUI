@@ -38,6 +38,9 @@ python -m sphinx -b html -W docs/source docs/_build/html   # 手册；警告视�
 测量覆盖率时，请先安装 `[webrtc]`，运行 `python -m coverage run -m pytest`，再运行 `python -m coverage report`。
 `pytest --cov` 可能在模块加载后才开始，量到的数字会偏低。
 
+`test_doc_examples.py` 会拿指南与手册里的示例和程序比对：命令、参数、导入、函数签名与链接。修改文档后，请运行它以及
+`test_doc_counts.py` 与 `test_actions_menu_gui.py`。
+
 ## 修改时的规则
 
 完整流程请看 [CONTRIBUTING.md](../../../CONTRIBUTING.md)。以下规则大多由 CI 检查：

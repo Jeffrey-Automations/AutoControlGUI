@@ -2,110 +2,74 @@
 Quick Start
 ===========
 
-This guide covers the most common AutoControl tasks in a few lines of Python, JSON, or CLI.
-
-Mouse & Keyboard Control
-========================
+Move, click and type
+====================
 
 .. code-block:: python
 
    import je_auto_control as ac
 
-   # Mouse
-   x, y = ac.get_mouse_position()
    ac.set_mouse_position(500, 300)
    ac.click_mouse("mouse_left")
-   ac.click_mouse("mouse_right", x=800, y=400)
-   ac.mouse_scroll(scroll_value=5)
+   ac.write("Hello from AutoControl")
+   ac.hotkey(["ctrl", "s"])            # "command" instead of "ctrl" on macOS
+   ac.screenshot("screen.png")
 
-   # Keyboard
-   ac.type_keyboard("a")
-   ac.write("Hello World")
-   ac.hotkey(["ctrl_l", "c"])
-   is_pressed = ac.check_key_is_press("shift_l")
+To stop a script that has gone wrong, turn on the :doc:`emergency key </Eng/doc/critical_exit/critical_exit_doc>`
+before it starts.
 
-Screen Capture & UI Element Location
-====================================
+Find things instead of counting pixels
+======================================
 
-Locate interface elements by image template, OCR text, accessibility tree, or vision model:
+A position is only right until a window moves. Look for the thing itself, in the first of these ways that works
+for your program:
 
 .. code-block:: python
 
    import je_auto_control as ac
 
-   # Screen dimensions and screenshots
-   width, height = ac.screen_size()
-   ac.screenshot("full.png")
-   ac.screenshot("region.png", screen_region=[100, 100, 500, 400])
+   ac.click_accessibility_element(name="Save")                               # by the control's name
+   ac.locate_and_click("save.png", "mouse_left", detect_threshold=0.9)       # by a picture
+   ac.click_text("Save")                                                     # by its text (needs OCR)
+   ac.click_by_description("the Save button")                                # by a vision model
 
-   # Image matching
-   cx, cy = ac.locate_image_center("icon.png", detect_threshold=0.85)
-   ac.locate_and_click("submit_button.png", mouse_keycode="mouse_left")
+Write a flow
+============
 
-   # OCR & accessibility tree
-   ac.click_text("Submit")
-   ac.click_accessibility_element(name="OK")
-
-Recording & Replaying Actions
-=============================
-
-.. code-block:: python
-
-   import time
-   import je_auto_control as ac
-
-   ac.record()
-   time.sleep(5)
-   actions = ac.stop_record()
-
-   # Replay recorded actions
-   ac.execute_action(actions)
-
-Declarative JSON Action Files & CLI
-===================================
-
-Save reusable steps as ``actions.json``:
+A flow is a JSON file: a list of steps, each a command and its arguments. Save this as ``hello.json``:
 
 .. code-block:: json
 
    [
-       ["AC_set_var", {"name": "msg", "value": "Hello from AutoControl"}],
-       ["AC_set_mouse_position", {"x": 500, "y": 300}],
-       ["AC_click_mouse", {"mouse_keycode": "mouse_left"}],
-       ["AC_write", {"write_string": "${msg}"}],
-       ["AC_hotkey", {"key_code_list": ["ctrl_l", "s"]}]
+     ["AC_write", {"write_string": "Hello ${who}"}],
+     ["AC_type_keyboard", {"keycode": "enter"}]
    ]
 
-Run it from the command line (or preview safely with ``--dry-run``):
+.. code-block:: bash
+
+   je_auto_control run hello.json --var who=world --dry-run    # shows what would run
+   je_auto_control run hello.json --var who=world
+
+From Python, ``ac.execute_action(ac.read_action_json("hello.json"))`` runs the same file.
+:doc:`/Eng/doc/keyword_and_executor/keyword_and_executor_doc` goes on with variables, conditions and error handling.
+
+Record instead of writing
+=========================
 
 .. code-block:: bash
 
-   je_auto_control run actions.json --dry-run
-   je_auto_control run actions.json --var msg="Updated text"
+   je_auto_control record out.json --duration 10
+   je_auto_control run out.json
 
-Or execute it from Python:
+Let an AI client use it
+=======================
 
-.. code-block:: python
+``je_auto_control_mcp`` is an MCP server that a client starts for itself. ``je_auto_control_mcp --read-only``
+lets it look and not act. See :doc:`/Eng/doc/mcp_server/mcp_server_doc`.
 
-   import je_auto_control as ac
+What next
+=========
 
-   ac.execute_action(ac.read_action_json("actions.json"))
-
-Connecting an AI Client (MCP)
-=============================
-
-Start the built-in stdio MCP server:
-
-.. code-block:: bash
-
-   je_auto_control_mcp
-   # Or inspection-only mode:
-   je_auto_control_mcp --read-only
-
-What's Next?
-============
-
-* :doc:`../Eng/eng_index` — English user guides (configuration, MCP, background desktops, AI agents, CLI)
-* :doc:`../Zh/zh_index` — 繁體中文使用指南
-* :doc:`../API/api_index` — Python API reference
-* :doc:`run_in_ci` — Running AutoControl in GitHub Actions, GitLab CI, and Kubernetes
+- :doc:`/Eng/eng_index` is the user guide, arranged by task.
+- :doc:`/getting_started/run_in_ci` covers GitHub Actions, GitLab CI and Kubernetes.
+- :doc:`/API/api_index` lists functions and their arguments.

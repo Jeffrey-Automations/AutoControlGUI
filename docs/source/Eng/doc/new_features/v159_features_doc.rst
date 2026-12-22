@@ -17,14 +17,15 @@ Headless API
 
 .. code-block:: python
 
-    from je_auto_control import grid_cells, cell_for_point, point_for_cell, click
+    from je_auto_control import grid_cells, cell_for_point, point_for_cell, click_mouse
 
     # describe the screen to a model as a 4x4 grid
     for cell in grid_cells(4, 4):
         print(cell.label, cell.center)
 
     # the model answers "C3" -> turn it into a click
-    click(*point_for_cell("C3", 4, 4))
+    x, y = point_for_cell("C3", 4, 4)
+    click_mouse("mouse_left", x=x, y=y)
 
     # which cell did the user click in?
     cell = cell_for_point(820, 410, 4, 4)

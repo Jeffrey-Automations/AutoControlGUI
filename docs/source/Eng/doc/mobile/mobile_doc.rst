@@ -222,7 +222,7 @@ Locating
 A frame is searched directly — the host's desktop is never captured — and
 every answer is in device points, ready for a gesture::
 
-    from je_auto_control import Tap, self_heal_locate
+    from je_auto_control import Tap
 
     frame = session.capture()
     session.perform(Tap(*frame.locate_image("login_button.png")))
@@ -230,14 +230,14 @@ every answer is in device points, ready for a gesture::
     point = frame.locate_text("Sign in")              # OCR, or None
     point = frame.locate_description("the blue button")   # VLM, or None
 
-    outcome = self_heal_locate(template_path="login_button.png",
-                               description="the login button", frame=frame)
-    if outcome.found:
-        session.perform(Tap(*outcome.coordinates))
+``AC_android_self_heal`` and ``AC_ios_self_heal`` try the picture first and ask the
+vision model when it is not found::
 
-``self_heal_locate(..., frame=frame)`` runs the same template-then-VLM
-fallback and writes the same heal log; ``screen_region`` does not apply to a
-frame. ``self_heal_click`` still clicks the desktop mouse and takes no frame.
+    ["AC_android_self_heal", {"template_path": "login_button.png",
+                              "description": "the login button", "tap": true}]
+
+``self_heal_locate`` and ``self_heal_click`` search and click the desktop, not a
+device.
 
 App lifecycle and alerts
 ========================

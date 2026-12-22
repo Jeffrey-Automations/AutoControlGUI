@@ -1,6 +1,6 @@
-====================================================
-New Features (2026-06-19) — Authoring & Debugging
-====================================================
+====================================
+Element repository and step debugger
+====================================
 
 Two authoring-time tools, pure standard library and wired through the
 full stack (facade, ``AC_*`` executor commands, MCP tools, Script

@@ -1,6 +1,6 @@
-==============================================================
-New Features (2026-06-19) — CI Annotations & Clipboard History
-==============================================================
+====================================
+CI annotations and clipboard history
+====================================
 
 Two pure-standard-library utilities: emit CI annotations from results, and
 keep a searchable clipboard history. Full stack.

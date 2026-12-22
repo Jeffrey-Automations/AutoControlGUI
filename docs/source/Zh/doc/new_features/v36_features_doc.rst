@@ -28,12 +28,12 @@ Rubric 鍵                        意義
 
     trajectory = [
         {"action": "AC_focus_window", "observation": "focused"},
-        {"action": "AC_type_text", "observation": "typed"},
+        {"action": "AC_write", "observation": "typed"},
         {"action": "AC_click_mouse", "observation": "Saved successfully"},
     ]
     result = evaluate_trajectory(trajectory, {
-        "required_actions": ["AC_type_text", "AC_click_mouse"],
-        "forbidden_actions": ["AC_kill_process"],
+        "required_actions": ["AC_write", "AC_click_mouse"],
+        "forbidden_actions": ["AC_shell_command"],
         "max_steps": 10,
         "success_contains": "Saved",
     })

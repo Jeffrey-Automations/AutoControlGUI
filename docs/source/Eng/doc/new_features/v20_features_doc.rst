@@ -1,6 +1,6 @@
-==================================================
-New Features (2026-06-19) — i18n / l10n Testing
-==================================================
+=============================
+Test translations and layouts
+=============================
 
 Three pure-standard-library internationalization / localization testing
 helpers that compound, wired through the full stack (facade, ``AC_*``

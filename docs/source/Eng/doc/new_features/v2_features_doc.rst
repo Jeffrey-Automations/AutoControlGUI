@@ -1,6 +1,6 @@
-============================
-New Features (2026-05)
-============================
+===============================================
+Overview: locators, operations and integrations
+===============================================
 
 Twenty-three additions covering smarter locators, deeper IDE / ops
 tooling, two new platforms, and a couple of fresh integrations. Every

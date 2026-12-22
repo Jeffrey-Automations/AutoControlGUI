@@ -75,14 +75,14 @@ Wayland 会限制程序能做的事，所以有些地方和 X11 不同：
 
 | 名称 | 加入的功能 |
 |---|---|
-| `gui` | PySide6 桌面应用（52 个标签页）：启动进入可搜索的**首页**标签页，有常用起点、最近的脚本、后台引擎开关与各分类卡片；每页的命令显示在页面上方，正在运行的工作有指示灯与**停止**（`Ctrl+4`）；在任何页面都能搜索命令与功能（`Ctrl+K`）；标签页在第一次打开时才创建，下次启动会恢复打开的标签页、主题、字号与语言；支持 **View → Theme** 深浅主题与右侧可折叠**执行详情**（`Ctrl+Shift+D`），关闭时自动将偏好保存到 `~/.je_auto_control/gui.ini`。直接使用原生 Qt 样式，无需 `qt-material`。 |
-| `webrtc` | WebRTC 远程桌面与 USB 透传（`aiortc`、`av`）。 |
-| `signaling` | 独立的信令与配置同步服务器（`fastapi`、`uvicorn`）。 |
-| `discovery` | mDNS / Zeroconf 局域网主机发现。 |
-| `pdf` / `office` | PDF、Excel、Word 与 PowerPoint 文档读取。 |
-| `fuzzy` / `locale` | `rapidfuzz` 模糊匹配与 `babel` 本地化格式解析。 |
-| `s3` / `audio` | S3 产物存储与系统音量控制。 |
-| `accessibility` | 原生 Windows UI Automation（`comtypes`，仅 Windows）。 |
+| `gui` | 用 PySide6 制作的[桌面窗口](../../source/Zh/doc/gui/gui_doc.rst)（52 个标签页） |
+| `webrtc` | 通过 WebRTC 的远程桌面与 USB 共享（aiortc、av） |
+| `signaling` | 为 WebRTC 双方建立连接并同步设置的服务器（fastapi、uvicorn） |
+| `discovery` | 在局域网上查找远程桌面主机（zeroconf） |
+| `pdf`、`office` | 读取 PDF、Excel、Word 与 PowerPoint 文件 |
+| `fuzzy`、`locale` | 近似文字比对，以及其他语言的日期与数字 |
+| `s3`、`audio` | 把结果存到 S3，以及控制系统音量 |
+| `accessibility` | 在 Windows 上更快读取控件名称（comtypes） |
 
 ## OCR、视觉模型与语言模型
 
@@ -163,7 +163,7 @@ python -m examples.capabilities             # 在源代码文件夹中运行
 | `JE_AUTOCONTROL_MCP_ENV_REF_ALLOW` | 未设置 | 允许 `ac_resolve_ref` 读取的环境变量名或 `fnmatch` 模式（逗号分隔）。 |
 | `JE_AUTOCONTROL_MCP_AUDIT` | 未设置 | 每次 `tools/call` 写入的 JSONL 审计日志路径。 |
 | `JE_AUTOCONTROL_MCP_ERROR_SHOTS` | 未设置 | 可写工具失败时自动保存错误截图的目录。 |
-| `JE_AUTOCONTROL_FAKE_BACKEND` | 未设置 | `1`：将鼠标、键盘与剪贴板调用记录在内存中，用于无显示器 CI。 |
+| `JE_AUTOCONTROL_FAKE_BACKEND` | 未设置 | `1`：**MCP 服务器**只把鼠标、键盘与剪贴板调用记录在内存中，用于没有显示器的 CI。用其他方式运行的流程仍然会真的操作电脑。 |
 
 ### OCR、视觉模型与语言模型的变量
 
@@ -182,7 +182,7 @@ python -m examples.capabilities             # 在源代码文件夹中运行
 |---|---|---|
 | `JE_AUTOCONTROL_RBAC_USERS` | 未设置 | RBAC 用户存储文件路径；设置后为 REST、MCP HTTP 与 TCP Socket 开启角色鉴权。 |
 | `JE_AUTOCONTROL_SOCKET_TOKEN` | 随机生成 | TCP Socket 服务器的客户端必须发送的令牌。 |
-| `AC_TOKEN` | 随机生成 | `python -m je_auto_control.utils.rest_api.rest_server` 的令牌，容器镜像以这种方式启动。 |
+| `AC_TOKEN` | 随机生成 | REST 服务器的客户端必须发送的令牌。 |
 | `JE_AUTOCONTROL_CHATOPS_SCRIPT_ROOT` | 未设置（拒绝 `run`） | Chat-Ops `run` 命令唯一允许加载动作文件的目录。 |
 
 ### 运行流程

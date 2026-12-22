@@ -1,6 +1,6 @@
-===============================================
-New Features (2026-06-17) — Automation Toolkit
-===============================================
+=============================================
+Human-like input, signing and more flow tools
+=============================================
 
 Thirty-plus automation primitives spanning input realism, vision, flow
 control, triggers, window management, and file security — plus
@@ -22,11 +22,13 @@ Move the cursor and type the way a person would — useful for demos,
 realistic automation, and apps that watch for robotic timing. The path
 and delay generators are pure and deterministic given a ``seed``::
 
-    from je_auto_control import move_mouse_humanized, type_text_humanized
+    from je_auto_control import (
+        HumanizedMotion, move_mouse_humanized, type_text_humanized,
+    )
 
     # Curved, eased Bezier path with overshoot + jitter.
     move_mouse_humanized(800, 400, duration_s=0.5,
-                         motion=None, seed=None)
+                         motion=HumanizedMotion(overshoot=0.1, seed=1))
 
     # Character-by-character typing with a jittered per-key delay.
     type_text_humanized("Hello, world", base_delay=0.05,

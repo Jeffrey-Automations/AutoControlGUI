@@ -39,6 +39,10 @@ keyboard as soon as they are loaded.
 Measure coverage with `python -m coverage run -m pytest` and then `python -m coverage report`, with `[webrtc]`
 installed. `pytest --cov` can start after modules are already loaded and then counts too little.
 
+`test_doc_examples.py` checks the examples in the guides and the manual against the program: commands, arguments,
+imports, function signatures and links. Run it, `test_doc_counts.py` and `test_actions_menu_gui.py` after changing a
+document.
+
 ## Rules for a change
 
 [CONTRIBUTING.md](../../../CONTRIBUTING.md) has the whole process. CI checks most of these rules:

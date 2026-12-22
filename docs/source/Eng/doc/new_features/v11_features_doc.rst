@@ -1,5 +1,5 @@
 ==================================================
-New Features (2026-06-19) — Test & Tooling Batch
+Test data, MCP manifest and choosing tests by risk
 ==================================================
 
 Three quality-of-life tools, all pure standard library and wired through
