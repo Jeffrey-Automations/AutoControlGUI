@@ -10,8 +10,8 @@ Keyboard
    ac.type_keyboard("enter")
    ac.hotkey(["ctrl", "shift", "s"])
 
-``write`` types text, ``type_keyboard`` presses one key, and ``hotkey`` holds keys down in order and releases them
-in reverse.
+``write`` types text, ``type_keyboard`` presses one key, and ``hotkey`` (which also takes ``"ctrl+shift+s"``) holds keys
+down in order and releases them in reverse.
 
 Key names
 =========

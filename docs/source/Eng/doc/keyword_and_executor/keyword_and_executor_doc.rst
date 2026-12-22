@@ -73,6 +73,9 @@ command whose name ends in ``_to_var``, such as ``AC_ocr_to_var`` and ``AC_shell
      ["AC_write", {"write_string": "${count}"}]
    ]
 
+``${person.name}`` reads a field of a row or object and ``${names.0}`` an item of a list. Commands that take a variable's
+*name*, such as ``AC_if_var``, accept the same paths. A placeholder for which there is no variable is an error.
+
 An argument that is nothing but ``"${count}"`` keeps the type of the value; inside other text it becomes text.
 ``${secrets.NAME}`` reads from the secret store and is masked in every log.
 

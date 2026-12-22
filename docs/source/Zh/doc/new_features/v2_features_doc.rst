@@ -666,8 +666,8 @@ pytest plugin + Gherkin BDD
 自動載入。Fixtures（``autocontrol``、``autocontrol_executor``、
 ``autocontrol_screenshot_dir``）與 ``@pytest.mark.autocontrol``
 marker 會在失敗時自動截圖。
-``bdd_steps.register_pytest_bdd_steps(pytest_bdd)`` 一次註冊
-``Given / When / Then`` 步驟對應到每一個公開的 ``AC_*`` verb。
+在 ``conftest.py`` 的最外層呼叫 ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)``，
+會定義輸入文字、按鍵、點擊圖片、截圖，以及檢查圖片、文字與螢幕大小的步驟。
 
 
 視覺流程編輯器

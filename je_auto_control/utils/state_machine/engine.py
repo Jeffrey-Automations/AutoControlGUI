@@ -194,8 +194,16 @@ def _after_ok(transition: Mapping[str, Any], _context: Mapping[str, Any],
 
 def _var_eq_ok(transition: Mapping[str, Any], context: Mapping[str, Any],
                _entered_at: float) -> bool:
+    """Compare a value of the machine's context, else the run's variable of that name."""
     spec = transition["if_var_eq"]
-    return context.get(spec.get("name")) == spec.get("value")
+    name = str(spec.get("name"))
+    if name in context:
+        return bool(context[name] == spec.get("value"))
+    from je_auto_control.utils.executor.action_executor import _running_executor
+    from je_auto_control.utils.script_vars.interpolate import lookup_variable
+    # What AC_set_var in on_enter stores is there, not in the context, so the
+    # guard never saw it and the machine stayed where it was.
+    return bool(lookup_variable(name, _running_executor().variables) == spec.get("value"))
 
 
 def _predicate_ok(transition: Mapping[str, Any], context: Mapping[str, Any],

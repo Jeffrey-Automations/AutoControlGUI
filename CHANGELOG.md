@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- `AC_if_var` and the other commands that take a variable's name read dotted paths (`row.email`). A name no
+  variable has is still compared as null, and the log says so.
+- `${...}` can hold any variable's name, with letters of any script or spaces. A name made of letters, digits,
+  `_` and `.` that no variable has is an error in every script; `${姓名}` used to be typed as it stands.
+- `AC_inc_var` refuses text; `"1"` and `"1"` became `"11"`.
+- `hotkey` and `AC_hotkey` take `"ctrl+shift+s"` or `"ctrl, shift, s"` as well as a list.
+- `AC_run_resumable`, `AC_debug_trace` and `AC_run_device_matrix` know the commands and macros your program added.
+- `AC_run_state_machine`: `if_var_eq` compares the run's variable when the context has none of that name.
+- Jobs and triggers that are removed, disabled or stopped during a pass do not run in it.
+- `register_pytest_bdd_steps` defines the steps in the module that calls it; pytest-bdd never found them.
 - X11: `stop_record_timeline()` returns releases, the wheel and times, as on Windows and macOS; it returned an
   empty list. `stop_record()` lists what was pressed in that order, where it listed releases.
 - X11: `mouse_x1` and `mouse_x2`, the back and forward buttons.

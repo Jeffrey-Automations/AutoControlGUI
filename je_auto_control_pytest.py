@@ -23,6 +23,8 @@ it. ``je_auto_control.utils.pytest_plugin.plugin`` re-exports these names.
 from __future__ import annotations
 
 import os
+import re
+import zlib
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Generator, Optional
@@ -70,7 +72,11 @@ def autocontrol_executor() -> "Executor":
 def _capture_failure_screenshot(item: "pytest.Item",
                                  directory: Path) -> Optional[Path]:
     """Best-effort screenshot capture on failure; returns the path or None."""
-    name = item.nodeid.replace("/", "_").replace("::", "__")
+    # A parametrized test's id can hold what no Windows file name can, or be very long.
+    plain = item.nodeid.replace("/", "_").replace("::", "__")
+    name = re.sub(r'[<>:"|?*\\/\x00-\x1f]', "_", plain)[:150]
+    if name != plain:
+        name += f"-{zlib.crc32(item.nodeid.encode('utf-8', 'replace')):08x}"    # two ids can end up the same
     target = directory / f"{name}.png"
     from je_auto_control.utils.exception.exceptions import AutoControlException
     try:

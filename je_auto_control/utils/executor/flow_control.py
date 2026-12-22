@@ -28,6 +28,7 @@ from je_auto_control.utils.executor.flow_data_commands import (
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.rbac.authorization import authorization_scope, current_authorization
 from je_auto_control.utils.action_journal.capture import bound_journal, current_journal
+from je_auto_control.utils.executor.child_executor import child_executor
 from je_auto_control.utils.executor.dispatch import bound_command_guards, capture_command_guards
 from je_auto_control.utils.executor.registrant_authority import define_macro, macro_authority, registrant_and_caller
 from je_auto_control.utils.executor.result_hook import bound_branch_hook, capture_branch_hook
@@ -35,6 +36,7 @@ from je_auto_control.utils.exception.cancellation import cancellation_scope, cur
 from je_auto_control.utils.logging.secret_scope import bound_secret_scope, current_secret_scope
 from je_auto_control.utils.run_history.context import bound_history, current_history
 from je_auto_control.utils.run_history.run_outcome import is_run_interruption, raise_if_run_interrupted
+from je_auto_control.utils.script_vars.interpolate import lookup_variable
 from je_auto_control.wrapper.auto_control_image import locate_image_center
 from je_auto_control.wrapper.auto_control_screen import get_pixel
 from je_auto_control.utils.timeouts import deadline_after
@@ -308,14 +310,17 @@ def exec_set_var(executor: Any, args: Mapping[str, Any]) -> Any:
 
 def exec_get_var(executor: Any, args: Mapping[str, Any]) -> Any:
     """Return the variable named ``name`` (or ``default`` if missing)."""
-    return executor.variables.get_value(args["name"], args.get("default"))
+    return lookup_variable(args["name"], executor.variables, args.get("default"))
 
 
 def exec_inc_var(executor: Any, args: Mapping[str, Any]) -> Any:
     """Increment a numeric variable by ``by`` (default 1) and return new value."""
     name = args["name"]
     delta = args.get("by", 1)
-    current = executor.variables.get_value(name, 0)
+    current = lookup_variable(name, executor.variables, 0)
+    if isinstance(current, str) or isinstance(delta, str):
+        # Two strings add up too: "1" and "1" became "11".
+        raise AutoControlActionException(f"AC_inc_var: not numeric: {name!r} is {current!r}, 'by' is {delta!r}")
     try:
         new_value = current + delta
     except TypeError as error:
@@ -326,6 +331,7 @@ def exec_inc_var(executor: Any, args: Mapping[str, Any]) -> Any:
     return new_value
 
 
+_UNSET = object()
 _COMPARATORS: Dict[str, Callable[[Any, Any], bool]] = {
     "eq": lambda a, b: a == b,
     "ne": lambda a, b: a != b,
@@ -348,7 +354,10 @@ def _compare_var(executor: Any, args: Mapping[str, Any], who: str) -> bool:
             f"{who}: unsupported op {op!r}; "
             f"expected one of {sorted(_COMPARATORS)}"
         )
-    current = executor.variables.get_value(args["name"])
+    current = lookup_variable(args["name"], executor.variables, _UNSET)
+    if current is _UNSET:
+        autocontrol_logger.warning("%s: there is no variable %r; it is compared as null", who, args["name"])
+        current = None
     try:
         return comparator(current, args.get("value"))
     except TypeError as error:
@@ -512,16 +521,7 @@ class _ParallelRun:
         self._interruptions: list[Optional[BaseException]] = [None] * len(branches)
 
     def _branch_executor(self) -> Any:
-        branch_executor = self._module.Executor()
-        # setdefault (not update): copy the parent's *custom* commands/macros
-        # while keeping the branch executor's own self-bound stock commands.
-        # A blind update() would overwrite AC_execute_action/AC_execute_files
-        # (bound to the parent) so a nested execute inside a branch would run
-        # against the parent's variable scope, defeating the isolation
-        # AC_parallel promises and reintroducing the cross-branch race.
-        for name, handler in self._event_dict.items():
-            branch_executor.event_dict.setdefault(name, handler)
-        branch_executor.macros.update(self._macros)
+        branch_executor = child_executor(self._event_dict, self._macros)
         branch_executor.variables.update_many(self._variables)
         return branch_executor
 

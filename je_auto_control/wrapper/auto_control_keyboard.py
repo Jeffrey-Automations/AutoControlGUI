@@ -500,15 +500,29 @@ def write_secret(secret: str) -> None:
     record_action_to_list("write_secret", {"secret": _RECORD_MASK})
 
 
+def _hotkey_keys(keys: str) -> list[str]:
+    """The keys of ``"ctrl, shift, s"`` or ``"ctrl+shift+s"``."""
+    if keys.strip() in (",", "+"):
+        return [keys.strip()]
+    parts = [part.strip() for part in keys.split("," if "," in keys else "+")]
+    if not all(parts):
+        raise AutoControlKeyboardException(f"hotkey: a key is missing in {keys!r}; give the keys as a list")
+    return parts
+
+
 def hotkey(key_code_list: Sequence[int | str], is_shift: bool = False) -> Tuple[str, str]:
     """
     模擬組合鍵 (依序按下，再反向放開)
     Simulate hotkey (press all keys, then release in reverse order)
 
-    :param key_code_list: 鍵盤代碼清單 List of keycodes
+    :param key_code_list: 鍵盤代碼清單，或以逗號、加號分隔的鍵名
+        Key codes or names as a list, or their names in one string: ``"ctrl+shift+s"``
     :param is_shift: 是否同時按下 Shift
     :return: (press_str, release_str)
     """
+    if isinstance(key_code_list, str):
+        # Its letters were pressed as keys: c, t, r, l, +, s.
+        key_code_list = _hotkey_keys(key_code_list)
     autocontrol_logger.info(f"hotkey, key_code_list={key_code_list}, is_shift={is_shift}")
     # 已經按下去、還沒放開的鍵，**依按下的順序**。放開時倒著走。
     still_held: list[int | str] = []

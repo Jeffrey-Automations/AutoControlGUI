@@ -558,6 +558,7 @@ def _add_keyboard_specs(specs: List[CommandSpec]) -> None:
                 FieldSpec("key_code_list", FieldType.STRING,
                           placeholder="ctrl, shift, s"),
             ),
+            description="Press the keys in this order and let them go in reverse.",
         ),
     ])
 
@@ -2799,7 +2800,7 @@ def _add_misc_specs(specs: List[CommandSpec]) -> None:
             fields=(
                 FieldSpec("phrase", FieldType.STRING, placeholder="save file"),
                 FieldSpec("actions", FieldType.STRING,
-                          placeholder='[["AC_hotkey", {"keys": ["ctrl", "s"]}]]'),
+                          placeholder='[["AC_hotkey", {"key_code_list": ["ctrl", "s"]}]]'),
             ),
             description="Map a spoken phrase to an action list (JSON).",
         ),

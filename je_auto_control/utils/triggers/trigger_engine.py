@@ -315,15 +315,17 @@ class TriggerEngine:
 
     def _run(self, stop: threading.Event) -> None:
         while not stop.is_set():
-            self._poll_once()
+            self._poll_once(stop)
             stop.wait(self._tick)
 
-    def _poll_once(self) -> None:
+    def _poll_once(self, stop: Optional[threading.Event] = None) -> None:
         now = time.monotonic()
         with self._lock:
             candidates = [t for t in self._triggers.values()
                           if t.should_poll(now)]
         for trigger in candidates:
+            if stop is not None and stop.is_set():
+                return  # an earlier trigger's script may have taken longer than stop() waits
             if not self._is_fired_safely(trigger):
                 continue
             if not self._still_armed(trigger):

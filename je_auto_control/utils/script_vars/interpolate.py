@@ -26,7 +26,11 @@ from je_auto_control.utils.logging.secret_scope import remember_secret, scrub_se
 # alternation that ReDoS scanners (semgrep regex_dos) flag on
 # ``([A-Za-z_]\w*(?:\.\w+)*)``. Validation of the segment shape is
 # delegated to :func:`_lookup` after capture.
-_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][\w.]*)\}")
+# A name starts with a letter of any script: ``${姓名}``, a column of a CSV
+# file, was left in the text and typed as it stands.
+_PLACEHOLDER = re.compile(r"\$\{([^\W\d][\w.]*)\}")
+#: Any other text in the braces: a name only when there is such a variable (``${row.First name}``).
+_LOOSE_PLACEHOLDER = re.compile(r"\$\{([^{}]+)\}")
 # Routing prefix for the encrypted vault namespace (NOT a credential).
 # Built from concatenation so prospector's dodgy "hardcoded secret" rule
 # does not pattern-match the literal assignment.
@@ -64,10 +68,10 @@ def interpolate_document(value: Any, variables: Mapping[str, Any]) -> Any:
     if isinstance(value, str):
         if _NESTED.search(value):
             return value
-        exact = _PLACEHOLDER.fullmatch(value)
+        exact = _LOOSE_PLACEHOLDER.fullmatch(value)
         if exact is not None:
             return _document_lookup(exact, variables)
-        return _PLACEHOLDER.sub(lambda m: str(_document_lookup(m, variables)), value)
+        return _LOOSE_PLACEHOLDER.sub(lambda m: str(_document_lookup(m, variables)), value)
     if isinstance(value, list):
         return [interpolate_document(item, variables) for item in value]
     if isinstance(value, dict):
@@ -98,12 +102,23 @@ def _interpolate_string(text: str, variables: Mapping[str, Any]) -> Any:
         # "${a.${b}}" replaced the inner name and left "${a.b}" as literal
         # text for the action -- an unresolved name, silently.
         raise ValueError(f"nested placeholders are not supported: {text!r}")
-    exact = _PLACEHOLDER.fullmatch(text)
+    exact = _LOOSE_PLACEHOLDER.fullmatch(text)
     if exact is not None:
-        return _lookup(exact.group(1), variables)
-    return _PLACEHOLDER.sub(
-        lambda m: str(_lookup(m.group(1), variables)), text
-    )
+        return _placeholder_value(exact, variables)
+    return _LOOSE_PLACEHOLDER.sub(lambda m: str(_placeholder_value(m, variables)), text)
+
+
+def _placeholder_value(match: re.Match[str], variables: Mapping[str, Any]) -> Any:
+    """The variable a placeholder names; text that is no name and names no variable stays (``${HOME:-/root}``)."""
+    name = match.group(1)
+    if _PLACEHOLDER.fullmatch(match.group(0)):
+        return _lookup(name, variables)
+    if name.startswith(_VAULT_NAMESPACE):
+        # It was typed as it stands. Not resolved either: what looks for the
+        # secrets a file uses (sync, redaction) knows the plain names only.
+        raise ValueError(f"A secret in a placeholder is named with letters, digits, _ and '.': {match.group(0)}")
+    value = lookup_variable(name, variables, _MISSING)
+    return match.group(0) if value is _MISSING else value
 
 
 _MISSING = object()
@@ -140,15 +155,30 @@ def _split_variable(name: str, variables: Mapping[str, Any]) -> Tuple[str, List[
     raise ValueError(f"Unknown variable: ${{{name}}}")
 
 
-def _lookup(name: str, variables: Mapping[str, Any]) -> Any:
-    if name.startswith(_VAULT_NAMESPACE):
-        return _lookup_secret(name[len(_VAULT_NAMESPACE):])
-    base, path = _split_variable(name, variables)
+def lookup_variable(name: str, variables: Mapping[str, Any], default: Any = None) -> Any:
+    """What ``${name}`` stands for, dotted paths included, or ``default``; never a secret.
+
+    For the commands that take a variable's *name*: they looked for a variable
+    called ``row.email`` where the placeholder reads the row's field.
+    """
+    try:
+        base, path = _split_variable(name, variables)
+    except ValueError:
+        return default
     value = variables[base]
     for segment in filter(None, path):
         value = _resolve_segment(value, segment)
         if value is _MISSING:
-            raise ValueError(f"Unknown variable: ${{{name}}}")
+            return default
+    return value
+
+
+def _lookup(name: str, variables: Mapping[str, Any]) -> Any:
+    if name.startswith(_VAULT_NAMESPACE):
+        return _lookup_secret(name[len(_VAULT_NAMESPACE):])
+    value = lookup_variable(name, variables, _MISSING)
+    if value is _MISSING:
+        raise ValueError(f"Unknown variable: ${{{name}}}")
     return value
 
 

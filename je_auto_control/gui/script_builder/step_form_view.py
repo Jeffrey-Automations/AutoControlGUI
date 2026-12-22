@@ -233,6 +233,11 @@ def _file_edit(editor: QWidget) -> Optional[QLineEdit]:
 
 
 def _set_text_value(editor: QLineEdit, value: Any) -> None:
+    """Show ``value``; a list or an object as JSON, which :func:`_read_string` reads back."""
+    structured = isinstance(value, (list, tuple, dict))
+    editor.setProperty("structured", structured)
+    if structured:
+        value = json.dumps(value, ensure_ascii=False, default=str)
     editor.setText("" if value is None else str(value))
 
 
@@ -291,7 +296,15 @@ def _set_editor_value(editor: QWidget, spec: FieldSpec, value: Any) -> None:
 
 
 def _read_string(editor: QLineEdit) -> Any:
-    return editor.text() or None
+    """The text, or the list or object it still is when the step came with one.
+
+    ``["ctrl", "s"]`` was written back as the text ``['ctrl', 's']`` as soon
+    as another field of the step was edited.
+    """
+    text = editor.text()
+    if editor.property("structured") and text.lstrip()[:1] in ("[", "{"):
+        return json.loads(text)
+    return text or None
 
 
 def _read_int(editor: QLineEdit) -> Any:

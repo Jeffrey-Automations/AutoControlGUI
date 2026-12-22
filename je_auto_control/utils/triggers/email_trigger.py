@@ -307,6 +307,7 @@ class EmailTriggerWatcher:
         self._triggers: Dict[str, EmailTrigger] = {}
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._watching = threading.local()      # .stop is the event of the polling thread's own run
         self._executor: Callable[[List[Any], Dict[str, Any]], Any] = (
             self._default_executor if executor is None else executor
         )
@@ -379,13 +380,14 @@ class EmailTriggerWatcher:
             self._thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Stop polling; under start()'s lock so it never joins an unstarted thread."""
+        """Stop polling and wait up to ``timeout`` seconds for the thread."""
         with self._lock:
             self._stop.set()
-            thread = self._thread
-            if thread is not None and thread.is_alive():
-                thread.join(timeout=timeout)
-            self._thread = None
+            thread, self._thread = self._thread, None
+        # Outside the lock: the thread takes it for every message, so waiting
+        # with it held always took the whole timeout while mail was read.
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=timeout)
 
     def poll_once(self) -> int:
         """Run exactly one polling pass; return total messages fired.
@@ -397,10 +399,13 @@ class EmailTriggerWatcher:
         return self._poll_pass()
 
     def _run(self, stop: threading.Event) -> None:
+        self._watching.stop = stop
         last_check: Dict[str, float] = {}
         while not stop.is_set():
             now = time.monotonic()
             for trigger in self.list_triggers():
+                if stop.is_set():
+                    return
                 if not trigger.enabled:
                     continue
                 if now - last_check.get(trigger.trigger_id, 0.0) \
@@ -479,8 +484,18 @@ class EmailTriggerWatcher:
     def _iter_unprocessed_uids(self, client: imaplib.IMAP4,
                                trigger: EmailTrigger) -> Iterable[str]:
         for uid in _search_uids(client, trigger.search_criteria):
+            if not self._still_armed(trigger):
+                return      # the messages left stay unread and unclaimed
             if self._claim(trigger, uid):
                 yield uid
+
+    def _still_armed(self, trigger: EmailTrigger) -> bool:
+        """Whether ``trigger`` may run once more: a long mailbox outlives its removal, and stop()."""
+        stop = getattr(self._watching, "stop", None)     # none on a thread that called poll_once()
+        if stop is not None and stop.is_set():
+            return False
+        with self._lock:
+            return trigger.enabled and self._triggers.get(trigger.trigger_id) is trigger
 
     def _claim(self, trigger: EmailTrigger, uid: str) -> bool:
         """Take ``uid`` for this poll, atomically; ``False`` when seen or taken.

@@ -62,7 +62,8 @@ headless 測試(PIL 影像 / spec 以注入方式提供,完全不需真實螢幕
 變數範圍,狀態機停止時丟棄(見\ *每次執行各自的變數範圍*\ )。
 
 每個狀態的 ``on_enter`` 動作會透過執行器執行;transition 依 guard 觸發
-(``after``:在該狀態停留的秒數,機器會等到它成立;``if_var_eq``;
+(``after``:在該狀態停留的秒數,機器會等到它成立;``if_var_eq``:
+``{"name": ..., "value": ...}``,比較步驟用 ``AC_set_var`` 設定的變數或 ``context`` 裡的值;
 ``if_image_found``:範本路徑,或 ``{"image": ..., "detect_threshold": ...}``;
 或呼叫端 predicate;其他 ``if_*`` 鍵視為錯誤)。``max_steps`` 與
 ``global_timeout_s`` 限制執行,使其不會無限迴圈。

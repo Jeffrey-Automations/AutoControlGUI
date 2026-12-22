@@ -8619,10 +8619,18 @@ def _unique_key(record: Dict[str, Any], key: str) -> str:
     """
     if key not in record:
         return key
-    suffix = 2
-    while f"{key} #{suffix}" in record:
-        suffix += 1
-    return f"{key} #{suffix}"
+    # Suffixes are given out in order, so the last one is found by doubling
+    # and halving: counting up made a list of 20,000 equal steps take minutes.
+    taken, free = 1, 2
+    while f"{key} #{free}" in record:
+        taken, free = free, free * 2
+    while free - taken > 1:
+        middle = (taken + free) // 2
+        if f"{key} #{middle}" in record:
+            taken = middle
+        else:
+            free = middle
+    return f"{key} #{free}"
 
 
 def reset_recorded_failures() -> None:

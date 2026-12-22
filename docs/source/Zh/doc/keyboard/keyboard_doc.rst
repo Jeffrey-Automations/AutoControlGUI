@@ -10,7 +10,7 @@
    ac.type_keyboard("enter")
    ac.hotkey(["ctrl", "shift", "s"])
 
-``write`` 輸入文字，``type_keyboard`` 按一個鍵，``hotkey`` 依序按住多個鍵，再以相反的順序放開。
+``write`` 輸入文字，``type_keyboard`` 按一個鍵，``hotkey`` 依序按住多個鍵，再以相反的順序放開，也可以寫成 ``"ctrl+shift+s"``。
 
 按鍵名稱
 ========

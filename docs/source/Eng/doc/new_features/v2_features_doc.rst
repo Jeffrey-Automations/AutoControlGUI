@@ -794,9 +794,10 @@ point, so the plugin loads automatically. Fixtures
 (``autocontrol``, ``autocontrol_executor``,
 ``autocontrol_screenshot_dir``) and a
 ``@pytest.mark.autocontrol`` marker arm a screenshot-on-failure
-hook. ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)`` wires
-``Given / When / Then`` step templates onto every public ``AC_*``
-verb.
+hook. ``bdd_steps.register_pytest_bdd_steps(pytest_bdd)``, called at the
+top level of ``conftest.py``, defines steps for typing, pressing a key,
+clicking an image, taking a screenshot, and checking for an image, a text
+or the screen size.
 
 
 Visual flow editor
