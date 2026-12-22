@@ -51,6 +51,11 @@ def wait(session: str, window: Any = None, gone: bool = False, control_text: Any
     return _commands().ac_wait(session, window, gone, control_text, timeout)
 
 
+def state(session: str, expect: Any = None, timeout: float = 10.0, program: Any = None) -> Dict[str, Any]:
+    """The state a launched program publishes about itself."""
+    return _commands().ac_state(session, expect, timeout, 0.1, program)
+
+
 def capture(session: str, window: Any = None) -> List[MCPContent]:
     """One window's picture as an image block, and its facts as text."""
     result = _commands().ac_capture(session, window, None, True)
@@ -211,6 +216,20 @@ def background_desktop_tools() -> List[MCPTool]:
                                  "timeout": {"type": "number", "minimum": 0, "maximum": 600}},
                                 required=["session"]),
             handler=wait, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_state",
+            description=("What a program launched on a background desktop says about itself: named fields and a "
+                         "revision that grows with every change. Only programs that publish a state have one "
+                         "(je_auto_control.publish_state or ac_state_page.h). expect waits until those fields hold "
+                         "exactly those values."),
+            input_schema=schema({"session": _SESSION,
+                                 "expect": {"type": "object", "description": "Fields and the values to wait for."},
+                                 "timeout": {"type": "number", "minimum": 0, "maximum": 600},
+                                 "program": {"type": "integer", "description": "The pid ac_background_desktop_launch "
+                                             "returned, when several programs here publish."}},
+                                required=["session"]),
+            handler=state, annotations=READ_ONLY,
         ),
         MCPTool(
             name="ac_background_desktop_capture",

@@ -155,6 +155,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         return [
             ("bgd_open_btn", self._open), ("bgd_launch_btn", self._launch), ("bgd_refresh_btn", self._refresh),
             ("bgd_capture_btn", self._capture), ("bgd_controls_btn", self._read_controls),
+            ("bgd_state_btn", self._read_state),
             ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key),
             ("bgd_set_text_btn", self._set_text_selected), ("bgd_invoke_btn", self._invoke_selected),
             ("bgd_regression_btn", self._regression), ("bgd_close_btn", self._close),
@@ -257,6 +258,18 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, entry["center"])
             self._controls.addItem(item)
+
+    def _read_state(self) -> None:
+        session = self._needs_session()
+        if session is not None:
+            self._run(functools.partial(sessions.background_state, session), self._show_state)
+
+    def _show_state(self, state: Dict[str, Any]) -> None:
+        self._controls.clear()
+        for name, value in state["fields"].items():
+            self._controls.addItem(QListWidgetItem(f"{name} = {value!r}"))
+        self._status_text.show("bgd_status_state", schema=state["schema"], version=state["version"],
+                               revision=state["revision"])
 
     def _selected_control(self) -> Optional[List[int]]:
         item = self._controls.currentItem()

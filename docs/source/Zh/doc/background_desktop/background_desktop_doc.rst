@@ -370,7 +370,7 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
         desk.invoke(window, *button["center"])         # 或 desk.click(...)：畫面座標
 
 session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
-``open_background_desktop(name=None, mode="hidden")``、``background_launch``、``background_wait``、
+``open_background_desktop(name=None, mode="hidden")``、``background_launch``、``background_wait``、``background_state``、
 ``background_windows``、``background_capture``、``background_click``、``background_type``、
 ``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
 ``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
@@ -391,6 +391,45 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
 
 它回傳 ``waited``、``window`` 與 ``control``。超過 ``timeout`` 秒（預設 10 秒）會引發
 ``BackgroundDesktopTimeout``，訊息說明當時顯示了哪些視窗，以及啟動的程式還在執行或怎麼結束的。
+
+讀取程式自己的狀態
+------------------
+
+畫面和控制項說的是程式「顯示」了什麼。你能修改的程式，還可以用幾個有名字的欄位直接說出自己的狀態，
+等待這些欄位最可靠：
+
+.. code-block:: python
+
+    from je_auto_control import publish_state
+
+    publish_state({"screen": "editor", "saved": True}, schema="my-editor", version=1)
+
+在背景桌面上啟動的每個程式，都能從環境變數找到一小塊共享記憶體（狀態頁），上面的呼叫就是寫到那裡。
+用其他方式啟動時沒有狀態頁，呼叫什麼都不做並回傳 ``False``，所以可以一直留在程式裡。
+沒有安裝 AutoControl 的程式只要複製一個檔案：Python 用 ``je_auto_control/utils/state_page/publisher.py``
+（只用標準函式庫），C 與 C++ 用同一個資料夾的 ``ac_state_page.h``：
+
+.. code-block:: c
+
+    static ac_state_page page;
+    ac_state_open(&page, "my-game", 1);
+    ac_state_publish(&page, "{\"screen\":\"map\",\"frame\":120}");
+
+``background_state``\ （``AC_background_desktop_state``、``BackgroundDesktop.state``）回傳 ``schema``、``version``、
+``revision``、``program``\ （寫入的行程）與 ``fields``。給了 ``expect`` 就等到這些欄位的值和型別都完全相符，
+超過 ``timeout`` 秒則引發 ``BackgroundDesktopTimeout``：
+
+.. code-block:: json
+
+    ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}, "timeout": 20}]
+
+* 讀到的一定是完整的一份狀態：序號與校驗碼能看出還沒寫完的內容，這時會重新讀取。狀態每變一次，``revision``
+  就加一，所以 ``revision`` 相同就是同一份狀態。
+* 寫入的行程還在執行時，狀態才算數；行程結束後讀取會引發 ``StatePageError``。
+* 同一個桌面上有好幾個程式公開狀態時，用 ``program``\ （啟動時回傳的 ``pid``）指定要讀哪一個。
+* 最多 64 個欄位，每個是文字、整數、true、false 或 null，合計不超過 64 KiB。不要公開密碼或權杖：
+  同一位使用者的其他程式讀得到這塊記憶體。
+* 狀態頁是暫存資料夾裡的檔案，只有該使用者能開啟，關閉 session 時會刪除。
 
 同時使用多個桌面
 ----------------
@@ -421,7 +460,7 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
       ["AC_background_desktop_close", {"session": "notes-test"}]
     ]
 
-指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_windows``、
+指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_state``、``_windows``、
 ``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
 
@@ -435,7 +474,7 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 MCP
 ---
 
-同樣的十三個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+同樣的十四個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
 啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 ``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
@@ -445,5 +484,5 @@ GUI
 
 **背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
 啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）並等它的第一個視窗、重新整理視窗清單、擷取選取的視窗、
-讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
+讀取控制項或程式公開的狀態、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
 點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。

@@ -55,6 +55,8 @@ def fake_sessions(monkeypatch):
     monkeypatch.setattr(sessions, "background_controls", lambda session, window=None: [
         {"depth": 0, "role": "window", "name": "Target", "value": None, "center": [30, 20]},
         {"depth": 1, "role": "edit", "name": "", "value": "typed", "center": [10, 10]}])
+    monkeypatch.setattr(sessions, "background_state", lambda session: {
+        "schema": "editor", "version": 2, "revision": 5, "program": 5, "fields": {"screen": "map", "saved": True}})
     monkeypatch.setattr(sessions, "background_click",
                         lambda session, window, x, y: calls.append(("click", window, x, y)) or {})
     monkeypatch.setattr(sessions, "close_background_desktop",
@@ -93,6 +95,10 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         _pump(qapp, lambda: not tab._op.busy)
         tab._picture.clicked_at.emit(12, 8)
         assert _pump(qapp, lambda: ("click", 77, 12, 8) in fake_sessions)
+        _pump(qapp, lambda: not tab._op.busy)
+        _act(tab, "bgd_state_btn")()
+        assert _pump(qapp, lambda: tab._controls.count() == 2 and tab._controls.item(0).text() == "screen = 'map'")
+        assert "editor" in tab._status.text() and "5" in tab._status.text()
         _pump(qapp, lambda: not tab._op.busy)
         _act(tab, "bgd_close_btn")()
         assert _pump(qapp, lambda: ("close", "s1") in fake_sessions and tab._table.rowCount() == 0)

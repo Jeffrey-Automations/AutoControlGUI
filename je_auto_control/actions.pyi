@@ -779,6 +779,15 @@ def AC_background_desktop_open(name: str | None = ..., mode: str = ..., wake_dis
 def AC_background_desktop_set_text(session: str, x: Any, y: Any, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""
 
+def AC_background_desktop_state(
+    session: str,
+    expect: Any = ...,
+    timeout: Any = ...,
+    poll: Any = ...,
+    program: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``"""
+
 def AC_background_desktop_type(session: str, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_type``: type text into a window's focused control."""
 

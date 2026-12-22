@@ -2310,6 +2310,8 @@ english_word_dict.update({
     "bgd_electron_label": "Electron app (VS Code, Discord …)",
     "bgd_regression_btn": "Run a regression from a spec file…",
     "bgd_regression_pick": "Choose a regression spec",
+    "bgd_state_btn": "Read program state",
+    "bgd_status_state": "State {schema} version {version}, revision {revision}.",
     "bgd_status_regression_passed": "Regression {name} passed ({passed} of {total} checks). Film and report: {folder}",
     "bgd_status_regression_failed": ("Regression {name} FAILED ({passed} of {total} checks passed). "
                                      "Film and report: {folder}"),

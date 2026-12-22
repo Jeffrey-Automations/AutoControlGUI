@@ -587,7 +587,7 @@ From Python
 
 The session functions keep a desktop open between calls, named by its
 ``session``: ``open_background_desktop(name=None, mode="hidden")``,
-``background_launch``, ``background_wait``, ``background_windows``, ``background_capture``,
+``background_launch``, ``background_wait``, ``background_state``, ``background_windows``, ``background_capture``,
 ``background_click``, ``background_type``, ``background_press_key``,
 ``background_set_text``, ``background_invoke``, ``background_controls``,
 ``list_background_desktops`` and ``close_background_desktop``. A desktop still
@@ -615,6 +615,45 @@ doing, so wait for the window rather than for some seconds. ``background_wait``
 It returns ``waited``, ``window`` and ``control``. After ``timeout`` seconds (10
 unless given) it raises ``BackgroundDesktopTimeout``, which says what was
 showing and whether the launched programs still run or how they ended.
+
+Reading a program's own state
+-----------------------------
+
+A picture and the controls say what a program shows. A program you can change can also say how it is, in a few named
+fields, and that is the surest thing to wait for:
+
+.. code-block:: python
+
+    from je_auto_control import publish_state
+
+    publish_state({"screen": "editor", "saved": True}, schema="my-editor", version=1)
+
+Every program launched on a background desktop finds a small shared page in its environment, and this call writes to
+it. Started any other way there is no page: the call does nothing and returns ``False``, so it can stay in the program.
+A program without AutoControl copies one file: ``je_auto_control/utils/state_page/publisher.py`` for Python (standard
+library only), or ``ac_state_page.h`` beside it for C and C++:
+
+.. code-block:: c
+
+    static ac_state_page page;
+    ac_state_open(&page, "my-game", 1);
+    ac_state_publish(&page, "{\"screen\":\"map\",\"frame\":120}");
+
+``background_state`` (``AC_background_desktop_state``, ``BackgroundDesktop.state``) returns ``schema``, ``version``,
+``revision``, ``program`` (the process that wrote it) and ``fields``. With ``expect`` it waits until those fields hold
+exactly those values, type included, and raises ``BackgroundDesktopTimeout`` after ``timeout`` seconds:
+
+.. code-block:: json
+
+    ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}, "timeout": 20}]
+
+* A state is always one whole state: a sequence number and a checksum show the reader one that is still being written,
+  and it looks again. ``revision`` grows by one with every change, so two equal revisions are the same state.
+* A state counts only while the process that wrote it runs. After that, reading raises ``StatePageError``.
+* Name the program with ``program`` (the ``pid`` its launch returned) when several on one desktop publish.
+* At most 64 fields, each text, a whole number, true, false or null, within 64 KiB together. Publish no passwords or
+  tokens: any program of the same user can read the page.
+* The page is a file in a temporary folder only that user can open. Closing the session deletes it.
 
 Several desktops at once
 ------------------------
@@ -652,7 +691,7 @@ Action files
     ]
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
-``_launch``, ``_wait``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
+``_launch``, ``_wait``, ``_state``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
 ``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
@@ -669,7 +708,7 @@ nobody else. ``docs/AGENT_TASKS.md`` section 7 has the profile and its limits.
 MCP
 ---
 
-The same thirteen operations are MCP tools named ``ac_background_desktop_*``.
+The same fourteen operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
 facts as text, with a hint when the picture is blank. Launching, clicking,
 typing, pressing keys, setting text, invoking and closing are marked
@@ -684,7 +723,7 @@ The **Background Desktop** tab (Automation Engines) holds one desktop, opened
 in the mode chosen in the tab. Its Actions menu opens and closes it, launches
 the command line typed in the tab (with the Chromium switches when that box is
 checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
-controls, types the text or presses the key typed in the tab, and sets the text
+controls or the state its program publishes, types the text or presses the key typed in the tab, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a
 desktop of its own, then shows its verdict, the folder with the film and the

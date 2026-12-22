@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A program on a background desktop can say how it is: `publish_state({...})`, or `ac_state_page.h` for C and C++.
+  `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` read those fields and wait until
+  they hold given values.
 - Managed tasks can drive a program on a hidden desktop of its own: target profiles of kind `background_desktop`.
   Such tasks run side by side and beside your own work. A program that hangs stops only its own task.
 - At most 16 background desktops are open on a computer at once, counted over all processes;

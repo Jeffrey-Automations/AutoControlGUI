@@ -869,6 +869,8 @@ wrapper/auto_control_record.record → OS listener (e.g. windows/record/win32_in
 AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
   → utils/background_desktop/sessions (sessions kept open by name; closed at exit); _wait waits for a
     window that answers, or for a control's text
+  → launch: a state page of the program's own in its environment (utils/state_page: publisher.py or ac_state_page.h
+    in the program, page.py here; sequence + CRC-32); _states reads it while the process that wrote it runs
   → BackgroundDesktop(mode): a job object for what it launches, and
       hidden:    CreateDesktopW; programs start on it (STARTUPINFO.lpDesktop)
       offscreen: the user's desktop; _offscreen.WindowParker hooks the job's windows

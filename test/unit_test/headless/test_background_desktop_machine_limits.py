@@ -12,7 +12,7 @@ import time
 import pytest
 
 from je_auto_control.utils.background_desktop import BackgroundDesktop, BackgroundDesktopBusy, BackgroundDesktopError
-from je_auto_control.utils.background_desktop import _guardian, _profiles, _slots
+from je_auto_control.utils.background_desktop import _folders, _guardian, _slots
 
 
 @pytest.fixture(autouse=True)
@@ -100,26 +100,27 @@ def test_a_desktop_holds_a_place_until_it_closes_and_a_failed_one_holds_none(mon
 
 # --- what a killed owner leaves ------------------------------------------------
 
-def test_a_dead_owners_browser_profile_is_deleted_and_a_living_ones_kept(monkeypatch, tmp_path):
+def test_a_dead_owners_folders_are_deleted_and_a_living_ones_kept(monkeypatch, tmp_path):
     gone = subprocess.Popen([sys.executable, "-c", ""])  # nosec B603  # reason: literal argv
     gone.wait(30)
     dead = tmp_path / f"autocontrol-chromium-{gone.pid}-x"
     alive = tmp_path / f"autocontrol-chromium-{os.getpid()}-y"
+    page = tmp_path / f"autocontrol-state-{gone.pid}-z"
     strange = tmp_path / "autocontrol-chromium-named-by-someone"
-    for folder in (dead, alive, strange):
+    for folder in (dead, alive, page, strange):
         (folder / "Default").mkdir(parents=True)
-    monkeypatch.setattr(_profiles, "_running", lambda pid: pid != gone.pid)
-    _profiles._sweep(str(tmp_path))
-    assert not dead.exists()
+    monkeypatch.setattr(_folders, "process_running", lambda pid: pid != gone.pid)
+    _folders._sweep(str(tmp_path))
+    assert not dead.exists() and not page.exists()
     assert alive.exists() and strange.exists()
 
 
 def test_a_process_is_told_running_from_ended():
-    assert _profiles._running(os.getpid())
+    assert _folders.process_running(os.getpid())
     # its handle is still held here, so the number cannot be anybody else's yet
     with subprocess.Popen([sys.executable, "-c", ""]) as ended:  # nosec B603  # reason: literal argv
         ended.wait(30)
-        assert not _profiles._running(ended.pid)
+        assert not _folders.process_running(ended.pid)
 
 
 def test_a_session_that_closed_by_itself_leaves_the_guardian_nothing_to_do(monkeypatch, tmp_path):

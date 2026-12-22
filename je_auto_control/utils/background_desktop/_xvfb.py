@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from je_auto_control.utils.background_desktop._guardian import Guardian
 from je_auto_control.utils.background_desktop._slots import require_slot
+from je_auto_control.utils.background_desktop._states import ProgramStates
 from je_auto_control.utils.background_desktop._x11_names import xauthority_entries
 from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop, _chord_parts, _checked_name, _clean_argv,
@@ -128,6 +129,7 @@ class XvfbDesktop(BackgroundDesktop):
         self._keyboard: Any = None
         self._guardian = Guardian()
         self._guardian.folder(self._folder)
+        self._states = ProgramStates(self._runs_here, self._guardian.folder)
         cookie = secrets.token_bytes(_COOKIE_BYTES)
         try:
             descriptor = os.open(self._authority, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -190,15 +192,20 @@ class XvfbDesktop(BackgroundDesktop):
             cleaned += self.chromium_flags()
             if _named_profile(cleaned) is None:
                 cleaned.append(f"--user-data-dir={self._chromium_profile()}")
+        page = self._states.new_page()
+        environment = {**self._environment(), **(page.environment if page is not None else {})}
         try:
             process = subprocess.Popen(  # nosec B603  # reason: the caller's argv list, no shell
-                cleaned, cwd=cwd, env=self._environment(), stdin=subprocess.DEVNULL,
+                cleaned, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as error:
+            if page is not None:
+                page.close()
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r}: {error}") from error
         self._guardian.started(process.pid)
         with self._lock:
             self._processes[process.pid] = process
+        self._states.launched(process.pid, page)
         return {"pid": process.pid, "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
     def chromium_flags(self) -> List[str]:
@@ -303,6 +310,14 @@ class XvfbDesktop(BackgroundDesktop):
         """No program here can be in the user's foreground: that is another X server's."""
         return False
 
+    def _runs_here(self, pid: int) -> bool:
+        """Whether a process is in the group of a program launched here and still runs."""
+        self.processes()                                # reaps the ones that have ended
+        try:
+            return os.getpgid(pid) in self._groups()
+        except (ProcessLookupError, PermissionError):
+            return False
+
     def controls(self, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,
                  max_nodes: int = DEFAULT_MAX_NODES) -> List[Dict[str, Any]]:
         """The window's controls through AT-SPI, with rectangles in its picture's coordinates."""
@@ -380,6 +395,7 @@ class XvfbDesktop(BackgroundDesktop):
         if server is not None:
             _end_group(server)
         self._remove_profiles()
+        self._states.close()
         shutil.rmtree(self._folder, ignore_errors=True)
         self._guardian.close()
         self._slot.release()

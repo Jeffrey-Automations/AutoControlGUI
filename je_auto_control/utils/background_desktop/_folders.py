@@ -1,4 +1,4 @@
-"""Chromium profile folders made for background desktops, and the ones a killed process left behind."""
+"""Temporary folders of background desktops (browser profiles, state pages), and those a killed owner left."""
 import os
 import re
 import shutil
@@ -6,13 +6,14 @@ import sys
 import tempfile
 import threading
 
-_PREFIX = "autocontrol-chromium-"
-_NAMED = re.compile(rf"^{_PREFIX}(\d+)-")
+#: What a folder holds, as its name says after ``autocontrol-``; the maker's process number follows.
+KINDS = ("chromium", "state")
+_NAMED = re.compile(rf"^autocontrol-(?:{'|'.join(KINDS)})-(\d+)-")
 _swept = threading.Event()
 _ACCESS_DENIED = 5
 
 
-def _running(pid: int) -> bool:
+def process_running(pid: int) -> bool:
     """Whether a process by that number runs; unsure counts as running."""
     if sys.platform != "win32":
         try:
@@ -36,20 +37,20 @@ def _running(pid: int) -> bool:
 
 
 def _sweep(folder: str) -> None:
-    """Delete the profiles whose owner no longer runs: it was killed before it could."""
+    """Delete the folders whose owner no longer runs: it was killed before it could."""
     try:
         names = os.listdir(folder)
     except OSError:
         return
     for name in names:
         named = _NAMED.match(name)
-        if named is not None and not _running(int(named.group(1))):
+        if named is not None and not process_running(int(named.group(1))):
             shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
 
 
-def new_profile() -> str:
-    """A fresh profile folder named after this process; the first one also clears dead processes' away."""
+def new_folder(kind: str) -> str:
+    """A fresh folder only this user can open, named after this process; the first also clears dead owners' away."""
     if not _swept.is_set():
         _swept.set()
         _sweep(tempfile.gettempdir())
-    return tempfile.mkdtemp(prefix=f"{_PREFIX}{os.getpid()}-")
+    return tempfile.mkdtemp(prefix=f"autocontrol-{kind}-{os.getpid()}-")

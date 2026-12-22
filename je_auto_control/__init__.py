@@ -208,12 +208,18 @@ if _TYPE_CHECKING:
         background_launch,
         background_press_key,
         background_set_text,
+        background_state,
         background_type,
         background_wait,
         background_windows,
         close_background_desktop,
         list_background_desktops,
         open_background_desktop,
+    )
+    from je_auto_control.utils.state_page import (
+        StatePageError,
+        StatePublisher,
+        publish_state,
     )
     from je_auto_control.utils.background_regression import (
         BackgroundRegressionError,
@@ -2588,7 +2594,8 @@ __all__ = [
     # Hidden Windows desktops agents test applications on
     "BackgroundDesktop", "BackgroundDesktopBusy", "BackgroundDesktopError", "BackgroundDesktopTimeout",
     "background_capture",
-    "background_click", "background_wait",
+    "background_click", "background_state", "background_wait",
+    "StatePageError", "StatePublisher", "publish_state",
     "background_controls", "background_desktop_support", "background_invoke", "background_launch",
     "background_press_key", "background_set_text", "background_type", "background_windows",
     "close_background_desktop", "list_background_desktops", "open_background_desktop",
