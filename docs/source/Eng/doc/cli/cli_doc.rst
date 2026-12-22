@@ -109,8 +109,23 @@ Start the REST API server
 
    python -m je_auto_control.cli start-rest --host 127.0.0.1 --port 9939
 
-Endpoints: ``GET /health``, ``GET /jobs``, ``POST /execute`` with
-``{"actions": [...]}``.
+Every request except ``GET /health`` needs ``Authorization: Bearer <token>``.
+The token is ``--token``, else ``$AC_TOKEN``, else a random one; it is written
+owner-only to ``--token-file`` (default
+``~/.je_auto_control/rest_server_<port>.token``), whose path the command
+prints, and deleted when the server stops. Under RBAC each user's own token is
+used and no file is written.
+
+.. code-block:: bash
+
+   curl -H "Authorization: Bearer $(cat ~/.je_auto_control/rest_server_9939.token)" \
+        -H "Content-Type: application/json" \
+        -d '{"actions": [["AC_screen_size"]]}' http://127.0.0.1:9939/execute
+
+``/dashboard`` shows the server in a browser, ``/docs`` lists every endpoint.
+
+Both commands end on Ctrl+C or a termination request, and ``start-server`` also
+when a client sends ``quit_server``. A port another server holds is refused.
 
 Manage RBAC users
 -----------------

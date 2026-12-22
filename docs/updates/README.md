@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-14 | 2026-12-22 | Servers started from the command line can be used and stopped | #done #servers #rest #socket #windows #fix | [2026-12](2026-12.md) |
 | U-20261222-13 | 2026-12-22 | A viewer's stalled TLS write says it timed out on every Python | #done #remote-desktop #tls #windows #fix | [2026-12](2026-12.md) |
 | U-20261222-12 | 2026-12-22 | The desktop window is rebuilt around commands, running work and starting points | #done #gui #ux | [2026-12](2026-12.md) |
 | U-20261222-11 | 2026-12-22 | Programs emulated on ARM64 Windows are pictured without rewriting their code | #done #incident #background-desktop #windows #arm64 #fix | [2026-12](2026-12.md) |

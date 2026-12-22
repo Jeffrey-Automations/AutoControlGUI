@@ -122,6 +122,29 @@ journal 的情況，都不會開啟 history 資料庫。
 恢復不驗證的協定，並記錄一則警告：任何連得到伺服器的程序都能執行任何指令。握手與
 限制見 Socket 伺服器說明。
 
+啟動 REST API 伺服器
+====================
+
+.. code-block:: bash
+
+   python -m je_auto_control.cli start-rest --host 127.0.0.1 --port 9939
+
+除了 ``GET /health``，每個請求都需要 ``Authorization: Bearer <token>``。token 依序取
+``--token``、``$AC_TOKEN``，都沒有則隨機產生；它以僅擁有者可讀的方式寫入 ``--token-file``
+（預設 ``~/.je_auto_control/rest_server_<port>.token``），指令會印出這個路徑，伺服器停止時
+刪除檔案。RBAC 下使用每位使用者自己的 token，也不寫檔。
+
+.. code-block:: bash
+
+   curl -H "Authorization: Bearer $(cat ~/.je_auto_control/rest_server_9939.token)" \
+        -H "Content-Type: application/json" \
+        -d '{"actions": [["AC_screen_size"]]}' http://127.0.0.1:9939/execute
+
+用瀏覽器開啟 ``/dashboard`` 可以查看伺服器，``/docs`` 列出所有端點。
+
+這兩個指令在按下 Ctrl+C 或收到終止要求時結束；用戶端送出 ``quit_server`` 時，
+``start-server`` 也會結束。已被其他伺服器使用的連接埠會被拒絕。
+
 管理 RBAC 使用者
 ================
 

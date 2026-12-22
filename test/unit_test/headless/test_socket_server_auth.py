@@ -308,7 +308,7 @@ def test_the_cli_writes_the_token_file_and_passes_the_flags(monkeypatch, tmp_pat
     from je_auto_control import cli
     seen = {}
 
-    def _serve_once(_shutdown):
+    def _serve_once(_shutdown, **_kwargs):
         path = tmp_path / "cli.token"
         out = capsys.readouterr().out
         assert f"token file: {path}" in out

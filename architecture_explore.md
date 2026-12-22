@@ -27,8 +27,8 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 
 | 指標 | 數值 |
 | --- | ---: |
-| Python 模組總數（含周邊子專案） | 1,694 |
-| 程式碼總行數 | 268,280 |
+| Python 模組總數（含周邊子專案） | 1,695 |
+| 程式碼總行數 | 268,378 |
 | `je_auto_control/utils/` 子套件數 | 315 |
 | `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
 | 套件門面 `__all__` 公開名稱數 | 1534 |
@@ -172,12 +172,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `je_auto_control/_lazy_exports.py` | 29 | 公開名稱的來源屬性／模組繫結與首次存取解析；保留並行的明確指派。 |
 | `je_auto_control/_export_bindings.py` | 1,875 | 由具體型別宣告產生的公開名稱來源查表；CI 檢查產生結果與順序。 |
 | `je_auto_control/__main__.py` | 107 | 舊版 argparse 進入點：`-e` 執行單檔、`-d` 執行整個目錄、`--execute_str` 執行 JSON 字串、`-c` 建立專案。 |
-| `je_auto_control/cli.py` | 470 | **主 CLI**（`je_auto_control` console script）。子命令：`run`（含 `--var`／`--dry-run`／`--journal`）、`journal`（依 run 篩選與有界遮罩快照）、`validate`／`lint`、`list-commands`、`fmt`、`record`、`codegen`、`failure-bundle`、`list-jobs`、`start-server`（`--token`／`--token-file`／`--no-auth`）、`start-rest`、`version`。所有子命令延遲匯入，確保不碰 Qt。 |
+| `je_auto_control/cli.py` | 492 | **主 CLI**（`je_auto_control` console script）。子命令：`run`（含 `--var`／`--dry-run`／`--journal`）、`journal`（依 run 篩選與有界遮罩快照）、`validate`／`lint`、`list-commands`、`fmt`、`record`、`codegen`、`failure-bundle`、`list-jobs`、`start-server`（`--token`／`--token-file`／`--no-auth`）、`start-rest`、`version`。所有子命令延遲匯入，確保不碰 Qt。 |
 | `je_auto_control/api/__init__.py` | 100 | 版本化整合進入點。 |
 | `je_auto_control/api/core.py` | 73 | **穩定無頭 API 門面**：暴露 `execute_action`、`execute_action_with_vars`、`generate_code`、`run_diagnostics`、`create_failure_bundle`、`failure_bundle_on_error`、`FailureBundleOptions`，另提供 `BackendContext`／`CapabilityStatus`／`CapabilitySnapshot`／`probe_capabilities`，以及 `CancellationToken`／`TaskProgress`／`cancellation_scope`。mypy 型別契約以此為起點，現已擴到整包（見「設定基線」）。 |
 | `je_auto_control/utils/cli_output.py` | 44 | 本套件命令列工具與 stdio 伺服器的標準串流：不論碼頁一律 UTF-8。 |
 | `je_auto_control/utils/deprecation.py` | 35 | 公開 API 的一致性棄用警告。 |
-| `je_auto_control/utils/http_headers.py` | 209 | 本套件各伺服器共用的防禦式輔助：綁定、標頭、內文、回應與日誌。 |
+| `je_auto_control/utils/http_headers.py` | 233 | 本套件各伺服器共用的防禦式輔助：綁定、標頭、內文、回應與日誌。 |
 | `je_auto_control/utils/sqlite_support.py` | 113 | 選用標準函式庫 `sqlite3` 的取用點：`require_sqlite3()`／`sqlite3_available()`／`SQLITE_ERRORS`。十個以 SQLite 存放狀態的子系統都經由這裡，所以 FreeBSD 這種把 `sqlite3` 另外包成 `databases/py-sqlite3` 的 Python 仍然 import 得起門面。 |
 | `je_auto_control/utils/timeouts.py` | 33 | 把使用者給的逾時換成截止時間：`deadline_after()` 拒絕 NaN（`json` 接受它，而 `clock() >= NaN` 永遠不成立，輪詢迴圈會永遠跑下去），負值與無限大維持原意；`clamp_poll_interval()` 把背景迴圈的輪詢間隔夾在 0.05 秒到 1 小時之間（`Event.wait(inf)` 在 Windows 會丟 `OverflowError`）。 |
 
@@ -544,16 +544,16 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.10 遠端桌面與 USB
 
-> 6 個套件、約 34,441 行。
+> 6 個套件、約 34,444 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/admin/` | 505 | 多主機管理主控台：平行輪詢 N 個 AutoControl REST 端點 |
 | `utils/config_sync/` | 8,669 | 持久化設定與條件交易：`contract.py` 管理有限 JSON 與協定例外；`store.py` 以 SQLite 原子比較版本／記錄重送收據；`routes.py` 提供第二版 HTTP 與明確盲寫相容；`commands.py` 共用 AC／MCP／Builder；`client.py` 條件提交，另有因果模型、peer ledger 與本機 SQLite outbox；第三版 /causal 交易已接上確認／退休／回收與刪除憑證；client／outbox 已接上原請求重送、有界 CAS 重合併及原子快照確認；持久化控制、原子本機 full-resync／舊待送退役與歷史收據已接上。本機資產工具另提供 manifest、整版雜湊驗證與不可變目錄發布；七種來源 adapters 保存可攜因果 profiles；workspace INI 與 GUI 共用偏好正規化。來源／outbox 與原子 full-resync 基準已由 SyncWorkspace 協調；引用資產以不可變分塊／完整 hash 收據、具驗證 HTTP 與完整 profile 串流發布接上；Sync UI 仍屬 C3。 |
 | `utils/device_matrix/` | 236 | 行動裝置矩陣：同一 action list 於多台裝置平行執行 |
-| `utils/remote_desktop/` | 18,353 | **遠端桌面子系統**：TCP／WebSocket／WebRTC 三條傳輸路徑、主機與檢視端、訊令伺服器、TURN／中繼、多檢視者、錄影、信任清單、TOTP、稽核鏈；私有選用功能模組保留整組匯入結果。 |
+| `utils/remote_desktop/` | 18,355 | **遠端桌面子系統**：TCP／WebSocket／WebRTC 三條傳輸路徑、主機與檢視端、訊令伺服器、TURN／中繼、多檢視者、錄影、信任清單、TOTP、稽核鏈；私有選用功能模組保留整組匯入結果。 |
 | `utils/usb/` | 5,558 | 跨平台 USB 列舉／熱插拔／裝置直通（WinUSB、IOKit、libusb 後端 + ACL + WebRTC DataChannel 通道） |
-| `utils/usbip/` | 1,120 | USB/IP 線路協定主機端（協定封包、TCP 伺服器、libusb URB 後端） |
+| `utils/usbip/` | 1,121 | USB/IP 線路協定主機端（協定封包、TCP 伺服器、libusb URB 後端） |
 
 > **2026-10-09 第三輪新增的模組**（各自的子套件列在 §5.4 的原表格裡，這裡只列檔名與職責）：
 > `utils/executor/run_control.py`（可停止的執行：`StopToken`、`stoppable_run`、`AC_run_stoppable`／`AC_stop_execution`／`AC_list_executions`）、
@@ -569,7 +569,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.11 伺服器、網路協定與外部整合
 
-> 24 個套件、約 8,817 行。
+> 24 個套件、約 8,866 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -591,8 +591,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/otp/` | 37 | TOTP 一次性密碼產生（自動化 2FA 登入） |
 | `utils/outbox/` | 208 | 交易式 outbox，保證至少一次的事件投遞 |
 | `utils/pytest_plugin/` | 283 | pytest 外掛 + BDD step library（`pytest11` entry point） |
-| `utils/rest_api/` | 2,276 | 純標準庫 REST 前端：路由、Bearer 驗證、限流、Prometheus 指標、OpenAPI 3.1 產生 |
-| `utils/socket_server/` | 658 | 先以 `AUTH <token>` 驗證、再執行 action JSON 的執行緒式 TCP 指令伺服器與用戶端（預設綁 127.0.0.1） |
+| `utils/rest_api/` | 2,317 | 純標準庫 REST 前端：路由、Bearer 驗證、限流、Prometheus 指標、OpenAPI 3.1 產生 |
+| `utils/socket_server/` | 666 | 先以 `AUTH <token>` 驗證、再執行 action JSON 的執行緒式 TCP 指令伺服器與用戶端（預設綁 127.0.0.1） |
 | `utils/sse_client/` | 145 | Server-Sent Events 用戶端解析 |
 | `utils/tls_acme/` | 478 | TLS 自動化：HTTP-01 挑戰伺服器、金鑰／CSR、自動續期 |
 | `utils/url_canon/` | 194 | RFC 3986 URL 正規化與查詢字串工具 |
@@ -842,7 +842,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `rate_limit.py` | 48 | 工具呼叫的 token bucket 限流。 |
 | `__main__.py` | 126 | `je_auto_control_mcp` console script 進入點。 |
 
-#### `utils/remote_desktop/`（18,353 行／83 檔）
+#### `utils/remote_desktop/`（18,355 行／83 檔）
 
 三條傳輸路徑並存：**TCP**（JPEG 影格）、**WebSocket**（同協定換傳輸）、**WebRTC**（aiortc 視訊 + DataChannel）。
 `_export_bindings.py` 保存產生的來源對照；`_optional/` 分別管理 WebRTC、錄影、多檢視者、
@@ -856,7 +856,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `webrtc_retirement.py` | 191 | 序列化 peer 世代、保留未完成的停止 future，區分待完成與失敗清理。 |
 | `webrtc_media_owners.py` | 249 | 保留 peer 媒體建構失敗及未完成子資源，提供快取的 slot 清理結果。 |
 | `webrtc_peer_cleanup.py` | 168 | 逐項清理 host／viewer 的原始資源，保留失敗項目並等候影格任務結束。 |
-| `host.py` | 590 | TCP 主機：生命週期、token／分享碼／TOTP 驗證、音訊與剪貼簿廣播、檔案推送、單次 token。 |
+| `host.py` | 591 | TCP 主機：生命週期、token／分享碼／TOTP 驗證、音訊與剪貼簿廣播、檔案推送、單次 token。 |
 | `host_admission.py` | 343 | TCP 主機的連線准入：驗證中連線的上限與認證期限。`ConnectionAdmissionMixin`（接受迴圈、每連線握手執行緒、TLS 包裝）與 `PendingAdmission`；驗證中的連線（`max_pending_handshakes`，預設 8，超過在 accept 時拒絕）在 `auth_timeout`（預設 10 秒，最多 60）內要完成 TLS、WebSocket 升級與挑戰回應，身分驗證通過後才占用 `max_clients` 名額。 |
 | `viewer.py` | 742 | TCP 檢視端。 |
 | `host_service.py` | 628 | 無頭 WebRTC 主機執行器 + 多平台服務安裝器。 |
@@ -870,7 +870,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `delta_frames.py` | 146 | 差分編碼（H.264／HEVC）TCP 串流的關鍵影格感知傳送：共用 8 個封包的 `DeltaFrameHistory`、每個檢視端的 `DeltaFrameGate`（丟過影格就等到下一個關鍵影格）與整個主機每秒最多一次的 `KeyframeRequests`。 |
 | `ws_protocol.py` | 346 | 最小 RFC 6455 WebSocket 框架與握手。 |
 | `file_transfer.py` | 527 | 分塊檔案傳輸。 |
-| `relay.py` | 380 | NAT 穿透失敗時的 TCP 中繼。 |
+| `relay.py` | 381 | NAT 穿透失敗時的 TCP 中繼。 |
 | `fingerprint.py` | 269 | TOFU 主機指紋驗證。 |
 | `turn_config.py` | 256 | coturn 設定產生器。 |
 | `presence.py` | 240 | 多檢視者的執行緒安全在場註冊表。 |
@@ -914,7 +914,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `permissions.py` / `clipboard_sync.py` / `wake_on_lan.py` / `session_actions.py` / `auth.py` | 64 / 139 / 56 / 40 / 28 | 逐 session 權限、剪貼簿同步、WOL、SAS 注入與螢幕遮蔽、HMAC 挑戰回應。 |
 | `ws_host.py` / `ws_viewer.py` / `jpeg_recorder.py` | 41 / 30 / 146 | WebSocket 傳輸變體與 TCP 路徑錄影。 |
 
-#### `utils/usb/`（5,558 行）與 `utils/usbip/`（1,120 行）
+#### `utils/usb/`（5,558 行）與 `utils/usbip/`（1,121 行）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -935,28 +935,29 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `usb/usb_devices.py` | 310 | 跨平台 USB 裝置列舉。 |
 | `usb/usb_watcher.py` | 333 | 輪詢式 USB 熱插拔監看。 |
 | `usbip/protocol.py` | 342 | USB/IP 線路格式封裝／解析。 |
-| `usbip/server.py` | 287 | USB/IP 主機端 TCP 伺服器。 |
+| `usbip/server.py` | 288 | USB/IP 主機端 TCP 伺服器。 |
 | `usbip/urb_workers.py` | 120 | Run one USB/IP client's URBs, each endpoint on a thread of its own. |
 | `usbip/libusb_backend.py` | 224 | 以 PyUSB／libusb 執行 URB 的正式後端。 |
 | `usbip/backend.py` | 87 | 可插拔 URB 執行後端。 |
 
-#### `utils/rest_api/`（2,276 行）
+#### `utils/rest_api/`（2,317 行）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
-| `rest_server.py` | 736 | HTTP 前端主體；相容 check-only gate，RBAC 必須帶使用者身分。 |
+| `rest_server.py` | 738 | HTTP 前端主體；相容 check-only gate，RBAC 必須帶使用者身分。 |
 | `rest_handlers.py` | 539 | 端點實作。 |
 | `rest_openapi.py` | 503 | 走訪路由表產生 OpenAPI 3.1 規格。 |
 | `rest_auth.py` | 252 | Bearer token 驗證 + 逐 client 限流閘門。 |
 | `rest_metrics.py` | 75 | Prometheus 曝露端點。 |
 | `rest_registry.py` | 91 | 保存執行中 REST 伺服器的行程級單例，狀態包含 RBAC 模式並隱去停用的共用 token。 |
+| `token_file.py` | 39 | 從命令列啟動 REST 伺服器時，把 token 寫在只有本人可讀的檔案，停止時刪除。 |
 | `__main__.py` | 66 | `python -m je_auto_control.utils.rest_api` 進入點。 |
 
-#### `utils/socket_server/`（658 行）
+#### `utils/socket_server/`（666 行）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
-| `auto_control_socket_server.py` | 389 | Threaded TCP command server that runs action JSON (binds 127.0.0.1 by default). 每條連線先 `AUTH <token>` → `AUTH_OK`，再讀一條指令；RBAC 使用者的角色套用到每個指令，`quit_server` 需 `manage_hosts`。 |
+| `auto_control_socket_server.py` | 397 | Threaded TCP command server that runs action JSON (binds 127.0.0.1 by default). 每條連線先 `AUTH <token>` → `AUTH_OK`，再讀一條指令；RBAC 使用者的角色套用到每個指令，`quit_server` 需 `manage_hosts`。 |
 | `socket_auth.py` | 175 | Who may talk to the TCP socket server: its token, its file and the RBAC users. 伺服器 token、`~/.je_auto_control/socket_server_<port>.token`（僅擁有者可讀）、沿用 `RestAuthGate` 的失敗限流。 |
 | `socket_client.py` | 94 | Client for the TCP socket server: authenticate, send one command, read the reply. `send_socket_command`／`read_socket_token`／`authenticate_connection`。 |
 
@@ -1687,26 +1688,26 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | --- | ---: | ---: |
 | `gui/` | 182 | 49,139 |
 | `utils/mcp_server/` | 64 | 22,818 |
-| `utils/remote_desktop/` | 83 | 18,353 |
+| `utils/remote_desktop/` | 83 | 18,355 |
 | `utils/executor/` | 17 | 11,288 |
 | `utils/usb/` | 22 | 5,558 |
-| `je_auto_control/`（頂層 3 檔） | 5 | 5,267 |
+| `je_auto_control/`（頂層 3 檔） | 5 | 5,289 |
 | `utils/accessibility/` | 17 | 3,686 |
 | `wrapper/` | 25 | 6,269 |
 | `windows/` | 24 | 2,497 |
-| `utils/rest_api/` | 8 | 2,276 |
+| `utils/rest_api/` | 9 | 2,317 |
 | `utils/agent/` | 15 | 2,864 |
 | `linux_with_x11/` | 22 | 1,630 |
 | `linux_wayland/` | 25 | 4,520 |
 | `utils/triggers/` | 4 | 1,501 |
 | `utils/ocr/` | 10 | 1,450 |
-| `utils/usbip/` | 6 | 1,120 |
+| `utils/usbip/` | 6 | 1,121 |
 | `utils/assertion/` | 3 | 914 |
 | `osx/` | 17 | 1,011 |
 | `autocontrol-lsp/` | 9 | 977 |
 | `utils/hotkey/` | 7 | 925 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,314 |
-| **總計** | **1,680** | **267,377** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,115 | 123,346 |
+| **總計** | **1,681** | **267,475** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

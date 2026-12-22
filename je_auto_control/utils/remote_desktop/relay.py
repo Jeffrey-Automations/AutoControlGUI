@@ -29,6 +29,7 @@ import time
 from typing import Callable, Dict, Optional, Tuple
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
+from je_auto_control.utils.http_headers import allow_restart
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.remote_desktop.socket_liveness import drop_dead_peer
 
@@ -208,7 +209,7 @@ class RelayServer:
         # the new run.
         self._shutdown = threading.Event()
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        allow_restart(sock)
         sock.bind((self._bind, self._requested_port))
         sock.listen(self._max_pending)
         # 在發布 socket 前就設好 timeout：若留給 accept 執行緒自己設定，

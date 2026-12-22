@@ -699,6 +699,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
     import os
     import signal
     import time
+    from je_auto_control.utils.rest_api.token_file import published_token
 
     parser = argparse.ArgumentParser(prog="rest_server")
     parser.add_argument("--host", default="127.0.0.1")
@@ -725,8 +726,9 @@ def _main(argv: Optional[List[str]] = None) -> int:
     signal.signal(signal.SIGTERM, _handle_signal)
 
     try:
-        while not stop_event.is_set():
-            time.sleep(0.5)
+        with published_token(server):   # a token nobody chose has to be readable somewhere
+            while not stop_event.is_set():
+                time.sleep(0.5)
     finally:
         server.stop()
     return 0

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- `start-rest`: `--token` and `--token-file`, and `$AC_TOKEN` is read; the token is kept in
+  `~/.je_auto_control/rest_server_<port>.token` while the server runs. It used to be random and never shown.
+- Windows: a second REST, MCP, webhook, metrics, remote-desktop, relay or USB/IP server on a port in use is
+  refused instead of starting and never receiving a request.
+- `start-server` exits after `quit_server`; `start-server` and `start-rest` stop cleanly on SIGTERM.
 - Remote desktop viewer: a write the host does not read is reported as a timeout on Python 3.11 too, instead
   of as an unexpected end of the connection.
 - GUI: each page shows its commands in a bar above it (Ctrl+Enter runs the main one), a light names what

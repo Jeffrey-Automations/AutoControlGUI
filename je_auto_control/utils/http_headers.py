@@ -8,10 +8,29 @@ reset instead of the 400 each server already had code to send.
 """
 from http.server import ThreadingHTTPServer
 import json
+import os
+import socket
 import socketserver
 from typing import Any, Callable, Optional, Protocol
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
+
+
+#: Whether a listener asks for ``SO_REUSEADDR``. POSIX needs it for a restarted
+#: server to take its port back from connections in TIME_WAIT. On Windows that
+#: works without it, and the option means something else there: two listeners
+#: that both set it share one port, so a second server reported that it had
+#: started and never saw a request.
+REUSE_ADDRESS = os.name == "posix"
+#: Connections that may wait to be accepted. ``socketserver`` allows five, which
+#: a client opening its requests together fills; the rest were refused.
+LISTEN_BACKLOG = 128
+
+
+def allow_restart(listener: socket.socket) -> None:
+    """Let a restarted server bind ``listener``'s port again, and never let two share it."""
+    if REUSE_ADDRESS:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
 
 class LocalThreadingHTTPServer(ThreadingHTTPServer):
@@ -22,7 +41,11 @@ class LocalThreadingHTTPServer(ThreadingHTTPServer):
     out, every server start waits for it: on a macos-15 GitHub runner the first
     ``getfqdn('127.0.0.1')`` of each process took 35 seconds (U-20261101-03).
     Nothing in this package reads ``server_name``, so it is the bound host.
+    A port another server holds is refused on every platform (``REUSE_ADDRESS``).
     """
+
+    allow_reuse_address = REUSE_ADDRESS
+    request_queue_size = LISTEN_BACKLOG
 
     def server_bind(self) -> None:
         """Bind and record the address without resolving it."""
@@ -30,6 +53,7 @@ class LocalThreadingHTTPServer(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         self.server_name = host.decode() if isinstance(host, (bytes, bytearray)) else str(host)
         self.server_port = port
+
 
 # Sentinel for "the client did not give us a usable length". It is negative on
 # purpose: every caller already rejects non-positive lengths, so an

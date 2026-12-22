@@ -6,6 +6,7 @@ import socket
 import threading
 from typing import Any, Optional
 
+from je_auto_control.utils.http_headers import allow_restart
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.usbip.backend import UrbBackend
 from je_auto_control.utils.usbip.protocol import (
@@ -64,7 +65,7 @@ class UsbIpServer:
         if self.is_running:
             return self._port
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        allow_restart(sock)
         sock.bind((self._host, self._port))
         sock.listen(_LISTEN_BACKLOG)
         # 在發布 socket 前、於擁有者執行緒設定 timeout:交給 accept 執行緒
