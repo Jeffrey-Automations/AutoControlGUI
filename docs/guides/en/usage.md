@@ -88,7 +88,7 @@ A flow is a list of steps. Each step is a command and its arguments:
 je_auto_control run hello.json --var who=world
 ```
 
-There are 931 `AC_*` commands. `je_auto_control list-commands --filter mouse` finds one by name, and the Script
+There are 933 `AC_*` commands. `je_auto_control list-commands --filter mouse` finds one by name, and the Script
 Builder in the window shows the arguments of each. From Python, run a flow with
 `ac.execute_action(ac.read_action_json("hello.json"))`.
 
@@ -249,7 +249,7 @@ option.
 
 ## What else there is
 
-`je_auto_control list-commands` prints all 931 commands. The window has a page for each of these areas, and
+`je_auto_control list-commands` prints all 933 commands. The window has a page for each of these areas, and
 [the full manual](../../source/index.rst) has a chapter.
 
 | To | Look at |

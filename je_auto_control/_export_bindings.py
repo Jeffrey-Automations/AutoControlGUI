@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '97ab4f2825c1e210fea9809f0128f626ca24b3352aa7899057a692917c33af98'
+PUBLIC_ORDER_SHA256 = '42f997f699a35be300f778d20289f7d36fed17de316403a91f489cb350a8adc7'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -1469,6 +1469,10 @@ EXPORTS: dict[str, ExportBinding] = {
     'background_capture': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_capture'),
     'background_copy': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_copy'),
     'background_paste': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_paste'),
+    'BackgroundBatchReport': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundBatchReport'),
+    'BackgroundBatchRow': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundBatchRow'),
+    'background_glance': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_glance'),
+    'run_background_batch': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'run_background_batch'),
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
     'background_state': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_state'),
     'background_wait': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_wait'),

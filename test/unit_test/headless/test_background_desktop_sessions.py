@@ -173,6 +173,8 @@ class _Desktop:
     finish = threading.Event()
     closed: list = []
 
+    status = "ready"
+
     def __init__(self, name, mode, _wake):
         self.name, self.mode, self.failures = name or f"made-{id(self)}", mode, 1 if name == "bad" else 0
         if name == "slow":
@@ -423,3 +425,92 @@ def test_a_window_no_screen_shows_is_not_the_users(monkeypatch):
     assert made._user_foreground == 1
     made._on_foreground(2)
     assert made._user_foreground == 2
+
+
+# --- a glance ----------------------------------------------------------------
+
+class _Seen:
+    """A desktop as a glance sees it; a picture of a window that does not answer would never come."""
+
+    name, mode = "seen", "hidden"
+
+    def __init__(self, status="ready", titles=("", "Editor"), answering=True):
+        self.status, self.titles, self.answering, self.asked = status, titles, answering, []
+
+    def processes(self):
+        return [{"pid": 1, "running": True, "exit_code": None}, {"pid": 2, "running": False, "exit_code": 0}]
+
+    def windows(self):
+        self.asked.append("windows")
+        return [{"window": number, "title": title} for number, title in enumerate(self.titles, 7)]
+
+    def answers(self, _window):
+        return self.answering
+
+    def capture(self, window):
+        from PIL import Image
+
+        from je_auto_control.utils.background_desktop._picture import DesktopCapture
+        self.asked.append(("capture", window))
+        assert self.answering
+        return DesktopCapture(window, Image.new("RGB", (800, 400)), (0, 0, 800, 400), (0, 0, 800, 400), False)
+
+
+def _glance(monkeypatch, desktop, **more):
+    monkeypatch.setattr(sessions, "_sessions", {"seen": desktop})
+    return sessions.background_glance("seen", **more)
+
+
+def test_a_glance_shows_the_front_window_small(monkeypatch):
+    import base64
+    import io
+
+    from PIL import Image
+    seen = _glance(monkeypatch, _Seen(), width=100)
+    assert (seen["status"], seen["title"], seen["windows"], seen["running"], seen["blank"]) == (
+        "ready", "Editor", 2, 1, False)
+    assert Image.open(io.BytesIO(base64.b64decode(seen["png_base64"]))).size == (100, 50)
+
+
+@pytest.mark.parametrize("status", ["busy", "stuck"])
+def test_a_glance_does_not_wait_behind_another_call(monkeypatch, status):
+    desktop = _Seen(status)
+    seen = _glance(monkeypatch, desktop)
+    assert (seen["status"], seen["png_base64"], seen["windows"]) == (status, None, None)
+    assert desktop.asked == []
+
+
+def test_a_glance_takes_no_picture_of_a_window_that_does_not_answer(monkeypatch):
+    desktop = _Seen(answering=False)
+    seen = _glance(monkeypatch, desktop)
+    assert (seen["status"], seen["title"], seen["png_base64"]) == ("stuck", "Editor", None)
+    assert desktop.asked == ["windows"]
+
+
+def test_a_glance_at_a_desktop_without_a_window_and_with_a_width_out_of_range(monkeypatch):
+    seen = _glance(monkeypatch, _Seen(titles=()))
+    assert (seen["status"], seen["windows"], seen["png_base64"]) == ("ready", 0, None)
+    for width in (15, 1281, "240", True):
+        with pytest.raises(BackgroundDesktopError, match="width is from 16 to 1280"):
+            _glance(monkeypatch, _Seen(), width=width)
+
+
+def test_a_session_says_whether_it_is_ready_busy_stuck_or_closed(worker):
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    desktop = BackgroundDesktop.__new__(BackgroundDesktop)
+    desktop._closed, desktop._thread = False, worker
+    assert desktop.status == "ready"
+    release, running = threading.Event(), threading.Event()
+    caller = threading.Thread(target=worker.call, args=(lambda: (running.set(), release.wait()),))
+    caller.start()
+    assert running.wait(5)
+    assert desktop.status == "busy"
+    release.set()
+    caller.join(5)
+    held = threading.Event()
+    with pytest.raises(BackgroundDesktopTimeout):
+        worker.call(held.wait, timeout=0.05)
+    assert desktop.status == "stuck"
+    held.set()
+    desktop._closed = True
+    assert desktop.status == "closed"

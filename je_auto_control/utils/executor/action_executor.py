@@ -7317,7 +7317,7 @@ class Executor:
             "AC_agent_dag", "AC_agent_trigger", "AC_agent_skill", "AC_agent_task_recovery")},
         **{name: frozenset({"actions"}) for name in (
             "AC_circuit_call", "AC_bulkhead_run", "AC_run_resumable",
-            "AC_run_device_matrix", "AC_observe_add", "AC_voice_register",
+            "AC_run_device_matrix", "AC_background_desktop_batch", "AC_observe_add", "AC_voice_register",
             "AC_with_modifiers", "AC_debug_trace", "AC_skill_save",
             "AC_admin_broadcast_execute")},
     }

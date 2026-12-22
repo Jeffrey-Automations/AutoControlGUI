@@ -38,6 +38,7 @@ class _FakeDesktop:
     """Records what it is asked; stands in for a real hidden desktop."""
 
     created = 0
+    status = "ready"
 
     def __init__(self, name=None, mode="hidden", wake_display=False) -> None:
         _FakeDesktop.created += 1
@@ -102,8 +103,9 @@ def test_a_session_is_opened_used_and_closed_by_name(fake_sessions):
     session = opened["session"]
     assert opened["mode"] == "offscreen"
     assert sessions.background_launch(session, ["app.exe", "--flag"])["pid"] == 42
-    assert sessions.list_background_desktops() == [{"session": session, "mode": "offscreen", "processes": [
-        {"pid": 42, "running": True, "exit_code": None}]}]
+    assert sessions.list_background_desktops() == [
+        {"session": session, "mode": "offscreen", "status": "ready",
+         "processes": [{"pid": 42, "running": True, "exit_code": None}]}]
     assert sessions.close_background_desktop(session)["closed"] is True
     assert sessions.list_background_desktops() == []
     with pytest.raises(BackgroundDesktopError):

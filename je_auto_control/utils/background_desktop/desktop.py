@@ -221,6 +221,15 @@ class BackgroundDesktop:
         """Whether :meth:`close` has run."""
         return self._closed
 
+    @property
+    def status(self) -> str:
+        """``ready``, ``busy`` with a call, ``stuck`` in one its caller gave up on, or ``closed``; never waits."""
+        if self._closed:
+            return "closed"
+        if not self._thread.answering:
+            return "stuck"
+        return "busy" if self._thread.busy else "ready"
+
     def _check_open(self) -> None:
         if self._closed:
             raise BackgroundDesktopError(f"background desktop {self.name} is closed")

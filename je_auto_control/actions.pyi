@@ -726,6 +726,16 @@ def AC_audit_log_verify() -> Dict[str, Any]:
 def AC_auto_threshold(template: str, region: Any = ..., method: str = ...) -> Dict[str, Any]:
     """Adapter: the accept threshold a frame suggests for a template (+ separability)."""
 
+def AC_background_desktop_batch(
+    actions: Any,
+    rows: Any,
+    max_parallel: Any = ...,
+    mode: str = ...,
+    record_path: str | None = ...,
+    only_failed: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_batch``: run ``actions`` for every row, each on a desktop of its own."""
+
 def AC_background_desktop_capture(
     session: str,
     window: Any = ...,
@@ -757,6 +767,9 @@ def AC_background_desktop_controls(
 
 def AC_background_desktop_copy(session: str, window: Any = ..., key: str = ..., timeout: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_copy``: the text a window's program copies; the user keeps their clipboard."""
+
+def AC_background_desktop_glance(session: str, width: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_glance``: what a desktop is doing, with a small picture; never waits its turn."""
 
 def AC_background_desktop_invoke(session: str, x: Any, y: Any, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_invoke``: press, flip or choose the control at (x, y) through UI Automation."""

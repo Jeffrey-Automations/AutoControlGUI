@@ -2215,6 +2215,34 @@ traditional_chinese_word_dict.update({
     # Background Desktop tab
     "tab_background_desktop": "背景桌面",
     "tab_background_desktop_subtitle": "把程式開在看不見的桌面上測試，不會動到你的畫面。",
+    "bgd_sessions_title": "開啟中的背景桌面",
+    "bgd_sessions_hint": (
+        "選一個桌面來操作。這個視窗的腳本與批次開啟的桌面也會列出；受管任務的桌面由它們自己管理，不在這裡。"),
+    "bgd_session_text": "{title}\n{status}，{running} 個程式執行中",
+    "bgd_session_ready": "就緒",
+    "bgd_session_busy": "操作中",
+    "bgd_session_stuck": "沒有回應",
+    "bgd_session_closed": "已關閉",
+    "bgd_batch_btn": "對資料檔執行批次…",
+    "bgd_batch_stop_btn": "停止批次",
+    "bgd_batch_title": "背景桌面批次",
+    "bgd_batch_actions": "動作檔：",
+    "bgd_batch_rows": "資料檔：",
+    "bgd_batch_parallel": "同時開啟的桌面數：",
+    "bgd_batch_record": "紀錄檔：",
+    "bgd_batch_browse": "瀏覽…",
+    "bgd_batch_only_failed": "接續這份紀錄：只執行還沒通過的列",
+    "bgd_batch_hint": (
+        "每一列各在自己的桌面上執行一次動作，做完就關閉該桌面。動作用 ${row.欄位} 讀取該列資料，用 "
+        "${session} 指定桌面。"),
+    "bgd_status_batch_started": "批次已開始。",
+    "bgd_status_batch": "批次：{total} 列已完成 {done} 列。",
+    "bgd_status_batch_passed": "批次：{total} 列全部通過。",
+    "bgd_status_batch_failed": (
+        "批次：{total} 列中有 {failed} 列失敗，清單列出是哪幾列（從 0 起算）與原因。紀錄：{record}"),
+    "bgd_status_batch_stopped": "批次已停止，完成了 {done} 列。用它的紀錄檔可以接續。",
+    "bgd_status_batch_busy": "已經有批次在執行。",
+    "bgd_status_batch_none": "目前沒有批次在執行。",
     "bgd_open_btn": "開啟背景桌面",
     "bgd_close_btn": "關閉背景桌面",
     "bgd_launch_btn": "啟動程式",
@@ -2234,7 +2262,7 @@ traditional_chinese_word_dict.update({
     "bgd_col_title": "標題",
     "bgd_col_pid": "PID",
     "bgd_col_size": "大小",
-    "bgd_status_closed": "還沒有開啟背景桌面，請從「操作」選單開啟。",
+    "bgd_status_closed": "還沒有選取背景桌面。請在上方選一個，或從「操作」選單開啟。",
     "bgd_status_open": "背景桌面 {name}：{count} 個視窗。",
     "bgd_status_blank": ("這個視窗在隱藏桌面上不會自己畫出畫面，改列出它的控制項。"
                          "用「螢幕外」模式開啟桌面就看得到畫面。"),

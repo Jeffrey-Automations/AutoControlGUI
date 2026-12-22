@@ -2269,6 +2269,35 @@ japanese_word_dict.update({
     # Background Desktop tab
     "tab_background_desktop": "バックグラウンドデスクトップ",
     "tab_background_desktop_subtitle": "見えないデスクトップでアプリを動かし、画面に触れずにテストします。",
+    "bgd_sessions_title": "開いているバックグラウンドデスクトップ",
+    "bgd_sessions_hint": (
+        "操作するデスクトップを選んでください。このウィンドウのスクリプトやバッチが開いたものも表示されます。"
+        "管理タスクのデスクトップはタスク自身が管理し、ここには表示されません。"),
+    "bgd_session_text": "{title}\n{status}、実行中 {running}",
+    "bgd_session_ready": "準備完了",
+    "bgd_session_busy": "操作中",
+    "bgd_session_stuck": "応答なし",
+    "bgd_session_closed": "終了",
+    "bgd_batch_btn": "データファイルでバッチを実行…",
+    "bgd_batch_stop_btn": "バッチを停止",
+    "bgd_batch_title": "バックグラウンドデスクトップのバッチ",
+    "bgd_batch_actions": "アクションファイル:",
+    "bgd_batch_rows": "データファイル:",
+    "bgd_batch_parallel": "同時に開くデスクトップ数:",
+    "bgd_batch_record": "記録ファイル:",
+    "bgd_batch_browse": "参照…",
+    "bgd_batch_only_failed": "この記録を続ける: まだ成功していない行だけを実行",
+    "bgd_batch_hint": (
+        "アクションは行ごとに専用のデスクトップで 1 回実行され、終わるとそのデスクトップは閉じられます。"
+        "行の値は ${row.列名}、デスクトップは ${session} で参照します。"),
+    "bgd_status_batch_started": "バッチを開始しました。",
+    "bgd_status_batch": "バッチ: {total} 行中 {done} 行が終了。",
+    "bgd_status_batch_passed": "バッチ: {total} 行すべて成功。",
+    "bgd_status_batch_failed": (
+        "バッチ: {total} 行中 {failed} 行が失敗。一覧に行番号 (0 から) と理由があります。記録: {record}"),
+    "bgd_status_batch_stopped": "バッチは {done} 行で停止しました。記録ファイルがあれば続きから実行できます。",
+    "bgd_status_batch_busy": "すでにバッチが実行中です。",
+    "bgd_status_batch_none": "実行中のバッチはありません。",
     "bgd_open_btn": "バックグラウンドデスクトップを開く",
     "bgd_close_btn": "バックグラウンドデスクトップを閉じる",
     "bgd_launch_btn": "プログラムを起動",
@@ -2288,7 +2317,8 @@ japanese_word_dict.update({
     "bgd_col_title": "タイトル",
     "bgd_col_pid": "PID",
     "bgd_col_size": "サイズ",
-    "bgd_status_closed": "バックグラウンドデスクトップは開いていません。「アクション」メニューから開いてください。",
+    "bgd_status_closed": (
+        "バックグラウンドデスクトップが選択されていません。上から選ぶか、アクションメニューから開いてください。"),
     "bgd_status_open": "バックグラウンドデスクトップ {name}: ウィンドウ {count} 個。",
     "bgd_status_blank": ("このウィンドウは隠しデスクトップでは自分で描画しないため、代わりにコントロールを一覧します。"
                          "画面外モードで開くと表示されます。"),

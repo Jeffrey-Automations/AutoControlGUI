@@ -38,6 +38,20 @@ def list_desktops() -> Dict[str, Any]:
     return _commands().ac_list()
 
 
+def glance(session: str, width: int = 240) -> List[MCPContent]:
+    """What a desktop is doing, as text, with a small picture of its front window when it could be looked at."""
+    result = _commands().ac_glance(session, width)
+    image = result.pop("png_base64")
+    facts = MCPContent.text_block(", ".join(f"{key}={value}" for key, value in result.items()))
+    return [facts] if image is None else [MCPContent.image_block(image), facts]
+
+
+def batch(actions: Any, rows: Any, max_parallel: int = 4, mode: str = "hidden",
+          record_path: Any = None, only_failed: bool = False) -> Dict[str, Any]:
+    """Run an action list for every row of a data list, each on a desktop of its own."""
+    return _commands().ac_batch(actions, rows, max_parallel, mode, record_path, only_failed)
+
+
 def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False,
            electron: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop."""
@@ -195,6 +209,37 @@ def background_desktop_tools() -> List[MCPTool]:
             name="ac_background_desktop_list",
             description="List the open background desktops and the programs launched on each.",
             input_schema=schema({}), handler=list_desktops, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_glance",
+            description=("A cheap look at a background desktop: whether it is ready, busy with a call or stuck (a "
+                         "program there does not answer), how many programs run and windows show, the front "
+                         "window's title, and a small picture of it (width: 16 to 1280 pixels, 240 by default). "
+                         "It never waits behind another call; a desktop that is not ready is reported without a "
+                         "picture. ac_background_desktop_capture gives the picture at full size."),
+            input_schema=schema({"session": _SESSION, "width": {"type": "integer", "minimum": 16, "maximum": 1280}},
+                                required=["session"]),
+            handler=glance, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_batch",
+            description=("Run one AC_* action list for every row of a data list, each row on a background desktop of "
+                         "its own, max_parallel at a time (1 to 8). The actions read ${row.column} and "
+                         "${row_number}, and pass ${session} to the AC_background_desktop_* commands; a row's "
+                         "desktop is closed after it with everything launched there. rows is a list of objects, a "
+                         "data source ({kind: csv|json|sqlite|excel|inline, ...}) or the path of a .csv, .json or "
+                         ".xlsx file. Returns {total, passed, failed, results: [{row, passed, seconds, error}]}; "
+                         "one failing row stops no other. record_path names a new file that keeps the outcomes; "
+                         "only_failed=true with that file runs again only the rows that have not passed."),
+            input_schema=schema({"actions": {"type": ["array", "string"],
+                                             "description": "An action list, or the path of an action file."},
+                                 "rows": {"type": ["array", "object", "string"],
+                                          "description": "A list of objects, a data source, or a file's path."},
+                                 "max_parallel": {"type": "integer", "minimum": 1, "maximum": 8},
+                                 "mode": {"type": "string", "enum": ["hidden", "offscreen"]},
+                                 "record_path": {"type": "string", "format": "path"},
+                                 "only_failed": {"type": "boolean"}}, required=["actions", "rows"]),
+            handler=batch, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_launch",

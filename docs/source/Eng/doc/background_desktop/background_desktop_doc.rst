@@ -711,6 +711,56 @@ Capturing is bounded by the machine, not by the number of sessions: measured
 with one 1000x700 window each, one session gave about 51 pictures a second and
 eight about 92 in total.
 
+``background_glance(session)`` says how one session is without waiting behind
+its other calls: ``status`` is ``ready``, ``busy`` or ``stuck`` (a program there
+does not answer), and for a ready one it adds the front window's title and a
+small picture of it.
+
+A batch over a data file
+------------------------
+
+``run_background_batch`` runs one action list for every row of a data list, each
+row on a hidden desktop of its own, a few at a time:
+
+.. code-block:: python
+
+    from je_auto_control import run_background_batch
+
+    fill_form = [
+        ["AC_background_desktop_launch", {"session": "${session}", "argv": ["editor.exe"]}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "Editor"}],
+        ["AC_background_desktop_type", {"session": "${session}", "text": "${row.name}"}],
+        ["AC_background_desktop_key", {"session": "${session}", "key": "ctrl+s"}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "saved"}],
+    ]
+    report = run_background_batch(fill_form, "people.csv", max_parallel=4, record_path="people.jsonl")
+    for entry in report.failures:
+        print(entry.row, entry.error)
+
+The actions read the row as ``${row.column}`` and ``${row_number}`` (counted from
+0) and name the row's desktop as ``${session}``. Both the actions and the rows
+may be given as a list or as a file: an action file, and a ``.csv``, ``.json`` or
+``.xlsx`` file; any data source of ``load_rows`` works too. Every row starts from
+the variables the caller had and keeps what it sets to itself. Its desktop is
+closed after it, with every program launched there. When as many desktops as may
+be open are taken, a row waits for a place, ten minutes at most.
+
+A row that fails stops no other; the report says which failed and why. Test in
+the actions what must be true (wait for a window, for the program's state), since
+a row passes when all its actions ran without an error.
+
+``record_path`` names a new file that keeps, line by line, when each row started
+and how it ended. Run the same rows again with ``only_failed=True`` and that file
+to leave out the rows that passed. The others are run: those that failed, those
+the batch never came to, and those that were running when it was stopped. What
+such a row had done by then is not known, so make the actions safe to repeat, or
+look first. The file holds no data of the rows, but an error's text may quote
+some. It is refused for rows that changed meanwhile.
+
+Measured with a small form that saves a name to a file: a hundred rows, four at a
+time, took 37 seconds. Three were made to fail, were listed with their reasons,
+and were the only ones the second run touched.
+
 Action files
 ------------
 
@@ -727,7 +777,7 @@ Action files
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
 ``_launch``, ``_wait``, ``_state``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``, ``_paste``,
-``_copy``, ``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
+``_copy``, ``_set_text``, ``_invoke``, ``_controls``, ``_glance`` and ``_batch``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
 
@@ -748,10 +798,10 @@ program publishes afterwards proves that the task is done.
 MCP
 ---
 
-The same sixteen operations are MCP tools named ``ac_background_desktop_*``.
+The same eighteen operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
 facts as text, with a hint when the picture is blank. Launching, clicking,
-typing, pressing keys, pasting, copying, setting text, invoking and closing are marked
+typing, pressing keys, pasting, copying, setting text, invoking, closing and running a batch are marked
 destructive, so a client that confirms such calls asks first.
 ``ac_background_regression`` runs a whole regression and returns its report and
 the run's last picture; it is marked destructive too.
@@ -759,8 +809,16 @@ the run's last picture; it is marked destructive too.
 GUI
 ---
 
-The **Background Desktop** tab (Automation Engines) holds one desktop, opened
-in the mode chosen in the tab. Its Actions menu opens and closes it, launches
+The **Background Desktop** tab (Automation Engines) shows every open desktop of
+this process with a small picture, whether it is ready, working or not answering,
+and how many programs run there, those of scripts and batches included. The
+pictures are taken in turn, about four a second in all, and only while the tab is
+on show; with eight desktops open, one of them hanging, the window stayed as
+quick as with none. Managed tasks keep their desktops in processes of their own,
+so those are not listed.
+
+The commands act on the desktop chosen there. The Actions menu opens another in
+the mode chosen in the tab, closes the chosen one, launches
 the command line typed in the tab (with the Chromium switches when that box is
 checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
 controls or the state its program publishes, types or pastes the text or presses the key typed in the tab,
@@ -768,4 +826,7 @@ puts what the program copies into the tab's text field, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a
 desktop of its own, then shows its verdict, the folder with the film and the
-report, and its last picture. Closing the tab closes its desktop.
+report, and its last picture. **Run a batch over a data file** asks for the action
+file, the data file, how many desktops at once and the record, and runs it while
+the tab stays in use; **Stop the batch** ends it. Closing the tab stops its batch
+and closes the desktops opened there.

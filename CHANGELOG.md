@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Run one action list for every row of a data file, each row on a background desktop of its own and a few at a time:
+  `run_background_batch`, `AC_background_desktop_batch`, `ac_background_desktop_batch`. A failing row stops no other,
+  and with a record file only the rows that have not passed are run again.
+- See how a background desktop is, with a small picture, without waiting behind its other calls: `background_glance`,
+  `AC_background_desktop_glance`, `ac_background_desktop_glance`. `AC_background_desktop_list` says `status` too.
+- The Background Desktop tab shows every open desktop, and its commands act on the chosen one. It held one before.
+- Opening a ninth background desktop in one process raises `BackgroundDesktopBusy`, a `BackgroundDesktopError`.
 - Paste into and copy from a program on a background desktop without losing what you copied: `background_paste`,
   `background_copy`, `AC_background_desktop_paste` and `_copy`, and the MCP tools of the same names. A clipboard that
   could not be put back whole raises `BackgroundDesktopClipboard`, and nothing is touched.

@@ -16,12 +16,18 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from je_auto_control.utils.background_desktop.desktop import (
     CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
 )
+from je_auto_control.utils.background_desktop._choose import choose_window
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
+from je_auto_control.utils.background_desktop.errors import (
+    BackgroundDesktopBusy, BackgroundDesktopError, BackgroundDesktopTimeout,
+)
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
 #: How many background desktops one process may keep open; :mod:`._slots` counts the whole machine's.
 MAX_SESSIONS = 8
+#: How wide a glance's picture may be asked for, and how wide it is unless asked.
+GLANCE_WIDTHS = (16, 1280)
+GLANCE_WIDTH = 240
 
 _sessions: Dict[str, BackgroundDesktop] = {}
 #: Sessions being opened, by ticket: the name asked for, if one was. They count towards the limit.
@@ -34,7 +40,7 @@ def _reserve(name: Optional[str]) -> int:
     """Take a place, and the name if one is asked for, before the desktop is made; the ticket holding them."""
     with _lock:
         if len(_sessions) + len(_opening) >= MAX_SESSIONS:
-            raise BackgroundDesktopError(f"{MAX_SESSIONS} background desktops are open already; close one first")
+            raise BackgroundDesktopBusy(f"{MAX_SESSIONS} background desktops are open already; close one first")
         if name is not None and (name in _sessions or name in _opening.values()):
             raise BackgroundDesktopError(f"background desktop {name!r} is open already")
         ticket = next(_tickets)
@@ -102,11 +108,57 @@ def close_all_background_desktops() -> int:
 
 
 def list_background_desktops() -> List[Dict[str, Any]]:
-    """The open background desktops and the programs launched on each."""
+    """The open background desktops, whether each is ready, busy or stuck, and the programs launched on it."""
     with _lock:
         desktops = list(_sessions.values())
-    return [{"session": desktop.name, "mode": desktop.mode, "processes": desktop.processes()}
+    return [{"session": desktop.name, "mode": desktop.mode, "status": desktop.status,
+             "processes": desktop.processes()}
             for desktop in desktops]
+
+
+def session_open(session: str) -> bool:
+    """Whether a background desktop of that name is open."""
+    with _lock:
+        return str(session) in _sessions
+
+
+def background_glance(session: str, width: int = GLANCE_WIDTH) -> Dict[str, Any]:
+    """What a background desktop is doing, with a small picture of its frontmost titled window; never waits long.
+
+    ``status`` is ``ready``, ``busy`` (a call is running there, and is not waited for) or ``stuck`` (a program there
+    holds a call that ran out of time, or its front window does not answer). ``png_base64`` is ``None`` unless the
+    desktop is ready and shows a window. The picture is at most ``width`` pixels wide and high.
+    """
+    lowest, highest = GLANCE_WIDTHS
+    if isinstance(width, bool) or not isinstance(width, int) or not lowest <= width <= highest:
+        raise BackgroundDesktopError(f"width is from {lowest} to {highest} pixels, not {width!r}")
+    desktop = _session(session)
+    seen: Dict[str, Any] = {
+        "session": desktop.name, "mode": desktop.mode, "status": desktop.status, "windows": None, "title": None,
+        "running": sum(1 for entry in desktop.processes() if entry["running"]), "blank": None, "png_base64": None}
+    if seen["status"] == "ready":
+        seen.update(_front_window(desktop, width))
+    return seen
+
+
+def _front_window(desktop: BackgroundDesktop, width: int) -> Dict[str, Any]:
+    """How many windows a session shows, and the title and picture of the front one."""
+    windows = desktop.windows()
+    if not windows:
+        return {"windows": 0}
+    front = choose_window(windows, None)
+    seen = {"windows": len(windows), "title": next(entry["title"] for entry in windows if entry["window"] == front)}
+    if not desktop.answers(front):                      # its picture would hold the desktop's thread up
+        return {**seen, "status": "stuck"}
+    capture = desktop.capture(front)
+    capture.image.thumbnail((width, width))
+    return {**seen, "blank": capture.blank, "png_base64": _png_base64(capture.image)}
+
+
+def _png_base64(image: Any) -> str:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def background_launch(session: str, argv: Sequence[Any], working_directory: Optional[str] = None,
@@ -162,9 +214,7 @@ def background_capture(session: str, window: Any = None, file_path: Optional[str
         capture.image.save(saved, format="PNG")
         result["file_path"] = saved
     if include_image:
-        buffer = io.BytesIO()
-        capture.image.save(buffer, format="PNG")
-        result["png_base64"] = base64.b64encode(buffer.getvalue()).decode("ascii")
+        result["png_base64"] = _png_base64(capture.image)
     return result
 
 

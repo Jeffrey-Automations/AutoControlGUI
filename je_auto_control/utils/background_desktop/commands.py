@@ -1,16 +1,28 @@
 """The ``AC_background_desktop_*`` executor commands: JSON arguments in, JSON-friendly results out."""
+import json
 from typing import Any, Callable, Dict, List, Optional
 
 from je_auto_control.utils.background_desktop import sessions
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.desktop import CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.executor.flags import as_bool
 
 
 def _argv(argv: Any) -> List[str]:
     if isinstance(argv, str):
         raise BackgroundDesktopError("argv is a list of strings, not one command line")
     return [str(part) for part in argv or []]
+
+
+def _parsed(value: Any, name: str) -> Any:
+    """A list or object the visual builder hands over as JSON text; anything else as it is."""
+    if not isinstance(value, str) or value.lstrip()[:1] not in ("[", "{"):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError as error:
+        raise BackgroundDesktopError(f"{name} is not valid JSON: {error}") from error
 
 
 def ac_open(name: Optional[str] = None, mode: str = "hidden", wake_display: Any = False) -> Dict[str, Any]:
@@ -27,6 +39,19 @@ def ac_close(session: str) -> Dict[str, Any]:
 def ac_list() -> Dict[str, Any]:
     """``AC_background_desktop_list``: the open background desktops."""
     return {"desktops": sessions.list_background_desktops()}
+
+
+def ac_glance(session: str, width: Any = sessions.GLANCE_WIDTH) -> Dict[str, Any]:
+    """``AC_background_desktop_glance``: what a desktop is doing, with a small picture; never waits its turn."""
+    return sessions.background_glance(session, int(width))
+
+
+def ac_batch(actions: Any, rows: Any, max_parallel: Any = 4, mode: str = "hidden",
+             record_path: Optional[str] = None, only_failed: Any = False) -> Dict[str, Any]:
+    """``AC_background_desktop_batch``: run ``actions`` for every row, each on a desktop of its own."""
+    from je_auto_control.utils.background_desktop.batch import run_background_batch
+    return run_background_batch(_parsed(actions, "actions"), _parsed(rows, "rows"), int(max_parallel), str(mode),
+                                record_path or None, as_bool(only_failed)).to_dict()
 
 
 def ac_launch(session: str, argv: Any, working_directory: Optional[str] = None,
@@ -110,6 +135,8 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_open": ac_open,
         "AC_background_desktop_close": ac_close,
         "AC_background_desktop_list": ac_list,
+        "AC_background_desktop_glance": ac_glance,
+        "AC_background_desktop_batch": ac_batch,
         "AC_background_desktop_launch": ac_launch,
         "AC_background_desktop_windows": ac_windows,
         "AC_background_desktop_wait": ac_wait,

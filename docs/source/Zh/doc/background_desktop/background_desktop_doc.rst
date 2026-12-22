@@ -476,6 +476,43 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 擷取速度受限於整台電腦，而不是 session 數量：每個 session 一個 1000x700 的視窗時，量到一個 session 每秒約
 51 張，八個合計約 92 張。
 
+``background_glance(session)`` 回報一個 session 目前的情況，不會排在它的其他呼叫後面等： ``status`` 是 ``ready``、
+``busy`` 或 ``stuck``\ （那裡有程式沒有回應）；就緒時另外附上最前面視窗的標題和一張小圖。
+
+對資料檔執行批次
+----------------
+
+``run_background_batch`` 對資料的每一列各執行一次動作清單，每列各用一個自己的隱藏桌面，同時只開幾個：
+
+.. code-block:: python
+
+    from je_auto_control import run_background_batch
+
+    fill_form = [
+        ["AC_background_desktop_launch", {"session": "${session}", "argv": ["editor.exe"]}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "Editor"}],
+        ["AC_background_desktop_type", {"session": "${session}", "text": "${row.name}"}],
+        ["AC_background_desktop_key", {"session": "${session}", "key": "ctrl+s"}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "saved"}],
+    ]
+    report = run_background_batch(fill_form, "people.csv", max_parallel=4, record_path="people.jsonl")
+    for entry in report.failures:
+        print(entry.row, entry.error)
+
+動作用 ``${row.欄位}`` 與 ``${row_number}``\ （從 0 起算）讀取該列資料，用 ``${session}`` 指定該列的桌面。
+動作與資料都可以給清單或檔案：動作檔，以及 ``.csv``、 ``.json`` 或 ``.xlsx`` 檔； ``load_rows`` 支援的資料來源也都能用。
+每一列從呼叫端當時的變數開始，自己設定的變數只留在自己這一列。做完就關閉它的桌面，並結束在那裡啟動的程式。
+可開的桌面都被占用時，該列會等空位，最多十分鐘。
+
+一列失敗不會停下其他列，報告會列出哪幾列失敗與原因。所有動作都沒有錯誤就算通過，所以必須成立的事要在動作裡檢查
+（等某個視窗出現、等程式的狀態）。
+
+``record_path`` 指定一個新檔案，逐行記下每列何時開始、結果如何。用同一份資料、同一個檔案再加上 ``only_failed=True``
+執行，就會略過已通過的列，只做其餘的：失敗的、還沒輪到的，以及停止時正在執行的。最後這種做到哪裡並不知道，
+所以動作要能安全地重做，或先檢查過。檔案不含各列的資料，但錯誤訊息可能會引用到。資料改過之後，這份檔案會被拒絕。
+
+用一個把名字存成檔案的小表單實測：一百列、同時四個，37 秒做完。故意弄壞的三列都列出了原因，第二次執行也只動到那三列。
+
 動作檔
 ------
 
@@ -491,7 +528,8 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
     ]
 
 指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_state``、``_windows``、
-``_capture``、``_click``、``_type``、``_key``、``_paste``、``_copy``、``_set_text``、``_invoke`` 與 ``_controls``。
+``_capture``、``_click``、``_type``、``_key``、``_paste``、``_copy``、``_set_text``、``_invoke``、``_controls``、
+``_glance`` 與 ``_batch``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
 
 受管任務
@@ -507,15 +545,20 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 MCP
 ---
 
-同樣的十六個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+同樣的十八個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
-啟動、點擊、輸入、按鍵、貼上、複製、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+啟動、點擊、輸入、按鍵、貼上、複製、設定文字、觸發、關閉與執行批次都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 ``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
 
 GUI
 ---
 
-**背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
+**背景桌面**\ 分頁（自動化引擎）列出這個行程開啟的所有桌面，包括腳本與批次開的：各有一張小圖、目前是就緒、操作中還是
+沒有回應，以及有幾個程式在執行。小圖輪流更新，合計每秒約四張，分頁沒有顯示時就不更新；開著八個桌面、其中一個卡死時，
+視窗仍和沒開桌面時一樣順。受管任務的桌面在它們自己的行程裡，所以不會列出。
+
+指令作用在選取的那個桌面。「操作」選單可以用分頁中選的模式再開一個桌面、關閉選取的桌面、
 啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）並等它的第一個視窗、重新整理視窗清單、擷取選取的視窗、
 讀取控制項或程式公開的狀態、輸入或貼上分頁中的文字、按下分頁中的按鍵、把程式複製的文字放進分頁的文字欄，以及對清單中選取的控制項設定文字或觸發它。
-點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。
+點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。「對資料檔執行批次」會詢問動作檔、資料檔、同時開幾個桌面與紀錄檔，
+執行期間分頁照常可用；「停止批次」可以中途結束。關閉分頁會停止它的批次，並關閉在這個分頁開啟的桌面。

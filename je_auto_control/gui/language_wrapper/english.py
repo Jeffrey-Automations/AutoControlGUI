@@ -2276,6 +2276,36 @@ english_word_dict.update({
     # Background Desktop tab
     "tab_background_desktop": "Background Desktop",
     "tab_background_desktop_subtitle": "Run an application on a hidden desktop and test it, your screen untouched.",
+    "bgd_sessions_title": "Open background desktops",
+    "bgd_sessions_hint": (
+        "Choose a desktop to work with it. Desktops that scripts and batches in this window opened are "
+        "listed too; managed tasks keep theirs to themselves."),
+    "bgd_session_text": "{title}\n{status}, {running} running",
+    "bgd_session_ready": "ready",
+    "bgd_session_busy": "working",
+    "bgd_session_stuck": "not answering",
+    "bgd_session_closed": "closed",
+    "bgd_batch_btn": "Run a batch over a data file…",
+    "bgd_batch_stop_btn": "Stop the batch",
+    "bgd_batch_title": "Batch on background desktops",
+    "bgd_batch_actions": "Action file:",
+    "bgd_batch_rows": "Data file:",
+    "bgd_batch_parallel": "Desktops at once:",
+    "bgd_batch_record": "Record file:",
+    "bgd_batch_browse": "Browse…",
+    "bgd_batch_only_failed": "Go on with this record: run only the rows that have not passed",
+    "bgd_batch_hint": (
+        "The actions run once for every row, each on a desktop of its own that is closed afterwards. They "
+        "read the row as ${row.column} and name the desktop as ${session}."),
+    "bgd_status_batch_started": "The batch has started.",
+    "bgd_status_batch": "Batch: {done} of {total} rows done.",
+    "bgd_status_batch_passed": "Batch: all {total} rows passed.",
+    "bgd_status_batch_failed": (
+        "Batch: {failed} of {total} rows failed. The list says which (counted from 0) and why. Record: "
+        "{record}"),
+    "bgd_status_batch_stopped": "The batch was stopped after {done} rows. With its record it can be gone on with.",
+    "bgd_status_batch_busy": "A batch is running already.",
+    "bgd_status_batch_none": "No batch is running.",
     "bgd_open_btn": "Open background desktop",
     "bgd_close_btn": "Close background desktop",
     "bgd_launch_btn": "Launch program",
@@ -2295,7 +2325,7 @@ english_word_dict.update({
     "bgd_col_title": "Title",
     "bgd_col_pid": "PID",
     "bgd_col_size": "Size",
-    "bgd_status_closed": "No background desktop is open. Open one from the Actions menu.",
+    "bgd_status_closed": "No background desktop is chosen. Choose one above, or open one from the Actions menu.",
     "bgd_status_open": "Background desktop {name}: {count} window(s).",
     "bgd_status_blank": ("This window does not draw itself on a hidden desktop; "
                          "its controls are listed instead. Open the desktop in off-screen mode to see it."),
