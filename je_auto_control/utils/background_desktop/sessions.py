@@ -14,7 +14,7 @@ import threading
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from je_auto_control.utils.background_desktop.desktop import (
-    DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
+    CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop,
 )
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
@@ -184,6 +184,18 @@ def background_press_key(session: str, window: Any, key: str) -> Dict[str, Any]:
     return _session(session).press_key(window, key)
 
 
+def background_paste(session: str, window: Any, text: str, key: str = "ctrl+v",
+                     timeout: float = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+    """Paste text into a window's focused control by ``key``, and give the user their own clipboard back."""
+    return _session(session).paste_text(window, text, key, timeout)
+
+
+def background_copy(session: str, window: Any = None, key: str = "ctrl+c",
+                    timeout: float = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+    """The ``text`` a program copies when ``key`` is pressed; the user is given their own clipboard back."""
+    return _session(session).copy_text(window, key, timeout)
+
+
 def background_set_text(session: str, window: Any, x: int, y: int, text: str) -> Dict[str, Any]:
     """Set the text of the control at (x, y) of a window's picture, through UI Automation."""
     return _session(session).set_text(window, x, y, text)
@@ -204,7 +216,8 @@ atexit.register(close_all_background_desktops)
 
 __all__ = [
     "BackgroundDesktopError", "BackgroundDesktopTimeout", "MAX_SESSIONS", "background_capture", "background_click",
-    "background_controls", "background_invoke", "background_launch", "background_press_key", "background_set_text",
+    "background_controls", "background_copy", "background_invoke", "background_launch", "background_paste",
+    "background_press_key", "background_set_text",
     "background_type", "background_wait", "background_windows", "close_all_background_desktops",
     "close_background_desktop", "list_background_desktops", "open_background_desktop",
 ]

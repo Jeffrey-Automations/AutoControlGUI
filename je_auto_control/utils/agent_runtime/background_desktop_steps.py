@@ -41,6 +41,7 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 _SENDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "AC_background_desktop_type": (frozenset({"text"}), frozenset({"window"})),
     "AC_background_desktop_key": (frozenset({"key"}), frozenset({"window"})),
+    "AC_background_desktop_paste": (frozenset({"text"}), frozenset({"window", "key", "timeout"})),
     "AC_background_desktop_click": (frozenset({"x", "y"}), frozenset({"window", "button", "double"})),
     "AC_background_desktop_set_text": (frozenset({"x", "y", "text"}), frozenset({"window"})),
     "AC_background_desktop_invoke": (frozenset({"x", "y"}), frozenset({"window"})),

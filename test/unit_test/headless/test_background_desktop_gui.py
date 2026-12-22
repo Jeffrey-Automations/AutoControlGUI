@@ -47,6 +47,9 @@ def fake_sessions(monkeypatch):
                         calls.append(("launch", argv, chromium, electron)) or {"pid": 5})
     monkeypatch.setattr(sessions, "background_set_text",
                         lambda session, window, x, y, text: calls.append(("set_text", x, y, text)) or {})
+    monkeypatch.setattr(sessions, "background_paste",
+                        lambda session, window, text: calls.append(("paste", window, text)) or {"pasted": len(text)})
+    monkeypatch.setattr(sessions, "background_copy", lambda session, window: {"text": "from the program"})
     monkeypatch.setattr(sessions, "background_wait", lambda session: calls.append(("wait", session)) or {})
     monkeypatch.setattr(sessions, "background_windows", lambda session: windows)
     monkeypatch.setattr(sessions, "background_capture",
@@ -92,6 +95,13 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         tab._text.setText("new text")
         _act(tab, "bgd_set_text_btn")()
         assert _pump(qapp, lambda: ("set_text", 10, 10, "new text") in fake_sessions)
+        _pump(qapp, lambda: not tab._op.busy)
+        _act(tab, "bgd_paste_btn")()
+        assert _pump(qapp, lambda: ("paste", 77, "new text") in fake_sessions)
+        _pump(qapp, lambda: not tab._op.busy)
+        _act(tab, "bgd_copy_btn")()
+        assert _pump(qapp, lambda: tab._text.text() == "from the program")
+        assert "16" in tab._status.text()
         _pump(qapp, lambda: not tab._op.busy)
         tab._picture.clicked_at.emit(12, 8)
         assert _pump(qapp, lambda: ("click", 77, 12, 8) in fake_sessions)

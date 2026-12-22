@@ -334,6 +334,18 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                     fields=_background_session(FieldSpec("key", FieldType.STRING, placeholder="enter | ctrl+s"),
                                                _background_window()),
                     description="Press one named key or chord in the window's focused control."),
+        CommandSpec("AC_background_desktop_paste", _BACKGROUND_DESKTOP, "Paste into Background Window",
+                    fields=_background_session(
+                        FieldSpec("text", FieldType.STRING), _background_window(),
+                        FieldSpec("key", FieldType.STRING, optional=True, default="ctrl+v"),
+                        FieldSpec("timeout", FieldType.FLOAT, optional=True, default=5.0, min_value=0.0)),
+                    description="Paste text into the window's focused control; your own clipboard is put back."),
+        CommandSpec("AC_background_desktop_copy", _BACKGROUND_DESKTOP, "Copy from Background Window",
+                    fields=_background_session(
+                        _background_window(),
+                        FieldSpec("key", FieldType.STRING, optional=True, default="ctrl+c"),
+                        FieldSpec("timeout", FieldType.FLOAT, optional=True, default=5.0, min_value=0.0)),
+                    description="The text the window's program copies; your own clipboard is put back."),
         CommandSpec("AC_background_desktop_set_text", _BACKGROUND_DESKTOP, "Set Text in Background Window",
                     fields=_background_session(FieldSpec("x", FieldType.INT), FieldSpec("y", FieldType.INT),
                                                FieldSpec("text", FieldType.STRING), _background_window()),

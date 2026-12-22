@@ -157,6 +157,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             ("bgd_capture_btn", self._capture), ("bgd_controls_btn", self._read_controls),
             ("bgd_state_btn", self._read_state),
             ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key),
+            ("bgd_paste_btn", self._paste), ("bgd_copy_btn", self._copy),
             ("bgd_set_text_btn", self._set_text_selected), ("bgd_invoke_btn", self._invoke_selected),
             ("bgd_regression_btn", self._regression), ("bgd_close_btn", self._close),
         ]
@@ -309,6 +310,22 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         if session is not None and key:
             self._run(functools.partial(sessions.background_press_key, session, self._selected_window(), key),
                       self._after_input)
+
+    def _paste(self) -> None:
+        session, text = self._needs_session(), self._text.text()
+        if session is not None and text:
+            self._run(functools.partial(sessions.background_paste, session, self._selected_window(), text),
+                      self._after_input)
+
+    def _copy(self) -> None:
+        session = self._needs_session()
+        if session is not None:
+            self._run(functools.partial(sessions.background_copy, session, self._selected_window()), self._copied)
+
+    def _copied(self, result: Dict[str, Any]) -> None:
+        """Show what the program copied where it can be used again: the tab's text field."""
+        self._text.setText(result["text"])
+        self._status_text.show("bgd_status_copied", count=len(result["text"]))
 
     def _after_input(self, _result: object) -> None:
         self._capture()

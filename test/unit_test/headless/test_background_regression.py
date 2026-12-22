@@ -64,6 +64,14 @@ class _Desktop:
         self.calls.append(("key", window, key))
         return {"key": key}
 
+    def paste_text(self, window, text, key="ctrl+v", timeout=5.0):
+        self.calls.append(("paste", window, text, key, timeout))
+        return {"pasted": len(text)}
+
+    def copy_text(self, window, key="ctrl+c", timeout=5.0):
+        self.calls.append(("copy", window, key, timeout))
+        return {"text": self.typed}
+
     def click(self, window, x, y, button="left", double=False):
         self.calls.append(("click", window, x, y, button, double))
         return {}
@@ -196,6 +204,14 @@ def test_the_agent_reaches_only_its_own_desktops_window_tools():
     with pytest.raises(BackgroundDesktopError, match="not a window of the program"):
         tools("AC_background_desktop_click", {"x": 1, "y": 1, "window": 9})
     assert "AC_background_desktop_launch" not in AGENT_TOOLS
+
+
+def test_a_paste_and_a_copy_go_where_the_keys_go():
+    desktop = _Desktop()
+    tools = _tools(desktop)
+    assert tools("AC_background_desktop_paste", {"text": "hi", "timeout": 2}) == {"pasted": 2}
+    assert tools("AC_background_desktop_copy", {"window": 7, "key": "ctrl+insert"}) == {"text": ""}
+    assert desktop.calls == [("paste", 7, "hi", "ctrl+v", 2.0), ("copy", 7, "ctrl+insert", 5.0)]
 
 
 # --- the film ----------------------------------------------------------------

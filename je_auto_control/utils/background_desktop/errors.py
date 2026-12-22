@@ -12,3 +12,7 @@ class BackgroundDesktopBusy(BackgroundDesktopError):
 
 class BackgroundDesktopTimeout(BackgroundDesktopError, TimeoutError):
     """A call on a background desktop, or a wait for one of its windows, ran out of time."""
+
+
+class BackgroundDesktopClipboard(BackgroundDesktopError):
+    """The clipboard, which the user shares, could not be used and given back whole; it was left as it was."""

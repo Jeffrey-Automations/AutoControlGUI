@@ -31,7 +31,7 @@ from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop, _chord_parts, _checked_name, _clean_argv,
     _clean_directory, _named_profile,
 )
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 if sys.platform != "linux":
@@ -44,6 +44,8 @@ _START_WAIT_S = 10.0
 _END_WAIT_S = 3.0
 #: How long a raised window is given to draw itself again before its picture is taken.
 _RAISE_SETTLE_S = 0.1
+#: How often a program told to copy is looked at.
+_COPY_POLL_S = 0.05
 _COOKIE_BYTES = 16
 #: Settings that keep a program on X11 (and accessible) whatever desktop the user runs.
 _X11_ENVIRONMENT = {"XDG_SESSION_TYPE": "x11", "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb",
@@ -372,6 +374,28 @@ class XvfbDesktop(BackgroundDesktop):
             self._focus(hwnd)
             return {"window": hwnd, "key": key, "modifiers": self._keyboard.press(name, modifiers)}
         return self._thread.call(pressed)
+
+    def _take_turn(self, window: Any, key: str, command: str, timeout: float, *text: str) -> Dict[str, Any]:
+        """Paste or copy: the display has a clipboard of its own, which nobody has to be given back."""
+        from je_auto_control.utils.clipboard.clipboard import _linux_cmd, _linux_get, _linux_set
+        if _linux_cmd() is None:
+            raise BackgroundDesktopError(f"to {command} on a background desktop, install xclip or xsel")
+        hwnd, environment = self._resolve(window), self._environment()
+        if text:
+            _linux_set(text[0], environment)
+            self.press_key(hwnd, key)
+            return {"window": hwnd, "key": key, "pasted": len(text[0]), "read_by": "unknown",
+                    "clipboard": "the desktop's own"}
+        before = _linux_get(environment)
+        _linux_set("", environment)                     # so that whatever is there next is what the program copied
+        self.press_key(hwnd, key)
+        deadline = time.monotonic() + timeout
+        while not (copied := _linux_get(environment)):
+            if time.monotonic() >= deadline:
+                _linux_set(before, environment)
+                raise BackgroundDesktopTimeout(f"the program copied no text within {timeout:g} s of being told to")
+            time.sleep(_COPY_POLL_S)
+        return {"window": hwnd, "key": key, "text": copied, "clipboard": "the desktop's own"}
 
     # --- closing -----------------------------------------------------------
 

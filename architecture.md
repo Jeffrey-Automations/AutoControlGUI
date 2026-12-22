@@ -908,6 +908,7 @@ AgentRuntime → target_factory → NativeBackgroundDesktopTarget (host: a lock 
   --state → BackgroundStateTarget: observe = the program's state page as a sequence-checked SemanticSnapshot;
   a step is sent once, only at the state the task saw, then read back; the later state proves `semantic` completion
 utils/background_desktop/_slots counts open desktops across processes (lock files the system frees);
+_clipboard_turn lends the one clipboard all desktops share to one session at a time and gives the user theirs back;
 _guardian ends an Xvfb session's processes when its owner is killed (Windows: the job object does)
 ```
 

@@ -157,14 +157,17 @@ class ChromiumRoutes:
         return {"window": top, "via": "devtools", "characters": len(text)}
 
     def press_key(self, top: int, name: str, virtual_key: int, modifiers: Sequence[str],
-                  held: Sequence[int]) -> Dict[str, Any]:
-        """A key or chord through DevTools in a browser's page, else by posted key messages."""
+                  held: Sequence[int], command: Optional[str] = None) -> Dict[str, Any]:
+        """A key or chord through DevTools in a browser's page, else by posted key messages.
+
+        ``command`` is what the chord does to a page's text (``paste``, ``copy``).
+        """
         route = self.route(top)
         if route is None:
             return _windows.press_key(top, virtual_key, held)
         check_wanted()
         bits = sum(MODIFIER_BITS[modifier] for modifier in set(modifiers))
-        route.devtools.key(route.session, name, virtual_key, bits)
+        route.devtools.key(route.session, name, virtual_key, bits, [command] if command else None)
         return {"window": top, "via": "devtools", "virtual_key": virtual_key, "modifiers": sorted(set(modifiers))}
 
     def act(self, top: int, origin: Tuple[int, int], point: Tuple[int, int], text: Optional[str]) -> Dict[str, Any]:

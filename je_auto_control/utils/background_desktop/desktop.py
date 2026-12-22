@@ -40,6 +40,8 @@ _NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 #: Default bounds of a control read: how deep, and how many controls.
 DEFAULT_MAX_DEPTH = 8
 DEFAULT_MAX_NODES = 400
+#: How long a program has to paste or copy once it is told to.
+CLIPBOARD_WAIT_S = 5.0
 #: ``hidden``: a desktop of its own (the user's desktop is never touched; GPU windows capture blank).
 #: ``offscreen``: the user's desktop, windows parked past the screens' edge (GPU windows capture).
 MODES = ("hidden", "offscreen")
@@ -158,6 +160,8 @@ class BackgroundDesktop:
         self._closed = self._woke_display = False
         from je_auto_control.utils.background_desktop._states import ProgramStates
         self._states = ProgramStates(self._runs_here)
+        from je_auto_control.utils.background_desktop._clipboard import ClipboardWatch
+        self._clipboard: Any = ClipboardWatch(self._in_job)
         self._handle = self._parker = None
         self._slot = require_slot()
         try:
@@ -499,20 +503,52 @@ class BackgroundDesktop:
 
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
-        return self._thread.call(self._chromium.click, self._resolve(window), int(x), int(y), str(button),
-                                 bool(double))
+        return self._clipboard.note(self._thread.call(self._chromium.click, self._resolve(window), int(x), int(y),
+                                                      str(button), bool(double)))
 
     def type_text(self, window: Any, text: str) -> Dict[str, Any]:
         """Type text into the control that has the window's keyboard focus."""
-        return self._thread.call(self._chromium.type_text, self._resolve(window), str(text))
+        return self._clipboard.note(self._thread.call(self._chromium.type_text, self._resolve(window), str(text)))
 
     def press_key(self, window: Any, key: str) -> Dict[str, Any]:
         """Press one named key (``enter``, ``tab``, ``f5``, ``left`` …) or chord (``ctrl+s``, ``alt+f4``,
-        ``ctrl+shift+tab``) in the window's focused control."""
+        ``ctrl+shift+tab``) in the window's focused control.
+
+        A program that copies by it replaces what the user copied, and the result then says
+        ``clipboard_replaced``: :meth:`copy_text` and :meth:`paste_text` leave the user theirs.
+        """
+        return self._clipboard.note({**self._press(self._resolve(window), key), "key": key})
+
+    def _press(self, hwnd: int, key: str, command: Optional[str] = None) -> Any:
         names, last = _chord_parts(key)
         held, virtual_key = _chord(key)
-        return {**self._thread.call(self._chromium.press_key, self._resolve(window), last, virtual_key, names, held),
-                "key": key}
+        return self._thread.call(self._chromium.press_key, hwnd, last, virtual_key, names, held, command)
+
+    def paste_text(self, window: Any, text: str, key: str = "ctrl+v",
+                   timeout: float = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+        """Paste text into the window's focused control, and give the user their own clipboard back.
+
+        For programs that take no typed or set text. ``key`` is what makes the program paste. One session
+        on the machine does this at a time; see :mod:`._clipboard_turn` for what the user keeps.
+        """
+        return self._take_turn(window, key, "paste", timeout, str(text))
+
+    def copy_text(self, window: Any, key: str = "ctrl+c", timeout: float = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+        """The text the program copies when ``key`` is pressed, with the user given their own clipboard back."""
+        return self._take_turn(window, key, "copy", timeout)
+
+    def _take_turn(self, window: Any, key: str, command: str, timeout: float, *text: str) -> Dict[str, Any]:
+        from je_auto_control.utils.background_desktop import _windows
+        from je_auto_control.utils.background_desktop._clipboard_turn import ClipboardTurns
+        hwnd = self._resolve(window)
+        _chord(key)                                     # an unknown key is refused before anything is touched
+        if not self._thread.call(_windows.answers, hwnd):
+            raise BackgroundDesktopError(f"window {hwnd} is not answering, so it was not told to {command}")
+        turn = getattr(ClipboardTurns(self._in_job), command)
+        done = turn(*text, lambda: self._press(hwnd, key, command),
+                    lambda: self._thread.call(_windows.answers, hwnd), float(timeout))
+        self._clipboard.seen()
+        return {"window": hwnd, "key": key, **done}
 
     def set_text(self, window: Any, x: int, y: int, text: str) -> Dict[str, Any]:
         """Set the text of the control at (``x``, ``y``) of the window's picture, through UI Automation.
@@ -534,7 +570,7 @@ class BackgroundDesktop:
         from je_auto_control.utils.background_desktop import _windows
         hwnd = self._resolve(window)
         origin = self._thread.call(_windows.window_origin, hwnd)
-        return self._thread.call(self._chromium.act, hwnd, origin, (int(x), int(y)), text)
+        return self._clipboard.note(self._thread.call(self._chromium.act, hwnd, origin, (int(x), int(y)), text))
 
     def controls(self, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,
                  max_nodes: int = DEFAULT_MAX_NODES) -> List[Dict[str, Any]]:

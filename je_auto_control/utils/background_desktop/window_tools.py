@@ -1,7 +1,7 @@
 """The window tools an agent or a managed task is given, bound to one background desktop and its program.
 
 Whoever drives a program through these never reaches the user's desktop, nor any other session: the tools
-look, read the controls, click, type, press keys, set text, invoke and wait, every one on the desktop they
+look, read the controls, click, type, press keys, paste, copy, set text, invoke and wait, every one on the desktop they
 were made for whatever ``session`` a call names, and aimed at the program's windows as one picture (see
 :mod:`.program_view`): a point goes to the window shown there, keys to an open dialog or else the main
 window. A window that is named must be one of the program's. Opening desktops, launching programs and every
@@ -10,7 +10,7 @@ other executor command are refused.
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
-from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
+from je_auto_control.utils.background_desktop.desktop import CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.background_desktop.program_view import ProgramView, rect_of
 
@@ -19,6 +19,7 @@ WINDOW_TOOLS: Tuple[str, ...] = (
     "AC_background_desktop_windows", "AC_background_desktop_capture", "AC_background_desktop_controls",
     "AC_background_desktop_click", "AC_background_desktop_type", "AC_background_desktop_key",
     "AC_background_desktop_set_text", "AC_background_desktop_invoke",
+    "AC_background_desktop_paste", "AC_background_desktop_copy",
 )
 #: The command that waits for a window or a control's text.
 WAIT_TOOL = "AC_background_desktop_wait"
@@ -42,6 +43,8 @@ class BackgroundTools:
             "AC_background_desktop_key": self._key,
             "AC_background_desktop_set_text": self._set_text,
             "AC_background_desktop_invoke": self._invoke,
+            "AC_background_desktop_paste": self._paste,
+            "AC_background_desktop_copy": self._copy,
             WAIT_TOOL: self._wait,
         }
 
@@ -96,6 +99,15 @@ class BackgroundTools:
     def _key(self, key: str, window: Any = None) -> Any:
         named = self._named(window)
         return self._desktop.press_key(self._view.keyboard() if named is None else named, str(key))
+
+    def _paste(self, text: str, window: Any = None, key: str = "ctrl+v", timeout: Any = CLIPBOARD_WAIT_S) -> Any:
+        named = self._named(window)
+        return self._desktop.paste_text(self._view.keyboard() if named is None else named, str(text), str(key),
+                                        float(timeout))
+
+    def _copy(self, window: Any = None, key: str = "ctrl+c", timeout: Any = CLIPBOARD_WAIT_S) -> Any:
+        named = self._named(window)
+        return self._desktop.copy_text(self._view.keyboard() if named is None else named, str(key), float(timeout))
 
     def _set_text(self, x: Any, y: Any, text: str, window: Any = None) -> Any:
         return self._at(self._desktop.set_text, window, x, y, str(text))

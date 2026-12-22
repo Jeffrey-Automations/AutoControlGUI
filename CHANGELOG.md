@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Paste into and copy from a program on a background desktop without losing what you copied: `background_paste`,
+  `background_copy`, `AC_background_desktop_paste` and `_copy`, and the MCP tools of the same names. A clipboard that
+  could not be put back whole raises `BackgroundDesktopClipboard`, and nothing is touched.
+- Background desktops: the result of an action says `clipboard_replaced` when the program copied by itself and so
+  replaced what you had copied.
+- Managed tasks on a background desktop work without `comtypes` on Windows; their helper process ended at the first
+  observation. Reading or invoking a control where UI Automation is missing or does not answer raises
+  `BackgroundDesktopError`, which was an `ImportError` or a COM error.
 - Managed tasks can run named steps in a program that publishes its state: `state` and `steps` in a
   `background_desktop` profile, and the tool `AC_background_desktop_step`. A step is sent only at the state the task
   saw, and the state the program publishes afterwards completes the task.

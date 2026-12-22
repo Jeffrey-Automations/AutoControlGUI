@@ -135,7 +135,7 @@ A task on such a profile opens a hidden desktop ([Windows, or Linux with Xvfb](s
 ```
 
 - **Settings:** `program` (an argument list whose first entry is an absolute path; a task cannot change it), and optionally `working_directory`, `window` (text of the main window's title), `start_seconds` (20 by default, at most 300, and never past the task's `action_seconds`), `chromium` or `electron`. The desktop is always `hidden`; `offscreen` is not available to managed tasks.
-- **Tools:** `AC_background_desktop_windows`, `_capture`, `_controls`, `_click`, `_type`, `_key`, `_set_text`, `_invoke` and `_wait`, without `session`: they reach this program's windows and nothing else.
+- **Tools:** `AC_background_desktop_windows`, `_capture`, `_controls`, `_click`, `_type`, `_key`, `_paste`, `_copy`, `_set_text`, `_invoke` and `_wait`, without `session`: they reach this program's windows and nothing else. `_paste` and `_copy` give your own clipboard back; `ctrl+c` sent with `_key` does not.
 - **Observations** hold the program's windows and controls in the pixels of its picture. Text inside fields is left out; grant `AC_background_desktop_controls` to a task that needs it. With `options.vision` they carry a picture, redacted like every other.
 - **Completion** is proven by files, results and artifacts as for any task: the controls and the picture have no revision and prove nothing by themselves.
 - **A program that says how it is** can be driven by named steps instead, and its state proves completion: see the next section.
@@ -176,7 +176,7 @@ A program you can change can publish its state with `publish_state` ([how](sourc
 A task then acts with `{"tool": "AC_background_desktop_step", "arguments": {"step": "write", "inputs": {"line": "hello"}}}` and is complete on `{"kind": "semantic", "tool": "AC_background_desktop_step", "fields": {"saved": true, "text": "hello"}}`.
 
 - **`state`** names the schema and version the program publishes and the fields a task may read. A program that publishes another schema or version, or lacks one of those fields, is not driven.
-- **A step** needs the state in `when` (optional), sends the window tools in `do` (`_type`, `_key`, `_click`, `_set_text`, `_invoke`, `_wait`; at most 16) and waits up to `timeout` seconds for the state in `until`. `{"input": "name"}` stands for text the task gives; every input a step names must be used.
+- **A step** needs the state in `when` (optional), sends the window tools in `do` (`_type`, `_key`, `_paste`, `_click`, `_set_text`, `_invoke`, `_wait`; at most 16) and waits up to `timeout` seconds for the state in `until`. `{"input": "name"}` stands for text the task gives; every input a step names must be used.
 - **Nothing is sent** when the state changed since the task saw it, when `when` does not hold, or when `until` already holds: then no answer could show whether the program handled the step.
 - **A step that was sent and not answered** is an unknown effect. It is never sent again; a person looks at it.
 - **Only a state published after the step** proves completion, and only by the same process. What the program said before it proves nothing.

@@ -591,7 +591,7 @@ The session functions keep a desktop open between calls, named by its
 ``session``: ``open_background_desktop(name=None, mode="hidden")``,
 ``background_launch``, ``background_wait``, ``background_state``, ``background_windows``, ``background_capture``,
 ``background_click``, ``background_type``, ``background_press_key``,
-``background_set_text``, ``background_invoke``, ``background_controls``,
+``background_paste``, ``background_copy``, ``background_set_text``, ``background_invoke``, ``background_controls``,
 ``list_background_desktops`` and ``close_background_desktop``. A desktop still
 open when the interpreter ends is closed then.
 
@@ -657,6 +657,39 @@ exactly those values, type included, and raises ``BackgroundDesktopTimeout`` aft
   tokens: any program of the same user can read the page.
 * The page is a file in a temporary folder only that user can open. Closing the session deletes it.
 
+Pasting and copying
+-------------------
+
+Windows has one clipboard for all desktops, so a program that copies on a hidden desktop replaces what you copied.
+Text rarely needs it: ``background_set_text`` and ``background_type`` use no clipboard. For a program that only takes
+a paste, or whose text can only be copied, two calls borrow the clipboard and give yours back:
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_paste", {"session": "notes-test", "text": "line one\nline two"}],
+      ["AC_background_desktop_copy", {"session": "notes-test"}]
+    ]
+
+``background_paste`` (``AC_background_desktop_paste``, ``BackgroundDesktop.paste_text``) presses ``ctrl+v``, or the
+``key`` it is given. ``background_copy`` (``AC_background_desktop_copy``, ``BackgroundDesktop.copy_text``) presses
+``ctrl+c`` and returns the ``text`` the program copied.
+
+* One session on the computer has its turn at a time; the others wait. A turn takes about a third of a second, or a
+  second longer with a program that does not say it is the one reading (``read_by`` is then ``unknown``).
+* Your copy comes back when the program has read the text, not after a guessed delay. If you paste during a turn you
+  get the text meant for the program.
+* What you copy during a turn stays on the clipboard, and the result says ``newer copy kept``.
+* Text, HTML, pictures, copied files and other formats that are plain data come back, up to 256 MB. Where something
+  could not be put back (a program's private handles, files offered without a path), the call raises
+  ``BackgroundDesktopClipboard`` before touching anything. ``not_restored`` names formats their program did not hand
+  over. Cells you *cut* in Excel become a copy, since only Excel knows they were cut.
+* A program that pastes or copies nothing within ``timeout`` seconds (5 unless given) raises
+  ``BackgroundDesktopTimeout``.
+* ``ctrl+c`` sent as a key, or a program that copies by itself, still replaces your copy. The result of the action then
+  says ``clipboard_replaced``.
+* On Linux each session has a clipboard of its own, and these calls need ``xclip`` or ``xsel``.
+
 Several desktops at once
 ------------------------
 
@@ -693,8 +726,8 @@ Action files
     ]
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
-``_launch``, ``_wait``, ``_state``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
-``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
+``_launch``, ``_wait``, ``_state``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``, ``_paste``,
+``_copy``, ``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
 
@@ -715,10 +748,10 @@ program publishes afterwards proves that the task is done.
 MCP
 ---
 
-The same fourteen operations are MCP tools named ``ac_background_desktop_*``.
+The same sixteen operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
 facts as text, with a hint when the picture is blank. Launching, clicking,
-typing, pressing keys, setting text, invoking and closing are marked
+typing, pressing keys, pasting, copying, setting text, invoking and closing are marked
 destructive, so a client that confirms such calls asks first.
 ``ac_background_regression`` runs a whole regression and returns its report and
 the run's last picture; it is marked destructive too.
@@ -730,7 +763,8 @@ The **Background Desktop** tab (Automation Engines) holds one desktop, opened
 in the mode chosen in the tab. Its Actions menu opens and closes it, launches
 the command line typed in the tab (with the Chromium switches when that box is
 checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
-controls or the state its program publishes, types the text or presses the key typed in the tab, and sets the text
+controls or the state its program publishes, types or pastes the text or presses the key typed in the tab,
+puts what the program copies into the tab's text field, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a
 desktop of its own, then shows its verdict, the folder with the film and the

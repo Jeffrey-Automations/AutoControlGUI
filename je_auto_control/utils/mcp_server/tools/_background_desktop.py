@@ -14,6 +14,10 @@ _WINDOW = {"type": ["integer", "string"],
                           "or omitted for the frontmost titled window."}
 
 
+_CLIPBOARD_TIMEOUT = {"type": "number", "minimum": 0, "maximum": 60,
+                      "description": "Seconds the program has to do it; 5 unless given."}
+
+
 def _commands() -> Any:
     from je_auto_control.utils.background_desktop import commands
     return commands
@@ -101,6 +105,16 @@ def type_text(session: str, text: str, window: Any = None) -> Dict[str, Any]:
 def press_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
     """Press one named key in a window's focused control."""
     return _commands().ac_key(session, key, window)
+
+
+def paste(session: str, text: str, window: Any = None, key: str = "ctrl+v", timeout: float = 5.0) -> Dict[str, Any]:
+    """Paste text into a background desktop's window; the user's own clipboard is given back."""
+    return _commands().ac_paste(session, text, window, key, timeout)
+
+
+def copy(session: str, window: Any = None, key: str = "ctrl+c", timeout: float = 5.0) -> Dict[str, Any]:
+    """The text a background desktop's window copies; the user's own clipboard is given back."""
+    return _commands().ac_copy(session, window, key, timeout)
 
 
 def set_text(session: str, x: int, y: int, text: str, window: Any = None) -> Dict[str, Any]:
@@ -267,6 +281,30 @@ def background_desktop_tools() -> List[MCPTool]:
             input_schema=schema({"session": _SESSION, "key": {"type": "string"}, "window": _WINDOW},
                                 required=["session", "key"]),
             handler=press_key, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_paste",
+            description=("Paste text into the focused control of a background desktop's window, for a program that "
+                         "takes no typed or set text. The user's own clipboard is put back once the program has "
+                         "read the text, or the call is refused, touching nothing, when it could not be."),
+            input_schema=schema({"session": _SESSION, "text": {"type": "string"}, "window": _WINDOW,
+                                 "key": {"type": "string", "description": "What makes the program paste; "
+                                                                          "ctrl+v unless given."},
+                                 "timeout": _CLIPBOARD_TIMEOUT},
+                                required=["session", "text"]),
+            handler=paste, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_copy",
+            description=("Press the copy key in a background desktop's window and return the text its program "
+                         "copied. The user's own clipboard is put back afterwards; ctrl+c sent through "
+                         "ac_background_desktop_key replaces it instead."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW,
+                                 "key": {"type": "string", "description": "What makes the program copy; "
+                                                                          "ctrl+c unless given."},
+                                 "timeout": _CLIPBOARD_TIMEOUT},
+                                required=["session"]),
+            handler=copy, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_set_text",

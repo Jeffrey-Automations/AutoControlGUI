@@ -58,6 +58,8 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261223-02 | 2026-12-23 | Programs on background desktops paste and copy without taking the user's clipboard | #done #background-desktop #clipboard #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261223-01 | 2026-12-23 | Managed tasks on a background desktop no longer need comtypes | #done #background-desktop #agent-runtime #windows #ci | [2026-12-b](2026-12-b.md) |
 | U-20261222-27 | 2026-12-22 | Review the original page of a real Chromium, also with a helper made of released packages | #done #agent #browser #webrunner #test #acceptance | [2026-12-b](2026-12-b.md) |
 | U-20261222-26 | 2026-12-22 | Managed tasks read a program's state, run one named step and read it back | #done #background-desktop #agent-runtime #windows #linux | [2026-12-b](2026-12-b.md) |
 | U-20261222-25 | 2026-12-22 | A program on a background desktop can publish its own state | #done #background-desktop #process-memory #windows #linux | [2026-12-b](2026-12-b.md) |

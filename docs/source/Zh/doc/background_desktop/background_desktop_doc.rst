@@ -373,7 +373,7 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
 session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
 ``open_background_desktop(name=None, mode="hidden")``、``background_launch``、``background_wait``、``background_state``、
 ``background_windows``、``background_capture``、``background_click``、``background_type``、
-``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
+``background_press_key``、``background_paste``、``background_copy``、``background_set_text``、``background_invoke``、``background_controls``、
 ``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
 
 ``window`` 參數可以是視窗清單中的 handle、標題包含的文字，或省略以選最前面有標題的視窗。
@@ -432,6 +432,35 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
   同一位使用者的其他程式讀得到這塊記憶體。
 * 狀態頁是暫存資料夾裡的檔案，只有該使用者能開啟，關閉 session 時會刪除。
 
+貼上與複製
+----------
+
+Windows 的所有桌面共用一個剪貼簿，所以隱藏桌面上的程式一複製，就會蓋掉你複製的內容。輸入文字通常用不到剪貼簿：
+``background_set_text`` 與 ``background_type`` 都不經過它。只能用貼上輸入的程式，或只能用複製取出文字的程式，
+可以用下面兩個呼叫，用完會把你的剪貼簿還原：
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_paste", {"session": "notes-test", "text": "line one\nline two"}],
+      ["AC_background_desktop_copy", {"session": "notes-test"}]
+    ]
+
+``background_paste``\ （``AC_background_desktop_paste``、``BackgroundDesktop.paste_text``）按下 ``ctrl+v``，
+或 ``key`` 指定的按鍵。``background_copy``\ （``AC_background_desktop_copy``、``BackgroundDesktop.copy_text``）
+按下 ``ctrl+c``，回傳程式複製的 ``text``。
+
+* 整台電腦同一時間只有一個 session 使用剪貼簿，其他的會等。一次約三分之一秒；讀取剪貼簿時沒有表明身分的程式
+  （``read_by`` 為 ``unknown``）會多花一秒。
+* 確定程式讀完文字才還原你的內容，不是猜一段時間。你如果剛好在這段時間貼上，會貼到給程式的那段文字。
+* 你在這段時間複製的新內容會留在剪貼簿上，結果會註明 ``newer copy kept``。
+* 文字、HTML、圖片、複製的檔案等純資料格式都會還原，上限 256 MB。有內容無法還原時（程式私有的 handle、
+  沒有路徑的檔案），會在更動剪貼簿之前就引發 ``BackgroundDesktopClipboard``。原程式沒有交出資料的格式會列在
+  ``not_restored``。在 Excel「剪下」的儲存格會變成「複製」，因為只有 Excel 知道那是剪下。
+* 程式在 ``timeout`` 秒（預設 5 秒）內沒有貼上或複製，會引發 ``BackgroundDesktopTimeout``。
+* 用按鍵指令送 ``ctrl+c``，或程式自行複製，仍然會蓋掉你的內容；那次操作的結果會註明 ``clipboard_replaced``。
+* 在 Linux 上每個 session 有自己的剪貼簿，這兩個呼叫需要 ``xclip`` 或 ``xsel``。
+
 同時使用多個桌面
 ----------------
 
@@ -462,7 +491,7 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
     ]
 
 指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_state``、``_windows``、
-``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
+``_capture``、``_click``、``_type``、``_key``、``_paste``、``_copy``、``_set_text``、``_invoke`` 與 ``_controls``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
 
 受管任務
@@ -478,9 +507,9 @@ session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout
 MCP
 ---
 
-同樣的十四個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+同樣的十六個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
-啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+啟動、點擊、輸入、按鍵、貼上、複製、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 ``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
 
 GUI
@@ -488,5 +517,5 @@ GUI
 
 **背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
 啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）並等它的第一個視窗、重新整理視窗清單、擷取選取的視窗、
-讀取控制項或程式公開的狀態、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
+讀取控制項或程式公開的狀態、輸入或貼上分頁中的文字、按下分頁中的按鍵、把程式複製的文字放進分頁的文字欄，以及對清單中選取的控制項設定文字或觸發它。
 點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。

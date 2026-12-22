@@ -15,7 +15,7 @@ How to let an AI agent, another program or another computer use AutoControl.
 
 ## Connect an AI agent
 
-`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 838 tools for looking at the screen,
+`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 840 tools for looking at the screen,
 finding things, clicking, typing and running flows. Claude Desktop, Claude Code, Codex and other MCP clients start it
 themselves:
 

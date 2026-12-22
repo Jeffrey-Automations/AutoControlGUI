@@ -755,6 +755,9 @@ def AC_background_desktop_controls(
 ) -> Dict[str, Any]:
     """``AC_background_desktop_controls``: a window's controls through UI Automation."""
 
+def AC_background_desktop_copy(session: str, window: Any = ..., key: str = ..., timeout: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_copy``: the text a window's program copies; the user keeps their clipboard."""
+
 def AC_background_desktop_invoke(session: str, x: Any, y: Any, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_invoke``: press, flip or choose the control at (x, y) through UI Automation."""
 
@@ -775,6 +778,15 @@ def AC_background_desktop_list() -> Dict[str, Any]:
 
 def AC_background_desktop_open(name: str | None = ..., mode: str = ..., wake_display: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_open``: open a background desktop (``hidden`` or ``offscreen``); returns its"""
+
+def AC_background_desktop_paste(
+    session: str,
+    text: str,
+    window: Any = ...,
+    key: str = ...,
+    timeout: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_paste``: paste text into a window's focused control; the user keeps their clipboard."""
 
 def AC_background_desktop_set_text(session: str, x: Any, y: Any, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""

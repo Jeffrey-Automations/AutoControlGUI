@@ -3,7 +3,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from je_auto_control.utils.background_desktop import sessions
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S
-from je_auto_control.utils.background_desktop.desktop import DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
+from je_auto_control.utils.background_desktop.desktop import CLIPBOARD_WAIT_S, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 
@@ -77,6 +77,17 @@ def ac_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
     return sessions.background_press_key(session, window, str(key))
 
 
+def ac_paste(session: str, text: str, window: Any = None, key: str = "ctrl+v",
+             timeout: Any = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+    """``AC_background_desktop_paste``: paste text into a window's focused control; the user keeps their clipboard."""
+    return sessions.background_paste(session, window, str(text), str(key), float(timeout))
+
+
+def ac_copy(session: str, window: Any = None, key: str = "ctrl+c", timeout: Any = CLIPBOARD_WAIT_S) -> Dict[str, Any]:
+    """``AC_background_desktop_copy``: the text a window's program copies; the user keeps their clipboard."""
+    return sessions.background_copy(session, window, str(key), float(timeout))
+
+
 def ac_set_text(session: str, x: Any, y: Any, text: str, window: Any = None) -> Dict[str, Any]:
     """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""
     return sessions.background_set_text(session, window, int(x), int(y), str(text))
@@ -107,6 +118,8 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_click": ac_click,
         "AC_background_desktop_type": ac_type,
         "AC_background_desktop_key": ac_key,
+        "AC_background_desktop_paste": ac_paste,
+        "AC_background_desktop_copy": ac_copy,
         "AC_background_desktop_controls": ac_controls,
         "AC_background_desktop_set_text": ac_set_text,
         "AC_background_desktop_invoke": ac_invoke,
