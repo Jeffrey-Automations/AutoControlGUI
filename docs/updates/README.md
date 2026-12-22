@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261222-20 | 2026-12-22 | What several background desktops at once can and cannot do today | #snapshot #background-desktop #process-memory #agent #windows | [2026-12-b](2026-12-b.md) |
 | U-20261222-19 | 2026-12-22 | Current Claude models work with computer use, the locator and the planner | #done #agent #vision #computer-use #cost #fix | [2026-12](2026-12.md) |
 | U-20261222-18 | 2026-12-22 | Servers: calls of clients that hung up, batches, large bodies, broken files, and the language server | #done #mcp #rest #lsp #fix | [2026-12](2026-12.md) |
 | U-20261222-17 | 2026-12-22 | Names a run looks up, commands its helpers know, and work that ends when told to | #done #executor #scheduler #triggers #script-builder #fix | [2026-12](2026-12.md) |
@@ -902,6 +903,9 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
+| [2026-12-b.md](2026-12-b.md) | 2026-12 | 1 |
+| [2026-12.md](2026-12.md) | 2026-12 | 44 |
+| [2026-11-c.md](2026-11-c.md) | 2026-11 | 114 |
 | [2026-11-b.md](2026-11-b.md) | 2026-11 | 21 |
 | [2026-11.md](2026-11.md) | 2026-11 | 43 |
 | [2026-10-f.md](2026-10-f.md) | 2026-10 | 5 |
