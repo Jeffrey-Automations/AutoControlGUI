@@ -833,17 +833,3 @@ fixture 的受管 profile／helper 及有時限的靜態診斷已接合；可信
 `utils/executor/action_executor.py`、`gui/script_builder/command_schema.py`、
 `je_auto_control/__init__.py`、`je_auto_control/_export_bindings.py`（產生的公開名稱來源查表）與
 `gui/language_wrapper/{english,japanese,traditional_chinese,simplified_chinese}.py` 語系字串表。
-
-## Windows arm64：`[webrtc]` extra 還缺一個 wheel
-
-`TODO` — `cryptography` 51.0.0 起有 `win_arm64` wheel，標記已移除（U-20261222-02）；只剩 `aiortc` 的傳遞相依 `google-crc32c`
-（1.9.1 仍無 `win_arm64` wheel，2026-12-22 核對）。`platform-smoke.yml` 的 `windows-11-arm` 那格現在會實際安裝 `.[webrtc]`
-並核對 CRC32C 結果；待首次執行確認能否由原始碼安裝，再決定刪除本節或列為不支援。
-
-重驗指令（不需要 arm64 機器）：
-
-```bash
-pip install --dry-run --no-deps --only-binary=:all: --platform win_arm64 --python-version 3.12 --target /tmp/probe google-crc32c
-```
-
-`pip --platform` 只影響 wheel 相容性標籤，**不會換掉 marker 的評估環境**，所以本機 `--dry-run` 驗不到標記的效果。

@@ -59,8 +59,8 @@ jobs:
         shell: bash
         run: python test/verify/crypto_verify.py
       # aiortc needs google-crc32c, the one package of the [webrtc] extra with
-      # no win_arm64 wheel. Its sdist falls back to pure Python, so whether the
-      # extra installs there is measured rather than assumed.
+      # no win_arm64 wheel. Its sdist falls back to pure Python, so the
+      # extra does install there; this holds it to that, and to a right checksum.
       - name: Install the webrtc extra (Windows arm64)
         if: matrix.os == 'windows-11-arm'
         shell: bash

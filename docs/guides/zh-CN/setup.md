@@ -63,7 +63,7 @@ OCR、VLM 与 LLM 后端（`pytesseract`、`easyocr`、`paddleocr`、`anthropic`
 
 ### Windows ARM64
 
-Windows ARM64 安装的必需依赖与 x64 相同：鼠标、键盘、屏幕尺寸、图像匹配、窗口管理、UIA、动作执行器、MCP / REST / TCP 服务器、桌面 GUI，以及加密相关能力（密钥库、动作文件加密、Ed25519 签名、ACME/TLS 与加密录屏）。
+Windows ARM64 安装的必需依赖与 x64 相同：鼠标、键盘、屏幕尺寸、图像匹配、窗口管理、UIA、动作执行器、MCP / REST / TCP 服务器、桌面 GUI，以及加密相关能力（密钥库、动作文件加密、Ed25519 签名、ACME/TLS 与加密录屏）。 `webrtc` 附加组件也能安装，只是其中的 CRC32C 以纯 Python 执行，速度较慢。
 
 所需的 wheel 是 `opencv-python` 5.1.0.95+ 与 `cryptography` 51.0.0+，`pip` 会自动选用。
 

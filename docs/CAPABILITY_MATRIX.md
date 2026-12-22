@@ -60,7 +60,7 @@ This matrix records the **stability tier** and **verification level** of every m
 
 ### ARM64 (`ubuntu-22.04-arm`, `macos-15`, `windows-11-arm`)
 - Linux ARM64 and Apple Silicon macOS pass the smoke matrix.
-- On **Windows ARM64**, `opencv-python >= 5.1.0.95` and `cryptography >= 51.0.0` ship `win_arm64` wheels, so image matching and the vault/encryption/signing features install like on x64; the smoke matrix runs both.
+- On **Windows ARM64**, `opencv-python >= 5.1.0.95` and `cryptography >= 51.0.0` ship `win_arm64` wheels, so image matching and the vault/encryption/signing features install like on x64; the smoke matrix runs both. The `webrtc` extra installs as well, with a pure-Python CRC32C.
 
 ---
 

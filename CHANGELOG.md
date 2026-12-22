@@ -21,6 +21,7 @@
   a `win_arm64` wheel, so the environment marker is gone and the secret vault, action-file
   encryption, Ed25519 signing, ACME/TLS and encrypted recording work there. The errors raised when
   `cryptography` is absent no longer blame Windows ARM64. `uv.lock` moves to `cryptography` 51.0.1.
+  The `[webrtc]` extra installs there too (checked on Python 3.14), with a slower pure-Python CRC32C.
 
 - The `gui` extra and the development and CI pins are a single `PySide6==6.12.1` again, on every
   Python version. Python 3.11 had been kept on 6.11.2 because its CI squares aborted at exit under
