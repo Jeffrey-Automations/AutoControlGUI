@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- MCP over HTTP, revision 2026-07-28: closing the connection cancels the running `tools/call`. Earlier revisions
+  still need `notifications/cancelled`.
+- The MCP server answers JSON-RPC batches.
+- The REST and MCP servers answer a body over the limit with 413 instead of 400, and accept chunked bodies. The
+  REST server answers `HEAD`.
+- A client whose request is refused while it is still sending gets the answer instead of a reset connection, from
+  the REST, MCP and webhook servers.
+- Loading an action file with broken JSON says where the mistake is; it used to say "Cannot find JSON file".
+- Language server: problems are marked on the action they are about, `textDocument/hover` answers `null` when there
+  is nothing to show, and `exit` without `shutdown` ends with code 1.
 - `AC_if_var` and the other commands that take a variable's name read dotted paths (`row.email`). A name no
   variable has is still compared as null, and the log says so.
 - `${...}` can hold any variable's name, with letters of any script or spaces. A name made of letters, digits,

@@ -20,7 +20,8 @@ from urllib.parse import urlparse
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.http_headers import (
-    LocalThreadingHTTPServer, bearer_challenge, log_safe, parse_content_length, wire_json_text,
+    LocalThreadingHTTPServer, RequestBodyError, bearer_challenge, declares_body, drop_unread_body, log_safe,
+    read_request_body, wire_json_text,
 )
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.logging.secret_scope import secret_log_scope
@@ -129,6 +130,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
     # for as long as its (capped) body lasts. The body is read only after
     # the auth gate, so that client has to hold a valid token.
     timeout = 30.0
+    _body_read = False
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002  # pylint: disable=redefined-builtin  # reason: stdlib BaseHTTPRequestHandler override
         autocontrol_logger.info("rest-api %s - %s",
@@ -163,6 +165,14 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
             return
         self._dispatch("GET", _GET_ROUTES, body=None)
 
+    def do_HEAD(self) -> None:  # noqa: N802  # reason: stdlib API
+        """GET without its body, which is how monitors probe; it was answered 501."""
+        self.do_GET()
+
+    def _write_body(self, body: bytes) -> None:
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def _serve_dashboard(self, path: str) -> None:
         if path == _PATH_DASHBOARD:
             asset = "index.html"
@@ -178,7 +188,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         # body is one of the files shipped in dashboard/, read once into _dashboard_assets();
         # the request only picks a name from that table, so it cannot choose the content.
-        self.wfile.write(body)  # NOSONAR pythonsecurity:S5131  # reason: packaged static asset, see above
+        self._write_body(body)  # NOSONAR pythonsecurity:S5131  # reason: packaged static asset, see above
         self._metrics().record_request("GET", _PATH_DASHBOARD, status)
 
     def _serve_metrics(self) -> None:
@@ -198,7 +208,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
         self._metrics().record_request("GET", _PATH_METRICS, 200)
 
     def do_POST(self) -> None:  # noqa: N802  # reason: stdlib API
@@ -207,6 +217,8 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         # answered its bad ones 400 -- never 401 or 429, and never counted
         # against the rate limit or the lockout.
         self._dispatch("POST", _POST_ROUTES, body=_BODY_PENDING)
+        if not self._body_read and declares_body(self.headers):
+            drop_unread_body(self.connection, _MAX_BODY_BYTES * 4)
 
     @secret_log_scope()
     def _dispatch(self, method: str, routes: Dict[str, HandlerFn],
@@ -214,7 +226,6 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         handler = routes.get(parsed.path)
         if handler is None:
-            self._drain_unread_body(body)
             self._answer_unrouted(parsed.path)
             return
         client_ip = self.client_address[0] if self.client_address else "?"
@@ -264,7 +275,6 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         if result.verdict != "ok":
             if result.verdict == "unauthorized":
                 self._metrics().record_failed_auth()
-            self._drain_unread_body(body)
             self._reject(result.verdict)
             if audit_refusal:
                 self._audit(method, path, client_ip, result.verdict)
@@ -274,7 +284,6 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
             return False, None
         needed = capability_for_route(method, path)
         if result.context is not None and not result.context.allows(needed):
-            self._drain_unread_body(body)
             self._forbid(method, path, client_ip, result.context, needed)
             return False, None
         return True, result.context
@@ -413,32 +422,14 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "unauthorized"}, status=401,
                             headers={"WWW-Authenticate": challenge})
 
-    def _drain_unread_body(self, body: Any) -> None:
-        """Discard a body nobody will read before answering, up to a cap.
-
-        Closing a Windows socket with unread bytes sends RST, and the client
-        then sees a reset instead of the 401 / 404 it was sent.
-        """
-        if body is not _BODY_PENDING:
-            return
-        remaining = min(max(parse_content_length(self.headers), 0), _MAX_BODY_BYTES * 4)
-        while remaining > 0:
-            chunk = self.rfile.read(min(remaining, 65536))
-            if not chunk:
-                break
-            remaining -= len(chunk)
-
     def _read_json_body(self) -> Any:
-        length = parse_content_length(self.headers)
         transfer = urlparse(self.path).path in {'/agent/transfer', _PATH_TRANSFER_PEER}
-        limit = 1024 * 1024 if transfer else _MAX_BODY_BYTES
-        if transfer and length > limit:
-            self._send_json({'error': 'transfer body exceeds 1MiB'}, status=413, headers={'Connection': 'close'})
+        try:
+            raw = read_request_body(self.headers, self.rfile, 1024 * 1024 if transfer else _MAX_BODY_BYTES)
+        except RequestBodyError as error:
+            self._send_json({"error": str(error)}, status=error.status)
             return _BODY_ERROR_SENT
-        if length <= 0 or length > limit:
-            self._send_json({"error": "invalid Content-Length"}, status=400)
-            return _BODY_ERROR_SENT
-        raw = self.rfile.read(length)
+        self._body_read = True
         try:
             return json.loads(raw.decode("utf-8"))
         # RecursionError: a body nested a few thousand levels deep escaped
@@ -468,7 +459,7 @@ class _RestRequestHandler(BaseHTTPRequestHandler):
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
         return status
 
 

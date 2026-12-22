@@ -361,6 +361,28 @@ class MCPServer(ToolCallMixin, StatelessDispatchMixin, SubscriptionMixin, Client
 
     def handle_line(self, line: str) -> Optional[str]:
         """Process one JSON-RPC line; return the response line or ``None``."""
+        batch = _parse_batch(line)
+        return self._handle_message(line) if batch is None else self._handle_batch(batch)
+
+    def _handle_batch(self, batch: List[Any]) -> Optional[str]:
+        """Answer a JSON-RPC batch, which revision 2025-03-26 requires a server to take.
+
+        In order and on this thread: the answers are one array.
+        """
+        if not batch:
+            return _error_response(None, -32600, "Invalid Request: the batch is empty")
+        if any(isinstance(item, dict) and item.get("method") == "initialize" for item in batch):
+            return _error_response(None, -32600, "Invalid Request: 'initialize' cannot be part of a batch")
+        concurrent, self._local.concurrent_tools = getattr(self._local, "concurrent_tools", None), False
+        try:
+            replies = [self._handle_message(json.dumps(item)) for item in batch]
+        finally:
+            self._local.concurrent_tools = concurrent
+        answered = [reply for reply in replies if reply is not None]
+        return f"[{','.join(answered)}]" if answered else None
+
+    def _handle_message(self, line: str) -> Optional[str]:
+        """Process one JSON-RPC message that is not a batch."""
         message, refusal = _parse_request(line)
         if message is None:
             return refusal
@@ -508,10 +530,13 @@ class MCPServer(ToolCallMixin, StatelessDispatchMixin, SubscriptionMixin, Client
 
     def _cancel_active_call(self, params: Dict[str, Any]) -> None:
         """Mark the matching active tool call as cancelled, if any."""
-        request_id = params.get("requestId")
+        self.cancel_call(self._connection_id, params.get("requestId"))
+
+    def cancel_call(self, connection_id: Any, request_id: Any) -> bool:
+        """Cancel a peer's running call or subscription; whether a call was found."""
         if request_id is None or not _is_hashable(request_id):
-            return
-        call_key = (self._connection_id, request_id)
+            return False
+        call_key = (connection_id, request_id)
         self._end_listener(call_key, graceful=False)
         with self._calls_lock:
             ctx = self._active_calls.get(call_key)
@@ -520,6 +545,7 @@ class MCPServer(ToolCallMixin, StatelessDispatchMixin, SubscriptionMixin, Client
             autocontrol_logger.info(
                 "MCP cancel signalled for call %r", request_id,
             )
+        return ctx is not None
 
     def _run_method(self, msg_id: Any, method: Optional[str],
                     params: Dict[str, Any]) -> Any:
@@ -624,6 +650,16 @@ class MCPServer(ToolCallMixin, StatelessDispatchMixin, SubscriptionMixin, Client
         if payload is None:
             raise _MCPError(-32602, f"Unknown prompt: {name}")
         return payload
+
+
+def _parse_batch(line: str) -> Optional[List[Any]]:
+    """The messages of a JSON-RPC batch; ``None`` for anything else, broken JSON included."""
+    if not line.lstrip().startswith("["):
+        return None
+    try:
+        return list(json.loads(line))
+    except (ValueError, RecursionError):
+        return None
 
 
 def _parse_request(line: str) -> "tuple[Optional[Dict[str, Any]], Optional[str]]":

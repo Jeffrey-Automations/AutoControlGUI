@@ -114,7 +114,8 @@ Tool annotations, validation & cancellation
 * Every ``tools/call`` runs as a stoppable run (``mcp-…``). ``notifications/cancelled`` (answered
   with ``-32800``) or ``ac_stop_execution`` halts action lists between steps, wakes polling/gesture
   sleeps, terminates ``ac_shell`` process trees, closes active HTTP sockets, and stops waiting on
-  slow image/OCR/VLM/accessibility calls.
+  slow image/OCR/VLM/accessibility calls. Over HTTP with revision 2026-07-28, closing the connection
+  cancels the call.
 
 Resources, Prompts & Sampling
 =============================

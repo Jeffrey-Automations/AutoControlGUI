@@ -327,6 +327,7 @@ class TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     request_queue_size = LISTEN_BACKLOG
     socket_auth: Optional[SocketAuth] = None
     token_path: Optional[Path] = None
+    _closing = threading.Lock()
 
     @property
     def is_closed(self) -> bool:
@@ -339,11 +340,18 @@ class TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         return self.socket_auth.token if self.socket_auth is not None else None
 
     def server_close(self) -> None:
-        """Release the port, then remove the token file if it is still this server's."""
-        super().server_close()
-        path, self.token_path = self.token_path, None
-        if path is not None and self.token is not None:
-            remove_token_file(path, self.token)
+        """Remove the token file if it is still this server's, then release the port.
+
+        In this order: ``start-server`` ends its process once :attr:`is_closed`,
+        and the file stayed behind when the port was released first.
+        """
+        with self._closing:
+            path, self.token_path = self.token_path, None
+            try:
+                if path is not None and self.token is not None:
+                    remove_token_file(path, self.token)
+            finally:
+                super().server_close()
 
 
 def _publish_token(auth: SocketAuth, token_path: Optional[Path], port: int) -> Optional[Path]:

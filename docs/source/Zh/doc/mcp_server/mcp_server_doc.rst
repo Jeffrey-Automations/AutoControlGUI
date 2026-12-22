@@ -107,7 +107,7 @@ AutoControl 內建零額外依賴的 **Model Context Protocol（MCP）** 伺服�
 * 參數不符 Schema 或執行例外皆回傳 ``isError: true`` 供模型自我修正；未知工具或無效 JSON-RPC 則回傳協定錯誤（ ``-32602`` ／ ``-32600`` ）。
 * 每次 ``tools/call`` 皆以可停止執行（ ``mcp-…`` ）運作：收到 ``notifications/cancelled`` （回傳 ``-32800`` ）或
   ``ac_stop_execution`` 時，會中斷後續動作清單、喚醒輪詢與手勢停頓、終止 ``ac_shell`` 行程樹、關閉進行中的 HTTP socket，
-  並停止等待耗時的影像／OCR／VLM／無障礙樹查詢。
+  並停止等待耗時的影像／OCR／VLM／無障礙樹查詢。以 HTTP 使用 2026-07-28 版協定時，關閉連線就會取消該次呼叫。
 
 資源、提示範本與取樣
 ====================

@@ -54,6 +54,7 @@ record_not_found_action_error_message: str = "test_record action not found"
 cant_execute_action_error_message: str = "Cannot execute action"
 cant_generate_json_report_error_message: str = "Cannot generate JSON report"
 cant_find_json_error_message: str = "Cannot find JSON file"
+cant_read_json_error_message: str = "Cannot read JSON file"
 cant_save_json_error_message: str = "Cannot save JSON file"
 action_is_null_error_message: str = "JSON action is null"
 

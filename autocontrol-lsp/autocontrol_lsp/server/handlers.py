@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 from typing import Any, Dict, List, Optional
 
+from autocontrol_lsp import __version__
 from autocontrol_lsp.server.action_files import ActionFileFilter
 from autocontrol_lsp.server.commands import (
     discover_actions, get_action_doc, known_action_names,
@@ -34,7 +35,7 @@ def handle_initialize(_params: Dict[str, Any]) -> Dict[str, Any]:
         },
         "serverInfo": {
             "name": "autocontrol-lsp",
-            "version": "0.2.0",
+            "version": __version__,
         },
     }
 
@@ -57,11 +58,11 @@ def handle_completion(_params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_hover(params: Dict[str, Any],
-                  store: Optional[DocumentStore] = None) -> Dict[str, Any]:
-    """Resolve the word at the cursor and show its docstring."""
+                  store: Optional[DocumentStore] = None) -> Optional[Dict[str, Any]]:
+    """Resolve the word at the cursor and show its docstring; ``None`` when it is no command."""
     word = _word_from_params(params, store)
     if not word:
-        return {}
+        return None
     doc = get_action_doc(word)
     if doc:
         return {"contents": {"kind": _MARKUP_PLAINTEXT, "value": doc}}
@@ -72,7 +73,7 @@ def handle_hover(params: Dict[str, Any],
                 "value": f"{word} (no docstring available)",
             },
         }
-    return {}
+    return None
 
 
 def handle_signature_help(params: Dict[str, Any],

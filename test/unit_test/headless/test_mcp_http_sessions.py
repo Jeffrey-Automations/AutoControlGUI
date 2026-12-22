@@ -9,6 +9,7 @@ connections are all in play at once.
 import http.client
 import json
 import logging
+import socket
 import threading
 
 import pytest
@@ -469,58 +470,35 @@ def test_an_sse_post_can_carry_its_own_confirmation(live_server):
     assert ran == []
 
 
-class _RecordingReader:
-    """Stands in for a handler's ``rfile``, remembering every read."""
-
-    def __init__(self, chunks=b""):
-        self.reads = []
-        self._buffer = chunks
-
-    def read(self, size):
-        self.reads.append(size)
-        chunk, self._buffer = self._buffer[:size], self._buffer[size:]
-        return chunk
-
-
-class _VanishedReader:
-    """An ``rfile`` whose peer is already gone."""
-
-    def read(self, _size):
-        raise ConnectionAbortedError(10053, "connection aborted")
-
-
-def _bare_handler(*, consumed, reader, length="10"):
-    """A handler instance with no socket, for the body-drain logic alone."""
+def _bare_handler(connection, *, consumed):
+    """A handler instance without a request, for the body-drain logic alone."""
     handler = _MCPHttpHandler.__new__(_MCPHttpHandler)
     handler._body_consumed = consumed
-    handler.rfile = reader
-    handler.headers = {"Content-Length": length}
+    handler.connection = connection
+    handler.headers = {"Content-Length": "10"}
     return handler
 
 
-def test_drain_is_skipped_once_the_body_has_been_read():
+@pytest.mark.parametrize("consumed", [True, False])
+def test_only_a_body_nobody_read_is_dropped(consumed):
     """A 4xx raised after _read_body must not go looking for more body.
 
-    It would find the *next* request's bytes, or nothing at all, and block
-    on the socket until the 30s read timeout — pinning the worker for every
-    unknown-session 404 and every duplicate-stream 409.
+    It would find the *next* request's bytes, or nothing at all, and wait for
+    them, for every unknown-session 404 and every duplicate-stream 409.
     """
-    reader = _RecordingReader(b"leftover!!")
-    handler = _bare_handler(consumed=True, reader=reader)
-    handler._drain_body()
-    assert reader.reads == []
-
-
-def test_drain_still_runs_when_the_body_was_never_read():
-    reader = _RecordingReader(b"0123456789")
-    handler = _bare_handler(consumed=False, reader=reader)
-    handler._drain_body()
-    assert reader.reads, "an unread body is still drained"
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.sendall(b"leftover!!")
+        theirs.shutdown(socket.SHUT_WR)
+        _bare_handler(ours, consumed=consumed)._drain_body()
+        assert ours.recv(100) == (b"leftover!!" if consumed else b"")
 
 
 def test_drain_survives_a_peer_that_vanished():
-    handler = _bare_handler(consumed=False, reader=_VanishedReader())
-    handler._drain_body()  # must not raise: courtesy to a peer that has gone
+    ours, theirs = socket.socketpair()
+    theirs.close()
+    ours.close()
+    _bare_handler(ours, consumed=False)._drain_body()  # must not raise: courtesy to a peer that has gone
 
 
 # --- 2026-09-23 audit ------------------------------------------------------

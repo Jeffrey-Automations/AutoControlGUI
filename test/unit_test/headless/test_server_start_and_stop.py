@@ -169,6 +169,23 @@ def test_quit_server_ends_the_command_that_started_it(tmp_path):
         process.stdout.close()
 
 
+def test_a_closed_server_has_no_token_file(tmp_path, monkeypatch):
+    """The command ends its process once ``is_closed``, which came before the file was gone."""
+    from je_auto_control.utils.socket_server import auto_control_socket_server as module
+    path = tmp_path / "t.token"
+    server = module.start_autocontrol_socket_server("127.0.0.1", 0, token_path=path)
+    closed_first = []
+    remove = module.remove_token_file
+    monkeypatch.setattr(module, "remove_token_file",
+                        lambda *args: (closed_first.append(server.is_closed), remove(*args)))
+    server.shutdown()
+    server.server_close()
+    server.server_close()
+    assert closed_first == [False]
+    assert server.is_closed
+    assert not path.exists()
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Windows has no termination request a process can handle")
 @pytest.mark.parametrize("command", ["start-server", "start-rest"])
 def test_a_termination_request_removes_the_token_file(command, tmp_path):

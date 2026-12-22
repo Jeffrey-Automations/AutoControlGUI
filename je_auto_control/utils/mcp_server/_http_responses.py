@@ -8,13 +8,13 @@ it knows about sessions, authorisation or the dispatcher.
 import threading
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 
-from je_auto_control.utils.http_headers import parse_content_length, wire_json_text
-from je_auto_control.utils.logging.logging_instance import autocontrol_logger
+from je_auto_control.utils.http_headers import (
+    RequestBodyError, declares_body, drop_unread_body, read_request_body, wire_json_text,
+)
 
 MAX_BODY = 1_000_000
 SSE_MEDIA_TYPE = "text/event-stream"
 # Cap drain reads so a hostile Content-Length can't make us spin forever.
-_DRAIN_CHUNK = 64 * 1024
 _DRAIN_CAP_MULTIPLE = 4
 
 
@@ -30,6 +30,7 @@ class HttpResponseMixin:
         rfile: Any
         wfile: Any
         close_connection: bool
+        connection: Any
 
         def send_response(self, code: int, message: Optional[str] = None) -> None:
             """Provided by ``BaseHTTPRequestHandler``."""
@@ -65,11 +66,11 @@ class HttpResponseMixin:
         return emit
 
     def _read_body(self) -> Optional[str]:
-        length = parse_content_length(self.headers)
-        if length <= 0 or length > MAX_BODY:
-            self._send_json({"error": "invalid Content-Length"}, status=400)
+        try:
+            raw = read_request_body(self.headers, self.rfile, MAX_BODY)
+        except RequestBodyError as error:
+            self._send_json({"error": str(error)}, status=error.status)
             return None
-        raw = self.rfile.read(length)
         # From here the body is gone from the socket. Any 4xx we send later
         # must not try to drain it again: there is nothing left to read, so
         # the drain would block on the next request's bytes until the socket
@@ -94,24 +95,8 @@ class HttpResponseMixin:
             self._drain_body()
 
     def _drain_body(self) -> None:
-        if self._body_consumed:
-            return
-        declared = parse_content_length(self.headers)
-        if declared <= 0:
-            return
-        cap = min(declared, MAX_BODY * _DRAIN_CAP_MULTIPLE)
-        remaining = cap
-        try:
-            while remaining > 0:
-                chunk = self.rfile.read(min(remaining, _DRAIN_CHUNK))
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-        except OSError as error:
-            # Draining is a courtesy to the client's read of our 4xx. If the
-            # peer has already gone, there is nothing left to be courteous
-            # about — and letting this escape logs a whole traceback for it.
-            autocontrol_logger.debug("MCP drain aborted: %r", error)
+        if not self._body_consumed and declares_body(self.headers):
+            drop_unread_body(self.connection, MAX_BODY * _DRAIN_CAP_MULTIPLE)
 
     def _send_raw_json(self, raw_json: str,
                        extra_headers: Optional[Dict[str, str]] = None,

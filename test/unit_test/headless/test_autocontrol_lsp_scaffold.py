@@ -90,12 +90,12 @@ def test_hover_returns_docstring_for_known_command():
 
 def test_hover_returns_empty_for_unknown_command():
     from autocontrol_lsp.server.handlers import handle_hover
-    assert handle_hover({"word": "AC_no_such_thing"}) == {}
+    assert handle_hover({"word": "AC_no_such_thing"}) is None
 
 
 def test_hover_handles_missing_word_param():
     from autocontrol_lsp.server.handlers import handle_hover
-    assert handle_hover({}) == {}
+    assert handle_hover({}) is None
 
 
 # --- LSP wire format --------------------------------------------------

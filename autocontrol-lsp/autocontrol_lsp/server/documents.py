@@ -13,9 +13,14 @@ cursor, and range edits, past the right spot on such a line.
 """
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
+
+
+#: The line endings LSP knows.
+_LINE_BREAK = re.compile(r"\r\n|\n|\r")
 
 
 @dataclass(frozen=True)
@@ -35,7 +40,8 @@ class TextDocument:
     version: int = 0
 
     def lines(self) -> List[str]:
-        return self.text.splitlines()
+        """The lines as LSP counts them; ``splitlines()`` also breaks at U+2028 and form feeds."""
+        return _LINE_BREAK.split(self.text)
 
     def word_at(self, position: Position) -> str:
         """Return the identifier-like word under ``position`` (LSP style)."""
@@ -181,19 +187,34 @@ def _offset_for(text: str, line: int, char: int) -> int:
     line stops at that line's end rather than running into the next one.
     """
     start = 0
+    breaks = _LINE_BREAK.finditer(text)
     for _ in range(max(0, line)):
-        newline = text.find("\n", start)
-        if newline < 0:
+        ending = next(breaks, None)
+        if ending is None:
             return len(text)
-        start = newline + 1
-    end = text.find("\n", start)
-    row = text[start:] if end < 0 else text[start:end]
-    if row.endswith("\r"):
-        row = row[:-1]
-    return start + utf16_to_index(row, char)
+        start = ending.end()
+    ending = next(breaks, None)
+    return start + utf16_to_index(text[start:ending.start() if ending else len(text)], char)
+
+
+def position_at(text: str, index: int) -> Dict[str, int]:
+    """The LSP position of ``text[index]``: the reverse of what range edits do."""
+    line, start = 0, 0
+    for ending in _LINE_BREAK.finditer(text):
+        if ending.end() > index:
+            break
+        line, start = line + 1, ending.end()
+    return {"line": line, "character": utf16_length(text[start:index])}
+
+
+def range_of(text: str, start: int, end: int) -> Dict[str, Dict[str, int]]:
+    """The LSP range of ``text[start:end]``, cut at the end of its first line."""
+    ending = _LINE_BREAK.search(text, start, end)
+    return {"start": position_at(text, start),
+            "end": position_at(text, ending.start() if ending else end)}
 
 
 __all__ = [
-    "DocumentStore", "Position", "TextDocument", "utf16_length",
-    "utf16_to_index",
+    "DocumentStore", "Position", "TextDocument", "position_at", "range_of",
+    "utf16_length", "utf16_to_index",
 ]
