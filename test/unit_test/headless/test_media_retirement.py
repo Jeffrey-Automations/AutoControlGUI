@@ -195,7 +195,7 @@ def test_recorder_setup_failure_retains_container_when_close_fails(monkeypatch):
     monkeypatch.setattr(Path, "mkdir", lambda *args, **kwargs: None)
     monkeypatch.setattr(session_recorder.av, "open", lambda *args, **kwargs: container)
     recorder = session_recorder.SessionRecorder("unused.mp4")
-    recorder.write_frame(SimpleNamespace(width=1, height=1))
+    recorder.write_frame(SimpleNamespace(width=1, height=1, pts=None, time_base=None))
     assert recorder._container is container
     assert not recorder.is_active
     with pytest.raises(MediaRetirementError):

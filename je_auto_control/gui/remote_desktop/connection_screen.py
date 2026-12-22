@@ -17,7 +17,6 @@ the Advanced sub-tabs.
 """
 import functools
 import secrets
-from pathlib import Path
 from typing import Any, Callable, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -38,6 +37,7 @@ from je_auto_control.gui._dispose import release_resources
 from je_auto_control.gui._slow_op import SlowOp, StopQueue, stop_each
 from je_auto_control.gui._weak_call import WeakCall
 from je_auto_control.gui.remote_desktop.view_lifetime import ViewLifetime
+from je_auto_control.gui.remote_desktop.view_upload import upload_to_home
 from je_auto_control.gui.remote_desktop.view_approvals import ApprovalRequest as _ApprovalRequest, ViewApprovals
 from je_auto_control.gui.remote_desktop._connect_task import connect_viewer
 from je_auto_control.gui.remote_desktop._host_ops import release_host, replace_host, stop_host
@@ -672,7 +672,7 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
         # send_file streams the whole file over the session's socket: off the
         # GUI thread, one batch at a time, so the popup keeps painting frames.
         if not self._uploads.start(
-                functools.partial(_upload_to_home, viewer, [str(path) for path in paths])):
+                functools.partial(upload_to_home, viewer, [str(path) for path in paths])):
             QMessageBox.information(self, _t("rd_quick_connect_btn"), _t("rd_file_busy"))
             return
         self._refresh_status()
@@ -738,13 +738,6 @@ class QuickConnectScreen(_RecentConnectionsMixin, TranslatableMixin, QWidget):
             self._viewer_badge.set_state(
                 "idle", _t("rd_quick_disconnected"),
             )
-
-
-def _upload_to_home(viewer: Any, paths: List[str]) -> int:
-    """Worker thread: send each file to the host's home directory; stops at the first failure."""
-    for path in paths:
-        viewer.send_file(path, "~/" + Path(path).name)
-    return len(paths)
 
 
 __all__ = ["QuickConnectScreen"]

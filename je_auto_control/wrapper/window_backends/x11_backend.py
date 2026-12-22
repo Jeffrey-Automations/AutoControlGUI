@@ -84,7 +84,8 @@ class X11WindowBackend(WindowManageBackend):
         if self._connection is None:
             from Xlib import display as xdisplay
 
-            self._connection = xdisplay.Display()
+            from je_auto_control.linux_with_x11.core.utils.x11_serialized import open_shared
+            self._connection = open_shared(xdisplay.Display)
         return self._connection
 
     def _atom(self, name: str) -> int:

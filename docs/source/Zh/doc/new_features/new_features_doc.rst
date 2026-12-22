@@ -1076,7 +1076,9 @@ GUI：Viewer 分頁有 *把本機剪貼簿文字送到 Host* 按鈕；host 收�
 ``set_file_receiver``。沒有 ``base_dir`` 的 receiver 不受限制——host
 用的就是這種。
 
-進度由兩端各自本地計算，不需要額外的 wire 訊息::
+進度由兩端各自計算。``viewer.send_file`` 在 host 回報檔案已就位後才返回：host 無法寫入、session 是唯讀、
+或連線先斷掉時，``success`` 為 ``False``，原因在 ``error``。若 host 是還沒有這個回報的舊版，``success``
+仍只代表已全部送出::
 
    from je_auto_control.utils.remote_desktop import (
        FileReceiver, RemoteDesktopHost, RemoteDesktopViewer, send_file,
@@ -1806,6 +1808,18 @@ TCP 認證拒絕後的名額釋放
 即使拒絕日誌或 socket 清理尚未完成，host 仍能接受立即重試的新連線。線路 payload
 與待處理握手的獨立上限維持不變；失敗的 viewer 不會被放行，作用中 client 的
 ``max_clients`` 也不會增加。
+
+
+等待 host 使用者核准，以及中斷的連線
+----------------------------------------------------------------
+
+``viewer.connect(timeout=5.0, approval_timeout=65.0)``：``timeout`` 限制每個網路步驟，``approval_timeout``
+是 host 端的人可以用來按下接受的時間。從另一個執行緒呼叫 ``viewer.cancel_connect()`` 可以結束等待。
+
+WebRTC host 在 viewer 提供 token、且（host 會詢問使用者時）獲得接受之前，不會送出畫面或麥克風聲音。
+
+viewer 連續 10 秒不收資料就會被中斷並釋放名額；在慢速線路上仍持續傳送的訊息不算停頓，再大也一樣。
+另一台電腦突然消失時（拔線、休眠、VPN 中斷），兩端會在半分鐘內察覺。
 
 
 驗證中的連線與慢速 viewer 的 H.264

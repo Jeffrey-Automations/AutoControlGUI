@@ -1,4 +1,5 @@
 """End-to-end tests for the WebSocket-transport remote-desktop variant."""
+import itertools
 import socket
 import time
 
@@ -161,9 +162,10 @@ def test_handshake_rejects_non_websocket_request():
 def _start_ws_host(token: str = "tok",
                    host_id: str = "100200300") -> WebSocketDesktopHost:
     captured = []
+    numbers = itertools.count()
     host = WebSocketDesktopHost(
         token=token, bind="127.0.0.1", port=0, fps=50.0,
-        frame_provider=lambda: b"ws-frame",
+        frame_provider=lambda: b"ws-frame %d" % next(numbers),
         input_dispatcher=captured.append,
         host_id=host_id,
     )
@@ -182,7 +184,8 @@ def test_ws_viewer_authenticates_and_receives_frames():
         )
         viewer.connect(timeout=30.0)
         assert _wait_until(lambda: len(received) >= 2, timeout=30.0)
-        assert all(frame == b"ws-frame" for frame in received)
+        assert all(frame.startswith(b"ws-frame ") for frame in received)
+        assert len(set(received)) == len(received), "a frame came twice"
         viewer.disconnect()
     finally:
         host.stop(timeout=1.0)

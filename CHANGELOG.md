@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- A WebRTC host sends its screen and microphone only after the viewer has been let in.
+- `RemoteDesktopViewer.send_file` returns `success=False` with the reason when the host did not store the file.
+- `RemoteDesktopViewer.connect` takes `approval_timeout` (65 s) for the host's user, separate from
+  `timeout`; `cancel_connect()` ends the wait.
+- A viewer that takes no data for 10 s is disconnected, and a peer that vanished is noticed within half a
+  minute. Large messages on slow lines no longer end the connection.
+- Session recordings to MP4 and MKV no longer end when frames arrive close together.
+- X11: scripts that move the pointer and read its position from two threads no longer hang.
+- The USB/IP server answers other endpoints while a read waits, and cancels reads the client unlinks.
 - `scan_components` matches packages by the name OSV gives them (`group:artifact`, `@scope/name`,
   `vendor/name`), which findings now show, and skips withdrawn advisories.
 - `send_email` returns `refused`, and `sent` is `False` when the server turned any recipient down.

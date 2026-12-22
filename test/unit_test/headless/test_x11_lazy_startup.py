@@ -28,7 +28,7 @@ def x11(monkeypatch):
         raise AssertionError("unexpected desktop acquisition")
 
     modules = {}
-    for name in ("Xlib", "Xlib.display", "Xlib.ext", "Xlib.ext.xtest", "Xlib.ext.record", "Xlib.protocol"):
+    for name in ("Xlib", "Xlib.display", "Xlib.ext", "Xlib.ext.xtest", "Xlib.ext.record", "Xlib.protocol", "Xlib.threaded"):
         module = ModuleType(name)
         modules[name] = module
         monkeypatch.setitem(sys.modules, name, module)

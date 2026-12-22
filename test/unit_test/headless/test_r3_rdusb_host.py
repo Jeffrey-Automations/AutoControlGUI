@@ -75,10 +75,11 @@ def test_slow_viewer_initial_frame_does_not_block_accept(monkeypatch):
     """Blocking the initial frame send must stall only that viewer's thread."""
     block = threading.Event()
 
-    def _blocking_initial_frame(self) -> None:
+    def _blocking_initial_frame(self) -> int:
         # Emulate a viewer that authenticated then stopped reading: the
         # initial full-screen frame send parks here until released.
         block.wait(timeout=5.0)
+        return 0
 
     monkeypatch.setattr(
         _ClientHandler, "_send_initial_frame", _blocking_initial_frame,

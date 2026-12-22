@@ -16,7 +16,8 @@ from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 from je_auto_control.utils.remote_desktop.input_send_queue import set_send_timeout
 
 #: One TLS record. The limit is on each of these, not on the whole message:
-#: a large message on a slow line is progress, not a stall.
+#: a large message on a slow line is progress, not a stall. Windows times a
+#: whole ``sendall`` on a plain socket as well.
 _SLICE_BYTES = 16 * 1024
 _CHECKS_PER_LIMIT = 4
 
@@ -43,10 +44,7 @@ class BoundedWriter:
     def sendall(self, data: bytes) -> None:
         """Write all of ``data``, or raise :class:`OSError` with the connection shut down."""
         try:
-            if self._watched:
-                self._send_slices(memoryview(data))
-            else:
-                self._sock.sendall(data)
+            self._send_slices(memoryview(data))
         except OSError as error:
             self._shut_down()
             if self._expired or isinstance(error, BlockingIOError):   # what SO_SNDTIMEO raises on POSIX

@@ -242,10 +242,7 @@ def _send_frame(sock: ByteSink, opcode: int, payload: bytes,
     if mask:
         masking_key = os.urandom(4)
         header.extend(masking_key)
-        masked = bytes(
-            payload[i] ^ masking_key[i % 4] for i in range(length)
-        )
-        sock.sendall(bytes(header) + masked)
+        sock.sendall(bytes(header) + _xor(payload, masking_key))
     else:
         sock.sendall(bytes(header) + bytes(payload))
 
@@ -324,9 +321,17 @@ def _unmask(payload: bytes, masking_key: Optional[bytes]) -> bytes:
     """Apply the WebSocket masking key to ``payload`` when present."""
     if masking_key is None or not payload:
         return payload
-    return bytes(
-        payload[i] ^ masking_key[i % 4] for i in range(len(payload))
-    )
+    return _xor(payload, masking_key)
+
+
+def _xor(payload: bytes, key: bytes) -> bytes:
+    """``payload`` with the four key bytes repeated over it, as one big number.
+
+    Byte by byte, a file went out at 5 MB/s and took the frame rate down.
+    """
+    length = len(payload)
+    mask = (key * (length // 4 + 1))[:length]
+    return (int.from_bytes(payload, "little") ^ int.from_bytes(mask, "little")).to_bytes(length, "little")
 
 
 def _read_exact(sock: socket.socket, n: int) -> bytes:

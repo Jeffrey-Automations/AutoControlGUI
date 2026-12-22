@@ -30,6 +30,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
+from je_auto_control.utils.remote_desktop.socket_liveness import drop_dead_peer
 
 _HANDSHAKE_BYTES = 33  # 1 role + 32 session_id
 _ROLE_HOST = 0x01
@@ -279,6 +280,7 @@ class RelayServer:
             handshake = _read_exact(client_sock, _HANDSHAKE_BYTES,
                                     time.monotonic() + _HANDSHAKE_TIMEOUT_S)
             client_sock.settimeout(None)
+            drop_dead_peer(client_sock)
         except OSError as error:
             # ConnectionError already inherits from OSError.
             autocontrol_logger.info("relay handshake failed: %r", error)

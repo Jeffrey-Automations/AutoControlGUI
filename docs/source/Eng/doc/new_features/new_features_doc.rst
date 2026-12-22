@@ -1173,7 +1173,11 @@ the first file arrives. To choose it per viewer, pass
 ``FileReceiver(base_dir=...)`` to ``set_file_receiver``. A receiver built
 without ``base_dir`` is unconfined — that is what the host uses.
 
-Progress is reported locally on both sides without an extra wire message::
+Each side works out its own progress. ``viewer.send_file`` returns once the
+host has said that the file is in place: ``success`` is ``False``, with the
+reason in ``error``, when the host could not write it, when the session is
+view-only, or when the connection ended first. With a host from before this
+answer existed, ``success`` still only means that everything was sent::
 
    from je_auto_control.utils.remote_desktop import (
        FileReceiver, RemoteDesktopHost, RemoteDesktopViewer, send_file,
@@ -1997,6 +2001,21 @@ handshake phase or denied approval. The host can admit an immediate replacement 
 while rejection logging or socket cleanup is pending. This preserves the existing
 wire payloads and the separate bound on pending handshakes; it does not admit failed
 viewers or increase ``max_clients`` for active clients.
+
+
+Waiting for the host's user, and links that break
+----------------------------------------------------------------
+
+``viewer.connect(timeout=5.0, approval_timeout=65.0)``: ``timeout`` bounds each network
+step, ``approval_timeout`` the time the person at the host may take to accept.
+``viewer.cancel_connect()``, from another thread, ends that wait.
+
+A WebRTC host sends neither its screen nor its microphone before the viewer has given the
+token and, where the host asks its user, has been accepted.
+
+A viewer that takes no data for 10 seconds is dropped and gives its slot back. A message
+that is still moving over a slow line is not a stall, however large it is. When the other
+machine vanishes (cable, suspend, VPN) both ends notice within half a minute.
 
 
 Connections still authenticating, and H.264 for slow viewers

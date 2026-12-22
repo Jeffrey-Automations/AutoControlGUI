@@ -340,6 +340,7 @@ def install(monkeypatch, display=None, display_error=None) -> Display:
                          ("Xlib.XK", xk_module),
                          ("Xlib.protocol", protocol_module),
                          ("Xlib.display", display_module),
+                         ("Xlib.threaded", types.ModuleType("Xlib.threaded")),
                          ("Xlib.error", error_module)):
         monkeypatch.setitem(sys.modules, name, module)
     return display

@@ -70,7 +70,11 @@ class _Host(ViewerAuthMixin):
         self._on_pending_viewer = on_pending_viewer
         self.sent = []
         self.stopped = 0
+        self.media_released = 0
         self.spawned = []
+
+    def _release_media(self):
+        self.media_released += 1
 
     def _send_ctrl(self, message):
         self.sent.append(message)

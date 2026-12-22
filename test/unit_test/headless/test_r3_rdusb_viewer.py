@@ -45,7 +45,7 @@ def test_connect_closes_socket_on_ws_protocol_error(monkeypatch):
     monkeypatch.setattr(viewer_module.socket, "create_connection", _spy_create)
 
     class _WsFailViewer(RemoteDesktopViewer):
-        def _handshake(self, channel):
+        def _handshake(self, channel, approval_timeout):
             raise WsProtocolError("bad ws upgrade")
 
     viewer = _WsFailViewer("127.0.0.1", port, "tok")

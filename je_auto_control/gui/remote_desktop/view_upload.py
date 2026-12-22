@@ -5,12 +5,14 @@ stops the transfer at its next chunk, and the host discards the part file.
 """
 import functools
 from concurrent.futures import CancelledError
-from typing import TypeVar
+from pathlib import Path
+from typing import List, TypeVar
 
 from PySide6.QtCore import QObject
 
 from je_auto_control.gui.remote_desktop.view_lifetime import ViewLifetime
 from je_auto_control.gui.tab_task_controller import CancellationToken, TaskHandle, task_controller
+from je_auto_control.utils.remote_desktop.file_transfer import FileTransferError
 from je_auto_control.utils.remote_desktop.viewer import RemoteDesktopViewer
 
 
@@ -34,6 +36,15 @@ def _send(viewer: RemoteDesktopViewer, source: str, dest: str,
 
 def _is_cancelled(token: CancellationToken) -> bool:
     return token.cancelled
+
+
+def upload_to_home(viewer: RemoteDesktopViewer, paths: List[str]) -> int:
+    """Worker thread: send each file to the host's home directory; stops at the first failure."""
+    for path in paths:
+        result = viewer.send_file(path, "~/" + Path(path).name)
+        if not result.success:
+            raise FileTransferError(result.error or path)
+    return len(paths)
 
 
 def start_upload(owner: _Owner, viewer: RemoteDesktopViewer, source: str, dest: str,
