@@ -75,6 +75,12 @@ def state(session: str, expect: Any = None, timeout: float = 10.0, program: Any 
     return _commands().ac_state(session, expect, timeout, 0.1, program, probe)
 
 
+def control(session: str, fields: Any, program: Any = None, schema: str = "control",
+            version: int = 1) -> Dict[str, Any]:
+    """Write a command to a launched program that reads its control page."""
+    return _commands().ac_control(session, fields, program, schema, version)
+
+
 def capture(session: str, window: Any = None) -> List[MCPContent]:
     """One window's picture as an image block, and its facts as text."""
     result = _commands().ac_capture(session, window, None, True)
@@ -296,6 +302,24 @@ def background_desktop_tools() -> List[MCPTool]:
                                  "probe": {"type": "string", "description": "A probe's name, not a path."}},
                                 required=["session"]),
             handler=state, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_control",
+            description=("Write a command to a program launched here that reads its control page "
+                         "(je_auto_control.read_control). fields is the named values in force, e.g. "
+                         "{\"speed\": 5, \"paused\": true}: 1 to 64 text, whole-number, true/false or null "
+                         "values. The program keeps only the fields it declared writable, within the ranges "
+                         "it declared, and decides what to do; its own memory is never touched, and a program "
+                         "that does not read its page is unaffected. program names one of several here; schema "
+                         "and version name the contract the program checks."),
+            input_schema=schema({"session": _SESSION,
+                                 "fields": {"type": "object", "description": "The named values to put in force."},
+                                 "program": {"type": "integer", "description": "The pid ac_background_desktop_launch "
+                                             "returned, when several run here."},
+                                 "schema": {"type": "string", "description": "The contract name the program checks."},
+                                 "version": {"type": "integer", "minimum": 0}},
+                                required=["session", "fields"]),
+            handler=control, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_capture",

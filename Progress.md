@@ -603,10 +603,17 @@ F 還缺：
 ## 多工背景桌面與讀取程式狀態
 
 `WIP` — [規劃文件](docs/superpowers/plans/2026-12-22-parallel-background-desktops-and-program-state.md)的九個階段都已交付；
-剩下的是下面這項。
+剩下的是下面這些。
 
 - `DECIDE` **用探針讀第一個第三方程式**：程式探針（`utils/process_memory/located_probe.py`）已用自有測試程式實測，還沒有指定要讀哪個
   真實程式。值在 DLL 裡或是浮點數的程式目前無法描述，等有具體目標再補。
+- `TODO` **控制頁的受管任務整合**：雙向控制頁（主機寫、程式讀）已交付為獨立能力（`background_control`、
+  `AC_background_desktop_control`、`ControlPage`/`ControlSubscriber`/`ControlSpec`，見 U-20261223-09）。受管任務還不能把
+  「寫一筆指令並以程式回報的狀態確認完成」宣告成一個步驟；要在 `background_desktop` 設定檔加 `control`（對應 `steps` 的寫入版），
+  讓受管任務用宣告的 spec 寫指令、再用狀態頁的 `sequence_checked` 觀測證明完成。
+- `TODO` **控制頁的 C／C++ 讀取標頭**：狀態頁有 `ac_state_page.h` 供無 AutoControl 的 C／C++ 程式整檔複製；控制頁目前只提供
+  Python 的 `subscriber.py`。需補一個對稱的 `ac_control_page.h`（同一頁格式、magic `ACCTRL01`、序號／CRC 重讀迴圈），並在有 C
+  編譯器的機器上驗證。
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 

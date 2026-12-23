@@ -83,7 +83,7 @@ ac.self_heal_click(template_path="save.png", description="the Save button")
 je_auto_control run hello.json --var who=world
 ```
 
-共有 933 個 `AC_*` 指令。`je_auto_control list-commands --filter mouse` 可以用名稱尋找，視窗的「腳本編輯器」會顯示每個指令的參數。
+共有 934 個 `AC_*` 指令。`je_auto_control list-commands --filter mouse` 可以用名稱尋找，視窗的「腳本編輯器」會顯示每個指令的參數。
 在 Python 中，用 `ac.execute_action(ac.read_action_json("hello.json"))` 執行流程。
 
 ### 變數
@@ -235,7 +235,7 @@ je_auto_control version
 
 ## 其他功能
 
-`je_auto_control list-commands` 會列出全部 933 個指令。下列每個領域在視窗中都有頁面，在[完整手冊](../../source/index.rst)中都有章節。
+`je_auto_control list-commands` 會列出全部 934 個指令。下列每個領域在視窗中都有頁面，在[完整手冊](../../source/index.rst)中都有章節。
 
 | 要做的事 | 請看 |
 |---|---|

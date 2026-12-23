@@ -15,7 +15,7 @@
 
 ## 连接 AI 代理
 
-`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 服务器，提供 842 个工具，用来查看屏幕、查找目标、点击、输入与运行流程。
+`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 服务器，提供 843 个工具，用来查看屏幕、查找目标、点击、输入与运行流程。
 Claude Desktop、Claude Code、Codex 与其他 MCP 客户端会自己启动它：
 
 ```bash

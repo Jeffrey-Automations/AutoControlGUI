@@ -161,6 +161,8 @@ class BackgroundDesktop:
         self._closed = self._woke_display = False
         from je_auto_control.utils.background_desktop._states import ProgramStates
         self._states = ProgramStates(self._runs_here)
+        from je_auto_control.utils.background_desktop._program_controls import ProgramControls
+        self._controls_pages = ProgramControls(self._runs_here)
         from je_auto_control.utils.background_desktop._members import job_members
         from je_auto_control.utils.background_desktop._probes import ProgramProbes
         self._probes = ProgramProbes(self.name, lambda: job_members(self._job), self._inside.modified)
@@ -244,22 +246,34 @@ class BackgroundDesktop:
             cleaned, pages, profile = self._chromium_argv(cleaned)
         elif electron:
             cleaned = self._electron_argv(cleaned)
-        page = self._states.new_page()
-        try:
-            info = self._created(cleaned, cwd, page, unmodified)
-            self._start(cleaned[0], info, pictured_inside=not (chromium or electron or unmodified))
-        except BaseException:
-            if page is not None:
-                page.close()
-            raise
+        info, page, control = self._open_pages_and_launch(
+            cleaned, cwd, unmodified, pictured_inside=not (chromium or electron or unmodified))
         with self._lock:
             self._processes[int(info.dwProcessId)] = info.hProcess
         self._states.launched(int(info.dwProcessId), page)
+        self._controls_pages.launched(int(info.dwProcessId), control)
         if chromium:
             self._thread.call(self._chromium.open_pages, profile, pages)
         return {"pid": int(info.dwProcessId), "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
-    def _created(self, cleaned: List[str], cwd: Optional[str], page: Any, unmodified: bool) -> Any:
+    def _open_pages_and_launch(self, cleaned: List[str], cwd: Optional[str], unmodified: bool,
+                               pictured_inside: bool) -> Tuple[Any, Any, Any]:
+        """Make the state and control pages, start the program with both in its environment, and return the
+        process with the two pages; close the pages if the launch fails."""
+        page, control = self._states.new_page(), self._controls_pages.new_page()
+        extra = {**(page.environment if page is not None else {}),
+                 **(control.environment if control is not None else {})}
+        try:
+            info = self._created(cleaned, cwd, extra, unmodified)
+            self._start(cleaned[0], info, pictured_inside=pictured_inside)
+        except BaseException:
+            for opened in (page, control):
+                if opened is not None:
+                    opened.close()
+            raise
+        return info, page, control
+
+    def _created(self, cleaned: List[str], cwd: Optional[str], extra_env: Mapping[str, str], unmodified: bool) -> Any:
         """The program made, suspended, on this desktop, with the environment launched programs get."""
         from je_auto_control.utils.background_desktop import _win32
         startup = self._startup_info()
@@ -267,7 +281,7 @@ class BackgroundDesktop:
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
         flags = _win32.CREATE_SUSPENDED | _win32.CREATE_NO_WINDOW | _win32.CREATE_UNICODE_ENVIRONMENT
         machine = _program_machine(cleaned[0])
-        environment, layered = _launch_environment(machine, page.environment if page is not None else {}, unmodified)
+        environment, layered = _launch_environment(machine, extra_env, unmodified)
         if layered:
             family = machine == 0xAA64
             if family not in self._held_layers:
@@ -510,6 +524,19 @@ class BackgroundDesktop:
         states = self._states if probe is None else self._probes.using(probe)
         return states.read(program) if expect is None else states.wait(expect, program, timeout, poll)
 
+    def control(self, fields: Mapping[str, Any], program: Optional[int] = None, schema: str = "control",
+                version: int = 1) -> Dict[str, Any]:
+        """Write a command to a program launched here that reads its control page (``je_auto_control.read_control``).
+
+        ``fields`` are the named values in force (1-64 text, whole-number, truth or null values), written to
+        the program's control page as one delivery. ``program`` is the pid a launch returned, for when several
+        run here; ``schema`` and ``version`` name the contract the program checks. The program keeps only the
+        fields it allowed and decides what to do; its own memory is never touched, and a program that does not
+        read its page is unaffected. ``schema`` and ``version`` are kept per launch, so they are set once.
+        """
+        self._check_open()
+        return self._controls_pages.write(fields, program, schema=schema, version=version)
+
     def click(self, window: Any, x: int, y: int, button: str = "left", double: bool = False) -> Dict[str, Any]:
         """Click at (``x``, ``y``) of the window's picture, as :meth:`capture` returns it."""
         return self._clipboard.note(self._thread.call(self._chromium.click, self._resolve(window), int(x), int(y),
@@ -603,7 +630,7 @@ class BackgroundDesktop:
         self._api.kernel32.TerminateJobObject(self._job, 1)
         ended = self._thread.stop()
         for step in (self._stop_parker, self._inside.close, self._release_layers, self._release_programs,
-                     self._remove_profiles, self._states.close, self._probes.close):
+                     self._remove_profiles, self._states.close, self._controls_pages.close, self._probes.close):
             self._take_step(step)
         self._slot.release()
         if ended:

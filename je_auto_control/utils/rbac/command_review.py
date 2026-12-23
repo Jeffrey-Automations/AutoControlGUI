@@ -94,7 +94,8 @@ OPERATOR_NOTES: Dict[str, str] = {
 OPERATOR_COMMANDS: FrozenSet[str] = frozenset({
     # background desktops: launch and drive programs the session itself started, as AC_execute_process
     "AC_background_desktop_batch", "AC_background_desktop_capture", "AC_background_desktop_click",
-    "AC_background_desktop_close", "AC_background_desktop_controls", "AC_background_desktop_copy",
+    "AC_background_desktop_close", "AC_background_desktop_control", "AC_background_desktop_controls",
+    "AC_background_desktop_copy",
     "AC_background_desktop_glance", "AC_background_desktop_invoke", "AC_background_desktop_key",
     "AC_background_desktop_launch", "AC_background_desktop_list", "AC_background_desktop_open",
     "AC_background_desktop_paste", "AC_background_desktop_set_text", "AC_background_desktop_state",

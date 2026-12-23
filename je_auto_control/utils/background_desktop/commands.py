@@ -84,6 +84,16 @@ def ac_state(session: str, expect: Any = None, timeout: Any = DEFAULT_WAIT_S, po
                                      None if probe in (None, "") else str(probe))
 
 
+def ac_control(session: str, fields: Any, program: Any = None, schema: Any = "control",
+               version: Any = 1) -> Dict[str, Any]:
+    """``AC_background_desktop_control``: write a command to a program launched there that reads its control
+    page. ``fields`` are the named values in force; the program keeps only those it allowed and its own
+    memory is never touched. ``program`` names one of several here; ``schema`` and ``version`` name the
+    contract the program checks."""
+    return sessions.background_control(session, fields, None if program in (None, "") else int(program),
+                                       str(schema), int(version))
+
+
 def ac_capture(session: str, window: Any = None, file_path: Optional[str] = None,
                include_image: Any = False) -> Dict[str, Any]:
     """``AC_background_desktop_capture``: one window's picture, saved and/or base64-encoded."""
@@ -145,6 +155,7 @@ def executor_handlers() -> Dict[str, Callable[..., Any]]:
         "AC_background_desktop_windows": ac_windows,
         "AC_background_desktop_wait": ac_wait,
         "AC_background_desktop_state": ac_state,
+        "AC_background_desktop_control": ac_control,
         "AC_background_desktop_capture": ac_capture,
         "AC_background_desktop_click": ac_click,
         "AC_background_desktop_type": ac_type,

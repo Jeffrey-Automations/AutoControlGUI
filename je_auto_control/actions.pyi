@@ -757,6 +757,15 @@ def AC_background_desktop_click(
 def AC_background_desktop_close(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_close``: close it, killing what was launched there."""
 
+def AC_background_desktop_control(
+    session: str,
+    fields: Any,
+    program: Any = ...,
+    schema: Any = ...,
+    version: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_control``: write a command to a program launched there that reads its control"""
+
 def AC_background_desktop_controls(
     session: str,
     window: Any = ...,

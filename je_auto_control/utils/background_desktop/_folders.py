@@ -7,7 +7,7 @@ import tempfile
 import threading
 
 #: What a folder holds, as its name says after ``autocontrol-``; the maker's process number follows.
-KINDS = ("chromium", "state")
+KINDS = ("chromium", "state", "control")
 _NAMED = re.compile(rf"^autocontrol-(?:{'|'.join(KINDS)})-(\d+)-")
 _swept = threading.Event()
 _ACCESS_DENIED = 5

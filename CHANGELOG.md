@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Write a program's commands by consent: a program that reads a control page is driven without the keyboard. It opens
+  the page, declares which fields may be written and in what range (`ControlSpec`), and reads the ones that fit
+  (`ControlSubscriber`, `read_control`; a program copies `utils/state_page/subscriber.py`, standard library only). The
+  host writes with `background_control`, `AC_background_desktop_control`, `ac_background_desktop_control` and
+  `BackgroundDesktop.control`; new: `ControlPage`, `ControlPageError`, `ControlSpec`, `ControlSubscriber`,
+  `ControlCommand`, `read_control`, `AUTOCONTROL_CONTROL_PAGE`, `AUTOCONTROL_CONTROL_TOKEN`. The host never changes the
+  program's memory: it writes to a shared page the program chose to read, and the program keeps only what it allowed.
 - Read a program that publishes no state (Windows): a program probe, a JSON file for one build of one program, says where
   its fields are, and `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` take its name
   as `probe`. New: `load_program_probe`, `ProgramProbe`, `ProgramProbeError`, `JE_AUTOCONTROL_PROGRAM_PROBES`, and

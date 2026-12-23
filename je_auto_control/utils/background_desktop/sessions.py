@@ -203,6 +203,21 @@ def background_state(session: str, expect: Optional[Mapping[str, Any]] = None, t
     return _session(session).state(expect, timeout, poll, program, described).to_dict()
 
 
+def background_control(session: str, fields: Mapping[str, Any], program: Optional[int] = None,
+                       schema: str = "control", version: int = 1) -> Dict[str, Any]:
+    """Write a command to a program launched here that reads its control page (:func:`~je_auto_control.read_control`).
+
+    ``fields`` are the named values in force (``{"speed": 5, "paused": true}``): 1 to 64 text, whole-number,
+    truth or null values, written as one delivery. ``program`` is the pid a launch returned, for when several
+    run here; ``schema`` and ``version`` name the contract the program checks. The program keeps only the
+    fields it allowed and decides what to do; its own memory is never touched, and a program that does not
+    read its page is unaffected. Returns ``{"program", "schema", "version", "fields"}``.
+    """
+    if not isinstance(fields, Mapping):
+        raise BackgroundDesktopError("fields is an object of the named values to put in force")
+    return _session(session).control(fields, program, schema, version)
+
+
 def background_capture(session: str, window: Any = None, file_path: Optional[str] = None,
                        include_image: bool = False) -> Dict[str, Any]:
     """Capture one window; optionally save it as a PNG and/or return it base64-encoded (``png_base64``).

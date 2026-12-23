@@ -331,6 +331,14 @@ def _add_background_desktop_specs(specs: List[CommandSpec]) -> None:
                         FieldSpec("probe", FieldType.STRING, optional=True, placeholder="name of a probe file")),
                     description="The fields a program publishes about itself, or a probe finds in it; expect "
                                 "waits until they hold those values."),
+        CommandSpec("AC_background_desktop_control", _BACKGROUND_DESKTOP, "Write Background Program Command",
+                    fields=_background_session(
+                        FieldSpec("fields", FieldType.JSON, placeholder='{"speed": 5, "paused": true}'),
+                        FieldSpec("program", FieldType.INT, optional=True),
+                        FieldSpec("schema", FieldType.STRING, optional=True, default="control"),
+                        FieldSpec("version", FieldType.INT, optional=True, default=1, min_value=0)),
+                    description="Write named values to a program that reads its control page; it keeps only the "
+                                "fields and ranges it allowed and decides what to do."),
         CommandSpec("AC_background_desktop_capture", _BACKGROUND_DESKTOP, "Capture Background Window",
                     fields=_background_session(
                         _background_window(),

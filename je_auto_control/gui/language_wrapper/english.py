@@ -2346,6 +2346,12 @@ english_word_dict.update({
     "bgd_regression_pick": "Choose a regression spec",
     "bgd_state_btn": "Read program state",
     "bgd_status_state": "State {schema} version {version}, revision {revision}.",
+    "bgd_control_btn": "Write program command",
+    "bgd_fields_label": "Command fields (JSON):",
+    "bgd_fields_placeholder": "Named values in force, e.g. {\"speed\": 5, \"paused\": true}",
+    "bgd_status_control": "Command {schema} version {version} written: {count} fields. The program keeps "
+                          "only what it allowed.",
+    "bgd_control_bad_json": "The command fields are not JSON: {error}",
     "bgd_unmodified_label": "Load nothing into the program (to read it with a probe)",
     "bgd_probe_label": "Program probe:",
     "bgd_probe_placeholder": "Empty: read what the program publishes itself",

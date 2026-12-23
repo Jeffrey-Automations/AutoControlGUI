@@ -660,6 +660,45 @@ exactly those values, type included, and raises ``BackgroundDesktopTimeout`` aft
   tokens: any program of the same user can read the page.
 * The page is a file in a temporary folder only that user can open. Closing the session deletes it.
 
+Writing a program's commands
+----------------------------
+
+A program that reads a *control page* can be driven without the keyboard, by consent. The state page is the
+program speaking; the control page is the program listening. The program opens the page, says which fields may
+be written and in what range, and reads only the ones that fit — the host never changes the program's memory,
+it writes to a page the program chose to read:
+
+.. code-block:: python
+
+    from je_auto_control import ControlSubscriber, ControlSpec
+
+    control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10},
+                                             "mode": {"type": "text", "choices": ["slow", "fast"]},
+                                             "paused": {"type": "bool"}}))
+    command = control.read()            # None until the host writes, then the latest whole command
+    if command is not None and command.revision != applied:
+        apply(command.fields)           # only fields the spec allows are here; the program has the last word
+        applied = command.revision
+
+Started any other way there is no page and ``read`` returns ``None`` for ever, so the loop can stay in the
+program. A program without AutoControl copies one file, ``je_auto_control/utils/state_page/subscriber.py``
+(standard library only). ``background_control`` (``AC_background_desktop_control``, ``BackgroundDesktop.control``)
+writes a command as one delivery:
+
+.. code-block:: json
+
+    ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
+
+* The host sends the named values in force together; the program keeps only the fields it declared writable,
+  within the ranges it declared, and drops the rest (``command.rejected`` says why each was dropped).
+* Every write is a new delivery: ``revision`` grows whether or not the fields changed, so the program can
+  tell a fresh command from one it has already applied.
+* Name the program with ``program`` (the ``pid`` its launch returned) when several run on one desktop; give
+  ``schema`` and ``version`` to name the contract the program checks.
+* At most 64 fields, each text, a whole number, true, false or null, within 64 KiB together. The page is a
+  file in a temporary folder only that user can open, deleted when the session closes.
+* A program that never reads its page is unaffected; this writes a shared page, never the program's memory.
+
 Reading a program that says nothing
 -----------------------------------
 

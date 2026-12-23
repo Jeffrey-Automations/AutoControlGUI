@@ -66,6 +66,24 @@ def page_checksum(header: bytes, body: bytes) -> int:
     return zlib.crc32(body, zlib.crc32(header[:CRC_AT]))
 
 
+def write_frame(view: "mmap.mmap", magic: bytes, token: bytes, schema: bytes, version: int, pid: int,
+                body: bytes) -> None:
+    """Write one whole state or command into the page: odd sequence, fields, header, then even sequence.
+
+    A reader never takes a half-written frame for a whole one: the sequence is odd while ``body`` is going in
+    and even once the header and CRC behind it are whole, even where another processor sees the writes reordered.
+    The same format serves a program publishing its state and a host writing a program's control; the ``magic``
+    tells them apart.
+    """
+    writing = _WORD.unpack(view[SEQUENCE_AT:LENGTH_AT])[0] | 1      # also past one a killed writer left open
+    header = HEADER.pack(magic, token, schema, version, pid, writing + 1, len(body), 0)
+    view[SEQUENCE_AT:LENGTH_AT] = _WORD.pack(writing)
+    view[HEADER.size:HEADER.size + len(body)] = body
+    view[:SEQUENCE_AT] = header[:SEQUENCE_AT]
+    view[LENGTH_AT:HEADER.size] = _HALVES.pack(len(body), page_checksum(header, body))
+    view[SEQUENCE_AT:LENGTH_AT] = _WORD.pack(writing + 1)
+
+
 class StatePublisher:
     """Writes one program's state to the page its environment names; does nothing where there is none.
 
@@ -120,13 +138,7 @@ class StatePublisher:
         return True
 
     def _write(self, view: mmap.mmap, body: bytes) -> None:
-        writing = _WORD.unpack(view[SEQUENCE_AT:LENGTH_AT])[0] | 1      # also past one a killed writer left open
-        header = HEADER.pack(MAGIC, self._token, self._schema, self._version, os.getpid(), writing + 1, len(body), 0)
-        view[SEQUENCE_AT:LENGTH_AT] = _WORD.pack(writing)
-        view[HEADER.size:HEADER.size + len(body)] = body
-        view[:SEQUENCE_AT] = header[:SEQUENCE_AT]
-        view[LENGTH_AT:HEADER.size] = _HALVES.pack(len(body), page_checksum(header, body))
-        view[SEQUENCE_AT:LENGTH_AT] = _WORD.pack(writing + 1)
+        write_frame(view, MAGIC, self._token, self._schema, self._version, os.getpid(), body)
 
     def close(self) -> None:
         """Let go of the page; what was published last stays readable. Safe to call twice."""
@@ -150,4 +162,4 @@ def publish_state(fields: Mapping[str, Any], schema: str = "program", version: i
     return publisher.publish(fields)
 
 
-__all__ = ["PAGE_VARIABLE", "TOKEN_VARIABLE", "StatePublisher", "publish_state"]
+__all__ = ["PAGE_VARIABLE", "TOKEN_VARIABLE", "StatePublisher", "publish_state", "write_frame"]

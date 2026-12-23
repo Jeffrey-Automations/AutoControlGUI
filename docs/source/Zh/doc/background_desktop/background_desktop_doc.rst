@@ -434,6 +434,41 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
   同一位使用者的其他程式讀得到這塊記憶體。
 * 狀態頁是暫存資料夾裡的檔案，只有該使用者能開啟，關閉 session 時會刪除。
 
+寫入程式的指令
+--------------
+
+會讀取「控制頁」的程式，可以在雙方同意下不經鍵盤被操作。狀態頁是程式在「說」，控制頁是程式在「聽」：程式自己
+開放這塊頁、宣告哪些欄位可被寫、各自的範圍，並只採用符合的欄位——主機從不更改程式的記憶體，只寫到一塊程式自己
+選擇去讀的共享頁：
+
+.. code-block:: python
+
+    from je_auto_control import ControlSubscriber, ControlSpec
+
+    control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10},
+                                             "mode": {"type": "text", "choices": ["slow", "fast"]},
+                                             "paused": {"type": "bool"}}))
+    command = control.read()            # 主機尚未寫入時為 None，之後是最新的完整指令
+    if command is not None and command.revision != applied:
+        apply(command.fields)           # 這裡只會有 spec 允許的欄位；最終由程式自己決定
+        applied = command.revision
+
+用其他方式啟動時沒有這塊頁，``read`` 永遠回傳 ``None``，所以這段迴圈可以一直留在程式裡。沒有安裝 AutoControl 的
+程式只要複製一個檔案：``je_auto_control/utils/state_page/subscriber.py``\ （只用標準函式庫）。
+``background_control``\ （``AC_background_desktop_control``、``BackgroundDesktop.control``）把一組指令當成一次投遞寫入：
+
+.. code-block:: json
+
+    ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
+
+* 主機一次送出要同時生效的具名值；程式只保留它宣告可寫、且落在宣告範圍內的欄位，其餘丟棄（``command.rejected``
+  會說明各欄位被丟棄的原因）。
+* 每次寫入都是一次新投遞：不論欄位有沒有變，``revision`` 都加一，程式便能分辨這是新指令還是已套用過的。
+* 同一桌面上有好幾個程式時，用 ``program``\ （啟動時回傳的 ``pid``）指定；用 ``schema`` 與 ``version`` 指定程式要核對的契約。
+* 最多 64 個欄位，每個是文字、整數、true、false 或 null，合計不超過 64 KiB。控制頁是暫存資料夾裡的檔案，只有該
+  使用者能開啟，關閉 session 時刪除。
+* 不讀自己控制頁的程式不受影響；這寫的是一塊共享頁，絕不是程式的記憶體。
+
 讀取不公開狀態的程式
 --------------------
 

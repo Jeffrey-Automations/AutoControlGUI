@@ -10,6 +10,7 @@ in the Actions menu.
 """
 import base64
 import functools
+import json
 import shlex
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -124,6 +125,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         self._overview = SessionsOverview()
         self._command, self._directory = QLineEdit(), QLineEdit()
         self._text, self._key = QLineEdit(), QLineEdit("enter")
+        self._fields = QLineEdit()
         self._table = QTableWidget(0, len(_COLUMNS))
         self._picture = _Picture()
         self._controls = QListWidget()
@@ -160,6 +162,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         form.addRow(self._tr(QLabel(), "bgd_directory_label"), self._directory)
         form.addRow(self._tr(QLabel(), "bgd_text_label"), self._text)
         form.addRow(self._tr(QLabel(), "bgd_key_label"), self._key)
+        form.addRow(self._tr(QLabel(), "bgd_fields_label"), self._fields)
         form.addRow(self._tr(QLabel(), "bgd_probe_label"), self._probe)
         root.addLayout(form)
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -182,6 +185,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
     def _apply_translations(self) -> None:
         self._table.setHorizontalHeaderLabels([_t(f"bgd_col_{column}") for column in _COLUMNS])
         self._probe.setPlaceholderText(_t("bgd_probe_placeholder"))
+        self._fields.setPlaceholderText(_t("bgd_fields_placeholder"))
         for index, mode in enumerate(_MODES):
             self._mode.setItemText(index, _t(f"bgd_mode_{mode}"))
 
@@ -196,7 +200,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
         return [
             ("bgd_open_btn", self._open), ("bgd_launch_btn", self._launch), ("bgd_refresh_btn", self._refresh),
             ("bgd_capture_btn", self._capture), ("bgd_controls_btn", self._read_controls),
-            ("bgd_state_btn", self._read_state),
+            ("bgd_state_btn", self._read_state), ("bgd_control_btn", self._write_control),
             ("bgd_type_btn", self._type), ("bgd_key_btn", self._press_key),
             ("bgd_paste_btn", self._paste), ("bgd_copy_btn", self._copy),
             ("bgd_set_text_btn", self._set_text_selected), ("bgd_invoke_btn", self._invoke_selected),
@@ -347,6 +351,21 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
             self._controls.addItem(QListWidgetItem(f"{name} = {value!r}"))
         read = "bgd_status_state" if state["revision"] is not None else "bgd_status_probed"
         self._status_text.show(read, schema=state["schema"], version=state["version"], revision=state["revision"])
+
+    def _write_control(self) -> None:
+        session, raw = self._needs_session(), self._fields.text().strip()
+        if session is None or not raw:
+            return
+        try:
+            fields = json.loads(raw)
+        except ValueError as error:
+            self._status_text.show("bgd_control_bad_json", error=str(error))
+            return
+        self._run(functools.partial(sessions.background_control, session, fields), self._wrote_control)
+
+    def _wrote_control(self, result: Dict[str, Any]) -> None:
+        self._status_text.show("bgd_status_control", schema=result["schema"], version=result["version"],
+                               count=len(result["fields"]))
 
     def _selected_control(self) -> Optional[List[int]]:
         item = self._controls.currentItem()

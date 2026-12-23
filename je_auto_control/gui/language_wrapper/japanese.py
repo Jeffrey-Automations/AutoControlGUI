@@ -2339,6 +2339,12 @@ japanese_word_dict.update({
     "bgd_regression_pick": "回帰テストの仕様を選択",
     "bgd_state_btn": "プログラムの状態を読む",
     "bgd_status_state": "状態 {schema} バージョン {version}、リビジョン {revision}。",
+    "bgd_control_btn": "プログラムへコマンドを書く",
+    "bgd_fields_label": "コマンドのフィールド（JSON）：",
+    "bgd_fields_placeholder": "有効にする名前付きの値。例：{\"speed\": 5, \"paused\": true}",
+    "bgd_status_control": "コマンド {schema} バージョン {version} を書き込みました：{count} 個。"
+                          "プログラムは許可した分だけ採用します。",
+    "bgd_control_bad_json": "コマンドのフィールドが JSON ではありません：{error}",
     "bgd_unmodified_label": "プログラムに何も読み込まない（プローブで読む場合）",
     "bgd_probe_label": "プローブ:",
     "bgd_probe_placeholder": "空欄: プログラム自身が公開する状態を読む",

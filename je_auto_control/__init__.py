@@ -207,6 +207,7 @@ if _TYPE_CHECKING:
         background_click,
         background_controls,
         background_copy,
+        background_control,
         background_desktop_support,
         background_invoke,
         background_launch,
@@ -224,9 +225,15 @@ if _TYPE_CHECKING:
         open_background_desktop,
     )
     from je_auto_control.utils.state_page import (
+        ControlCommand,
+        ControlPage,
+        ControlPageError,
+        ControlSpec,
+        ControlSubscriber,
         StatePageError,
         StatePublisher,
         publish_state,
+        read_control,
     )
     from je_auto_control.utils.process_memory.located_probe import (
         ProgramProbe,
@@ -2607,8 +2614,9 @@ __all__ = [
     "BackgroundDesktop", "BackgroundDesktopBusy", "BackgroundDesktopClipboard", "BackgroundDesktopError",
     "BackgroundDesktopTimeout", "background_capture", "background_copy", "background_paste",
     "BackgroundBatchReport", "BackgroundBatchRow", "background_glance", "run_background_batch",
-    "background_click", "background_state", "background_wait",
+    "background_click", "background_control", "background_state", "background_wait",
     "StatePageError", "StatePublisher", "publish_state",
+    "ControlCommand", "ControlPage", "ControlPageError", "ControlSpec", "ControlSubscriber", "read_control",
     "ProgramProbe", "ProgramProbeError", "load_program_probe",
     "background_controls", "background_desktop_support", "background_invoke", "background_launch",
     "background_press_key", "background_set_text", "background_type", "background_windows",
