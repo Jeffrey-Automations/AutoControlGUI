@@ -112,6 +112,14 @@ A program you can change can say how it is, so a script waits for that and not f
 ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
 ```
 
+The same program can listen too. It says with a `ControlSpec` which fields may be written and in what range, and reads
+the commands that fit with `read_control`; its memory is never touched. Each command has a `revision`, and a program that
+publishes the last one it applied has answered it:
+
+```json
+["AC_background_desktop_control", {"session": "notes-test", "fields": {"zoom": 150}}]
+```
+
 Several programs can run this way at once, each as a managed task on a hidden desktop of its own:
 see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop).
 If the program publishes its state, a task can run named steps and is done when the program says so:

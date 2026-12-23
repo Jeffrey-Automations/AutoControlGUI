@@ -2278,7 +2278,8 @@ simplified_chinese_word_dict.update({
     "bgd_control_btn": "写入程序指令",
     "bgd_fields_label": "指令字段（JSON）：",
     "bgd_fields_placeholder": "要生效的具名值，例如 {\"speed\": 5, \"paused\": true}",
-    "bgd_status_control": "已写入指令 {schema} 版本 {version}：{count} 个字段。程序只会采用它允许的部分。",
+    "bgd_status_control": "已写入指令 {revision}（{schema} 版本 {version}）：{count} 个字段。"
+                          "程序只会采用它允许的部分。",
     "bgd_control_bad_json": "指令字段不是 JSON：{error}",
     "bgd_unmodified_label": "不在程序里加载任何东西（要用探针读取时）",
     "bgd_probe_label": "程序探针：",

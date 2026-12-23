@@ -46,6 +46,7 @@ class BackgroundDesktopTarget:
         self._probe: ProgramProbe | None = None
         self._spec: AgentTaskSpec | None = None
         self._desktop: Any = None
+        self._launched: int | None = None
         self._view: ProgramView | None = None
         self._tools: BackgroundTools | None = None
 
@@ -80,8 +81,10 @@ class BackgroundDesktopTarget:
         return True, ""
 
     def _start(self, settings: dict[str, Any], spec: AgentTaskSpec) -> None:
-        self._desktop.launch(settings["program"], settings.get("working_directory"),
-                             settings["chromium"], settings["electron"], unmodified=self._probe is not None)
+        started = self._desktop.launch(settings["program"], settings.get("working_directory"),
+                                       settings["chromium"], settings["electron"],
+                                       unmodified=self._probe is not None)
+        self._launched = started["pid"]
         self._desktop.wait_window(settings.get("window"), timeout=min(settings["start_seconds"], _within(spec)))
         view = ProgramView(self._desktop, settings.get("window"))
         if view.find_main() is None:
@@ -190,7 +193,7 @@ class BackgroundDesktopTarget:
     def cleanup(self) -> None:
         """Close the desktop, which ends the program and everything it started. Safe to call twice."""
         desktop, self._desktop = self._desktop, None
-        self._view = self._tools = self._spec = None
+        self._view = self._tools = self._spec = self._launched = None
         if desktop is not None:
             desktop.close()
 

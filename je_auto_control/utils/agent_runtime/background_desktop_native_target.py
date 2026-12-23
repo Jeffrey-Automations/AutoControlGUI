@@ -85,11 +85,13 @@ class NativeBackgroundStateTarget(_OwnDesktopHost, NativeSemanticTarget):
     def __init__(self, profile: AgentTargetProfile) -> None:
         super().__init__(argv=(sys.executable, "-u", "-m", _WORKER, "--state"),
                          resource_path=_lock_path(profile, True), profile=profile.to_dict())
-        self.steps: dict[str, Any] = thaw(profile.settings)["steps"]
+        settings = thaw(profile.settings)
+        self.steps: dict[str, Any] = settings["steps"]
+        self.control: dict[str, Any] | None = settings.get("control")
 
     def review(self, _name: str, arguments: Mapping[str, Any], expected: SemanticSnapshot) -> None:
         """Refuse a step the observed state does not call for, before it counts as an attempt."""
-        bind_step(self.steps, arguments).review(dict(expected.fields))
+        bind_step(self.steps, arguments, self.control).review(dict(expected.fields))
 
     def cleanup(self) -> None:
         """Close the desktop with the helper; ending the helper ends the program whatever it answers."""

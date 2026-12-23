@@ -452,17 +452,44 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
     if command is not None and command.revision != applied:
         apply(command.fields)           # 這裡只會有 spec 允許的欄位；最終由程式自己決定
         applied = command.revision
+    publish_state({"applied": applied, "speed": speed})     # 寫在狀態頁上的回覆
 
 用其他方式啟動時沒有這塊頁，``read`` 永遠回傳 ``None``，所以這段迴圈可以一直留在程式裡。沒有安裝 AutoControl 的
-程式只要複製一個檔案：``je_auto_control/utils/state_page/subscriber.py``\ （只用標準函式庫）。
-``background_control``\ （``AC_background_desktop_control``、``BackgroundDesktop.control``）把一組指令當成一次投遞寫入：
+程式只要複製一個檔案：Python 用 ``je_auto_control/utils/state_page/subscriber.py``\ （只用標準函式庫），
+C 與 C++ 用同一個資料夾的 ``ac_control_page.h``：
+
+.. code-block:: c
+
+    static ac_control_page control;
+    static char text[AC_CONTROL_TEXT];
+    ac_control_command command;
+    int64_t speed;
+    ac_control_open(&control);
+    if (ac_control_read(&control, &command, text, sizeof text) && command.revision != applied) {
+        if (ac_control_int(text, "speed", 0, 10, &speed))   /* 不在 0 到 10 之間時為 0 */
+            set_speed(speed);
+        applied = command.revision;
+    }
+
+``background_control``\ （``AC_background_desktop_control``、``BackgroundDesktop.control``）把一組指令當成一次投遞寫入，
+並回傳它的 ``revision``。程式公開自己最後套用的 ``revision``，就等於回覆了那一筆指令，兩塊頁合起來便是一來一回的溝通：
+
+.. code-block:: python
+
+    told = ac.background_control("game-test", {"speed": 7, "paused": False})
+    state = ac.background_state("game-test", expect={"applied": told["revision"]}, timeout=20)
+    assert state["fields"]["speed"] == 7
 
 .. code-block:: json
 
     ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
 
+受管任務可以用一個步驟做完同樣的事，見 ``docs/AGENT_TASKS.md`` 的 ``write``。
+
 * 主機一次送出要同時生效的具名值；程式只保留它宣告可寫、且落在宣告範圍內的欄位，其餘丟棄（``command.rejected``
   會說明各欄位被丟棄的原因）。
+* 規格裡無法用來檢查的界限（例如文字欄位的 ``max``、不是整數的 ``min``），在程式建立 ``ControlSpec`` 時就會引發
+  ``ValueError``。
 * 每次寫入都是一次新投遞：不論欄位有沒有變，``revision`` 都加一，程式便能分辨這是新指令還是已套用過的。
 * 同一桌面上有好幾個程式時，用 ``program``\ （啟動時回傳的 ``pid``）指定；用 ``schema`` 與 ``version`` 指定程式要核對的契約。
 * 最多 64 個欄位，每個是文字、整數、true、false 或 null，合計不超過 64 KiB。控制頁是暫存資料夾裡的檔案，只有該

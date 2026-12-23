@@ -679,18 +679,45 @@ it writes to a page the program chose to read:
     if command is not None and command.revision != applied:
         apply(command.fields)           # only fields the spec allows are here; the program has the last word
         applied = command.revision
+    publish_state({"applied": applied, "speed": speed})     # the answer, on the state page
 
 Started any other way there is no page and ``read`` returns ``None`` for ever, so the loop can stay in the
-program. A program without AutoControl copies one file, ``je_auto_control/utils/state_page/subscriber.py``
-(standard library only). ``background_control`` (``AC_background_desktop_control``, ``BackgroundDesktop.control``)
-writes a command as one delivery:
+program. A program without AutoControl copies one file: ``je_auto_control/utils/state_page/subscriber.py`` for
+Python (standard library only), or ``ac_control_page.h`` beside it for C and C++:
+
+.. code-block:: c
+
+    static ac_control_page control;
+    static char text[AC_CONTROL_TEXT];
+    ac_control_command command;
+    int64_t speed;
+    ac_control_open(&control);
+    if (ac_control_read(&control, &command, text, sizeof text) && command.revision != applied) {
+        if (ac_control_int(text, "speed", 0, 10, &speed))   /* 0 for a value outside 0 to 10 */
+            set_speed(speed);
+        applied = command.revision;
+    }
+
+``background_control`` (``AC_background_desktop_control``, ``BackgroundDesktop.control``) writes a command as one
+delivery and returns its ``revision``. A program that publishes the last revision it applied has answered that very
+command, so the two pages together are a conversation:
+
+.. code-block:: python
+
+    told = ac.background_control("game-test", {"speed": 7, "paused": False})
+    state = ac.background_state("game-test", expect={"applied": told["revision"]}, timeout=20)
+    assert state["fields"]["speed"] == 7
 
 .. code-block:: json
 
     ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
 
+A managed task can do the same in one step: see ``write`` in ``docs/AGENT_TASKS.md``.
+
 * The host sends the named values in force together; the program keeps only the fields it declared writable,
   within the ranges it declared, and drops the rest (``command.rejected`` says why each was dropped).
+* A bound the spec could not hold a value to (``max`` on text, a ``min`` that is no whole number) raises
+  ``ValueError`` when the program makes its ``ControlSpec``.
 * Every write is a new delivery: ``revision`` grows whether or not the fields changed, so the program can
   tell a fresh command from one it has already applied.
 * Name the program with ``program`` (the ``pid`` its launch returned) when several run on one desktop; give

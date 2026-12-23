@@ -211,7 +211,8 @@ def background_control(session: str, fields: Mapping[str, Any], program: Optiona
     truth or null values, written as one delivery. ``program`` is the pid a launch returned, for when several
     run here; ``schema`` and ``version`` name the contract the program checks. The program keeps only the
     fields it allowed and decides what to do; its own memory is never touched, and a program that does not
-    read its page is unaffected. Returns ``{"program", "schema", "version", "fields"}``.
+    read its page is unaffected. Returns ``{"program", "schema", "version", "revision", "fields"}``: a program
+    that publishes the last ``revision`` it applied answers this very write (:func:`background_state`).
     """
     if not isinstance(fields, Mapping):
         raise BackgroundDesktopError("fields is an object of the named values to put in force")

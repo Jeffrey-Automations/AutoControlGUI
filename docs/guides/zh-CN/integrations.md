@@ -104,6 +104,13 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
 ```
 
+同一个程序也可以接受指令。它用 `ControlSpec` 声明哪些字段可以写入、范围是多少，再用 `read_control` 读取符合的指令；
+程序的内存不会被改动。每条指令都有一个 `revision`，程序公开自己最后套用的 `revision`，就等于回复了那条指令：
+
+```json
+["AC_background_desktop_control", {"session": "notes-test", "fields": {"zoom": 150}}]
+```
+
 也可以同时运行好几个程序，每个都是一个受管任务，各自在自己的隐藏桌面上：
 见 [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop)。
 程序会公开状态时，任务可以执行具名步骤，并以程序自己说的状态确认完成：

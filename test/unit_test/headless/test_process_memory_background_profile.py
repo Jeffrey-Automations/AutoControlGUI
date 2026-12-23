@@ -57,6 +57,7 @@ def test_unknown_and_desktop_operations_are_unsupported_not_a_fallback():
     assert route(WINDOWS_PROFILE, "task.completion").channel is Channel.STATE_READBACK
     assert route(WINDOWS_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
     assert route(WINDOWS_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
+    assert route(WINDOWS_PROFILE, "program.command").channel is Channel.CONTROL_PAGE
     assert route(WINDOWS_PROFILE, "program.fields").channel is Channel.MEMORY_READ
 
 
@@ -102,7 +103,8 @@ def test_a_profile_needs_unique_routes(routes):
 
 def test_writes_are_only_declared_by_command_channels():
     writing = {item.channel for item in WINDOWS_PROFILE.routes if not item.read_only}
-    assert writing <= {Channel.APPLICATION_API, Channel.OS_SERVICE, Channel.HIDDEN_DESKTOP}
+    assert writing <= {Channel.APPLICATION_API, Channel.OS_SERVICE, Channel.HIDDEN_DESKTOP,
+                       Channel.CONTROL_PAGE}
     assert all(item.read_only for item in WINDOWS_PROFILE.routes if item.channel is Channel.MEMORY_READ)
 
 

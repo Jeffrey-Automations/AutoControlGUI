@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '66768755d14755120ddc0421832946b033e64b2314e20d9b1bd2652def85eb81'
+PUBLIC_ORDER_SHA256 = 'f8082c18a8e58a63fd0f718f0b9e42de281e6f96607569e5c5d8bf6a32d4ec71'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -1475,8 +1475,8 @@ EXPORTS: dict[str, ExportBinding] = {
     'background_glance': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_glance'),
     'run_background_batch': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'run_background_batch'),
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
-    'background_state': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_state'),
     'background_control': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_control'),
+    'background_state': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_state'),
     'background_wait': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_wait'),
     'StatePageError': AttributeBinding(_UTILS_STATE_PAGE, 'StatePageError'),
     'StatePublisher': AttributeBinding(_UTILS_STATE_PAGE, 'StatePublisher'),

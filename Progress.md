@@ -607,13 +607,10 @@ F 還缺：
 
 - `DECIDE` **用探針讀第一個第三方程式**：程式探針（`utils/process_memory/located_probe.py`）已用自有測試程式實測，還沒有指定要讀哪個
   真實程式。值在 DLL 裡或是浮點數的程式目前無法描述，等有具體目標再補。
-- `TODO` **控制頁的受管任務整合**：雙向控制頁（主機寫、程式讀）已交付為獨立能力（`background_control`、
-  `AC_background_desktop_control`、`ControlPage`/`ControlSubscriber`/`ControlSpec`，見 U-20261223-09）。受管任務還不能把
-  「寫一筆指令並以程式回報的狀態確認完成」宣告成一個步驟；要在 `background_desktop` 設定檔加 `control`（對應 `steps` 的寫入版），
-  讓受管任務用宣告的 spec 寫指令、再用狀態頁的 `sequence_checked` 觀測證明完成。
-- `TODO` **控制頁的 C／C++ 讀取標頭**：狀態頁有 `ac_state_page.h` 供無 AutoControl 的 C／C++ 程式整檔複製；控制頁目前只提供
-  Python 的 `subscriber.py`。需補一個對稱的 `ac_control_page.h`（同一頁格式、magic `ACCTRL01`、序號／CRC 重讀迴圈），並在有 C
-  編譯器的機器上驗證。
+- `TODO` **離屏模式點標題列的測試在雙螢幕機器上失敗**：`test_background_desktop_input.py` 的
+  `test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work[offscreen]` 於 2026-12-23 在一台 1920×1080 加
+  1536×864（縮放不同）的 Windows 11 上每次都失敗：標題列的點擊沒有被判成標題列（回傳沒有 `area`），`hidden` 模式通過。
+  原因未查，懷疑與停放位置的縮放比例有關（`_offscreen.py`、`_windows.py`）。
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 

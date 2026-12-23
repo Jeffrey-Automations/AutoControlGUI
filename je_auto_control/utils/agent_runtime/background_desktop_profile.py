@@ -24,7 +24,7 @@ MAX_START_S = 300.0
 _MAX_ARGUMENTS = 64
 _MAX_TEXT = 4096
 _FIELDS = frozenset({"program", "working_directory", "window", "start_seconds", "chromium", "electron",
-                     "state", "steps", "probe"})
+                     "state", "steps", "control", "probe"})
 #: What the fields a profile's probe finds are called.
 _PROBE_NAME = "program"
 
@@ -86,7 +86,7 @@ def background_desktop_settings(data: dict[str, Any]) -> dict[str, Any]:
     if set(data) - _FIELDS or "program" not in data:
         raise AgentTaskError("background desktop settings hold a program and optional "
                              "working_directory, window, start_seconds, chromium, electron, probe, "
-                             "or state with steps")
+                             "or state with steps and what they may write, control")
     settings: dict[str, Any] = {"program": _program(data["program"]),
                                 "start_seconds": _seconds(data.get("start_seconds", DEFAULT_START_S)),
                                 **_drivers(data), **state_settings(data), **_probed(data)}

@@ -184,6 +184,31 @@ A task then acts with `{"tool": "AC_background_desktop_step", "arguments": {"ste
 - **Publish what a step changes, not what always changes.** A clock or a frame counter makes every observation old before it can be used.
 - The program could still change by itself between the last look and the first input, so a step's receipt says `non_atomic`.
 
+**Steps that write a command.** A program that also reads a control page ([how](source/Eng/doc/background_desktop/background_desktop_doc.rst)) can be told what to do instead of being typed at. The profile's `control` repeats what the program lets its host write, and a step has `write` in place of `do`:
+
+```json
+{
+  "state": {"schema": "player", "version": 1, "fields": ["speed", "paused"]},
+  "control": {
+    "schema": "player-control",
+    "version": 1,
+    "fields": {"speed": {"type": "int", "min": 0, "max": 10}, "paused": {"type": "bool"}}
+  },
+  "steps": {
+    "play": {
+      "inputs": ["speed"],
+      "write": {"speed": {"input": "speed"}, "paused": false},
+      "until": {"speed": {"input": "speed"}, "paused": false}
+    }
+  }
+}
+```
+
+- **`control`** holds the schema and version each command is stamped with, and the fields with their type (`text`, `int`, `bool`) and bounds (`min`, `max`, `max_length`, `choices`). It is the program's own `ControlSpec`, repeated: the program still has the last word.
+- **An input takes the type of the field it fills**: here `{"step": "play", "inputs": {"speed": 7}}`, a number and not the text `"7"`.
+- **A command the program would not take whole is refused** before it counts as an attempt. The program would act on the rest of it, and nobody asked for that.
+- **A step writes one command or sends inputs, never both.** Everything else is as above: it is written only at the state the task saw, once, and the state in `until` proves it. The receipt's `command` is the command's revision.
+
 ---
 
 ## 8. Human takeover, crash recovery & reconciliation

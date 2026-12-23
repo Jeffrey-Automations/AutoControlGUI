@@ -5,6 +5,7 @@ a field the spec does not name, is dropped when the page is read. The host may h
 bad write at once. Nothing of the program's memory is touched: the two share a page, by consent.
 """
 import os
+import threading
 
 import pytest
 
@@ -51,6 +52,19 @@ def test_a_spec_refuses_an_unknown_type_or_key():
         ControlSpec({})
 
 
+@pytest.mark.parametrize("rule, said", [
+    ({"type": "text", "max": 4}, "unknown keys"), ({"type": "int", "max_length": 4}, "unknown keys"),
+    ({"type": "bool", "choices": [True]}, "unknown keys"), ({"type": "int", "min": "0"}, "whole numbers"),
+    ({"type": "int", "max": True}, "whole numbers"), ({"type": "text", "max_length": 2.5}, "whole numbers"),
+    ({"type": "int", "min": 3, "max": 2}, "min above its max"), ({"type": "int", "choices": []}, "as its choices"),
+    ({"type": "int", "choices": ["1"]}, "as its choices"), ({"type": "text", "choices": "slow"}, "as its choices"),
+    ({"type": ["int"]}, "needs a type"), ({}, "needs a type"), ("int", "needs a type"),
+], ids=str)
+def test_a_bound_that_nothing_would_hold_a_value_to_is_refused(rule, said):
+    with pytest.raises(ValueError, match=said):
+        ControlSpec({"x": rule})
+
+
 def test_the_program_reads_the_command_the_host_wrote(paged):
     page, subscriber = paged
     assert subscriber.read() is None                 # nothing written yet
@@ -78,6 +92,41 @@ def test_every_write_is_a_new_delivery_even_when_the_fields_are_the_same(paged):
     assert subscriber.read().revision == first + 1
 
 
+def test_the_host_is_told_the_revision_the_program_reads(paged):
+    page, subscriber = paged
+    for expected in (1, 2, 3):
+        assert page.write({"speed": 3})["revision"] == expected == subscriber.read().revision
+
+
+def test_a_spec_holds_for_each_read_whatever_an_earlier_one_was_given(paged):
+    page, _subscriber = paged
+    page.write({"speed": 50, "mode": "slow"})
+    assert dict(read_control().fields) == {"speed": 50, "mode": "slow"}
+    kept = read_control(ControlSpec({"speed": {"type": "int", "max": 10}, "mode": {"type": "text"}}))
+    assert dict(kept.fields) == {"mode": "slow"} and set(kept.rejected) == {"speed"}
+    assert dict(read_control(ControlSpec({"speed": {"type": "int"}})).fields) == {"speed": 50}
+
+
+def test_writers_at_once_lose_no_command_and_mix_none(paged):
+    page, subscriber = paged
+    told, start = [], threading.Barrier(4)
+
+    def write(letter):
+        start.wait(10)
+        for _ in range(200):
+            told.append(page.write({"mode": letter * 300, "label": letter})["revision"])
+
+    writers = [threading.Thread(target=write, args=(letter,)) for letter in "abcd"]
+    for writer in writers:
+        writer.start()
+    for writer in writers:
+        writer.join(30)
+    assert sorted(told) == list(range(1, 801))
+    subscriber.close()
+    last = read_control()
+    assert last.revision == 800 and last.fields["mode"] == last.fields["label"] * 300
+
+
 def test_a_schema_and_version_can_be_stamped_per_command(paged):
     page, subscriber = paged
     page.write({"speed": 1}, schema="other", version=7)
@@ -92,6 +141,27 @@ def test_the_host_can_refuse_a_bad_write_up_front(paged):
         page.write({"speed": 99}, spec=spec)
     assert caught.value.reason is FailureReason.UNSUPPORTED
     assert "speed" in caught.value.args[0]
+
+
+@pytest.mark.parametrize("fields, stamp", [
+    ({}, {}), ({"speed": 1.5}, {}), ({"speed": [1]}, {}), ({"a b": 1}, {}), ({"speed": 1 << 63}, {}),
+    ({"label": "\ud800"}, {}), ("speed", {}), ({"speed": 1}, {"schema": "a b"}), ({"speed": 1}, {"version": -1}),
+], ids=ascii)
+def test_what_is_no_command_is_refused_in_the_frameworks_own_error_and_not_written(paged, fields, stamp):
+    page, subscriber = paged
+    page.write({"speed": 3})
+    with pytest.raises(ControlPageError) as caught:
+        page.write(fields, **stamp)
+    assert caught.value.reason is FailureReason.UNSUPPORTED
+    assert (subscriber.read().revision, dict(subscriber.read().fields)) == (1, {"speed": 3})
+
+
+def test_a_closed_page_takes_no_command(tmp_path):
+    page = ControlPage(str(tmp_path))
+    page.close()
+    page.close()
+    with pytest.raises(ControlPageError, match="closed"):
+        page.write({"speed": 1})
 
 
 def test_a_command_too_large_for_the_page_is_refused(tmp_path):

@@ -11,10 +11,12 @@ range, and reads only the ones that fit::
     if command is not None and command.revision != applied:
         apply(command.fields)          # only fields the spec allows are here; the program is the final word
         applied = command.revision
+        publish_state({"applied": applied, "speed": speed})     # the answer: this very command, and what it led to
 
 Started any other way there is no page: :meth:`ControlSubscriber.read` returns ``None`` for ever, so the loop
 can stay in the program. A program without this package copies this one file. The host never changes the
-program's memory: it writes to this page, and the program decides what, if anything, to do. The page's format
+program's memory: it writes to this page, and the program decides what, if anything, to do. A C or C++ program
+copies ``ac_control_page.h`` beside this file instead. The page's format
 is the state page's (see :mod:`je_auto_control.utils.state_page.publisher`) under the magic ``ACCTRL01``.
 """
 import json
@@ -22,10 +24,11 @@ import mmap
 import os
 import re
 import struct
+import threading
 import time
 import zlib
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Dict, Mapping, Optional, Set, Tuple
 
 CONTROL_PAGE_VARIABLE = "AUTOCONTROL_CONTROL_PAGE"
 CONTROL_TOKEN_VARIABLE = "AUTOCONTROL_CONTROL_TOKEN"  # nosec B105  # reason: a variable's name, not a secret
@@ -33,7 +36,9 @@ CONTROL_MAGIC = b"ACCTRL01"
 _HEADER = struct.Struct("<8s32s64sIIQII")
 _SEQUENCE_AT, _LENGTH_AT, _CRC_AT = 112, 120, 124
 MAX_FIELDS = 64
-_FIELD_TYPES = ("text", "int", "bool")
+#: What a field may be, with the bounds each type can have.
+_FIELD_TYPES: Dict[str, Set[str]] = {"text": {"max_length", "choices"}, "int": {"min", "max", "choices"}, "bool": set()}
+_WHOLE_BOUNDS = ("min", "max", "max_length")
 _NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _TOKEN = re.compile(r"[0-9a-f]{64}")
 #: How long a command still being written is looked at again before this read gives up for now.
@@ -44,9 +49,10 @@ class ControlSpec:
     """Which fields a program lets its host write, and the type and range each must keep.
 
     Each field is ``{"type": "text" | "int" | "bool"}`` with optional bounds: ``min`` and ``max`` for an int,
-    ``max_length`` for text, and ``choices`` (a list of allowed values) for either. A field the spec does not
-    name, or one outside its type or bounds, is dropped when the page is read, so the program only ever sees
-    values it agreed to.
+    ``max_length`` for text, and ``choices`` (a list of allowed values) for either. A bound that belongs to
+    another type raises ``ValueError``, since nothing would hold a value to it. A field the spec does not name,
+    or one outside its type or bounds, is dropped when the page is read, so the program only ever sees values
+    it agreed to.
     """
 
     def __init__(self, fields: Mapping[str, Mapping[str, Any]]) -> None:
@@ -58,11 +64,9 @@ class ControlSpec:
     def _checked_rule(name: str, rule: Mapping[str, Any]) -> Dict[str, Any]:
         if not isinstance(name, str) or not _NAME.fullmatch(name):
             raise ValueError("a control field's name is 1-128 letters, digits, '_', '.', ':' or '-'")
-        if not isinstance(rule, Mapping) or rule.get("type") not in _FIELD_TYPES:
-            raise ValueError(f"control field {name} needs a type of {', '.join(_FIELD_TYPES)}")
-        allowed = {"type", "min", "max", "max_length", "choices"}
-        if set(rule) - allowed:
-            raise ValueError(f"control field {name} has unknown keys {sorted(set(rule) - allowed)}")
+        trouble = _rule_trouble(rule)
+        if trouble:
+            raise ValueError(f"control field {name} {trouble}")
         return dict(rule)
 
     @property
@@ -85,6 +89,33 @@ class ControlSpec:
             else:
                 accepted[name] = value
         return accepted, rejected
+
+
+def _rule_trouble(rule: Any) -> str:
+    """Why a rule could not be held to, or '' when it can: a bound nobody would look at is no bound."""
+    kind = rule.get("type") if isinstance(rule, Mapping) else None
+    if not isinstance(kind, str) or kind not in _FIELD_TYPES:
+        return f"needs a type of {', '.join(_FIELD_TYPES)}"
+    unknown = set(rule) - _FIELD_TYPES[kind] - {"type"}
+    if unknown:
+        return f"has unknown keys {sorted(map(str, unknown))} for {kind}"
+    return _whole_trouble(rule) or (_choices_trouble(kind, rule["choices"]) if "choices" in rule else "")
+
+
+def _whole_trouble(rule: Mapping[str, Any]) -> str:
+    """Why these are no bounds, or '' when they are."""
+    if any(type(rule[key]) is not int for key in _WHOLE_BOUNDS if key in rule):
+        return "needs whole numbers as its bounds"
+    if "min" in rule and "max" in rule and rule["min"] > rule["max"]:
+        return "has its min above its max"
+    return ""
+
+
+def _choices_trouble(kind: str, choices: Any) -> str:
+    """Why these are no choices for a field of ``kind``, or '' when they are."""
+    if not isinstance(choices, (list, tuple)) or not choices or any(_type_trouble(kind, value) for value in choices):
+        return f"needs a list of {kind} values as its choices"
+    return ""
 
 
 def _type_trouble(kind: str, value: Any) -> str:
@@ -116,7 +147,7 @@ def _field_trouble(rule: Mapping[str, Any], value: Any) -> str:
 
 @dataclass(frozen=True)
 class ControlCommand:
-    """One whole set of commands the host wrote. ``revision`` grows by one with every change."""
+    """One whole set of commands the host wrote. ``revision`` grows by one with every write."""
 
     schema: str
     version: int
@@ -124,6 +155,11 @@ class ControlCommand:
     host: int
     fields: Mapping[str, Any] = field(repr=False)
     rejected: Mapping[str, str] = field(default_factory=dict, repr=False)
+
+    def within(self, spec: ControlSpec) -> "ControlCommand":
+        """The same command with only the fields ``spec`` allows; the others are named in ``rejected``."""
+        accepted, rejected = spec.check(self.fields)
+        return replace(self, fields=accepted, rejected={**self.rejected, **rejected})
 
 
 class ControlSubscriber:
@@ -211,11 +247,8 @@ class ControlSubscriber:
             return None
         if not isinstance(fields, dict):
             return None
-        rejected: Dict[str, str] = {}
-        if self._spec is not None:
-            fields, rejected = self._spec.check(fields)
-        return ControlCommand(schema=name, version=version, revision=sequence // 2, host=host,
-                              fields=fields, rejected=rejected)
+        command = ControlCommand(schema=name, version=version, revision=sequence // 2, host=host, fields=fields)
+        return command if self._spec is None else command.within(self._spec)
 
     def close(self) -> None:
         """Let go of the page; the host still owns and deletes it. Safe to call twice."""
@@ -228,15 +261,21 @@ class ControlSubscriber:
 
 
 _shared: Dict[Tuple[str, ...], ControlSubscriber] = {}
+_shared_lock = threading.Lock()
 
 
 def read_control(spec: Optional[ControlSpec] = None) -> Optional[ControlCommand]:
-    """Read the latest command with one shared subscriber; ``None`` where no host writes for this program."""
+    """Read the latest command with one shared subscriber; ``None`` where no host writes for this program.
+
+    ``spec`` holds for this read alone, whatever an earlier one was given.
+    """
     key = (os.environ.get(CONTROL_PAGE_VARIABLE, ""), os.environ.get(CONTROL_TOKEN_VARIABLE, ""))
-    subscriber = _shared.get(key)
-    if subscriber is None:
-        subscriber = _shared[key] = ControlSubscriber(spec)
-    return subscriber.read()
+    with _shared_lock:
+        subscriber = _shared.get(key)
+        if subscriber is None:
+            subscriber = _shared[key] = ControlSubscriber()
+    command = subscriber.read()
+    return command if command is None or spec is None else command.within(spec)
 
 
 __all__ = ["CONTROL_MAGIC", "CONTROL_PAGE_VARIABLE", "CONTROL_TOKEN_VARIABLE", "ControlCommand", "ControlSpec",

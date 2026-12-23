@@ -77,7 +77,7 @@ find = { namespaces = false }
 
 [tool.setuptools.package-data]
 "je_auto_control" = ["py.typed"]
-"je_auto_control.utils.state_page" = ["ac_state_page.h"]
+"je_auto_control.utils.state_page" = ["ac_state_page.h", "ac_control_page.h"]
 "je_auto_control.utils.background_desktop" = [
     "native/ac_frame_hook_x64.dll",
     "native/ac_frame_hook_x86.dll",

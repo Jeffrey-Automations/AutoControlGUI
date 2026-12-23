@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Told and answered: a managed task's step can `write` a command to a program that reads a control page, in place of
+  sending inputs. The `background_desktop` profile's new `control` repeats what the program allows; the program's state
+  proves the step, as before. An input takes the type of the control field it fills.
+- `ac_control_page.h` reads a control page from C and C++ (one file to copy, like `ac_state_page.h`).
+- `background_control`, `BackgroundDesktop.control` and `ControlPage.write` return `revision`, the number the program
+  reads the command under: a program that publishes the last one it applied answers that very write.
+- Fixed: a control page on Linux (`BackgroundDesktop.control` raised `AttributeError` there); `read_control(spec)` held
+  to the first call's spec, or to none; two threads writing to one page at once could lose a command.
+- `ControlSpec` refuses bounds it could not hold a value to (`max` on text, a `min` that is no whole number, `choices`
+  of another type), and `ControlPage.write` raises `ControlPageError` instead of `ValueError` for what is no command.
 - Write a program's commands by consent: a program that reads a control page is driven without the keyboard. It opens
   the page, declares which fields may be written and in what range (`ControlSpec`), and reads the ones that fit
   (`ControlSubscriber`, `read_control`; a program copies `utils/state_page/subscriber.py`, standard library only). The

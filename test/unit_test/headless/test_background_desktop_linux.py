@@ -159,6 +159,41 @@ def test_sessions_at_once_each_see_and_drive_their_own_program(tmp_path, monkeyp
     assert not _xcookie._cookies
 
 
+_OBEDIENT = '''
+import sys, time
+from je_auto_control.utils.state_page.publisher import StatePublisher
+from je_auto_control.utils.state_page.subscriber import ControlSpec, ControlSubscriber
+control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10}}))
+state, applied, speed = StatePublisher("obedient", 1), 0, 1
+until = time.monotonic() + 60
+while time.monotonic() < until:
+    command = control.read()
+    if command is not None and command.revision != applied:
+        applied, speed = command.revision, command.fields.get("speed", speed)
+    state.publish({"applied": applied, "speed": speed})
+    time.sleep(0.02)
+'''
+
+
+@pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
+def test_a_program_is_told_what_to_do_and_answers(tmp_path):
+    pytest.importorskip("Xlib")
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    script = tmp_path / "obedient.py"
+    script.write_text(_OBEDIENT, encoding="utf-8")
+    with BackgroundDesktop() as session:
+        session.launch([sys.executable, str(script)])
+        session.state({"applied": 0, "speed": 1}, timeout=30)
+        told = session.control({"speed": 7})
+        assert session.state({"applied": told["revision"]}, timeout=30).fields["speed"] == 7
+        told = session.control({"speed": 70})               # outside what the program allows: heard, not done
+        assert session.state({"applied": told["revision"]}, timeout=30).fields["speed"] == 7
+        folders = [os.path.dirname(page._path)              # pylint: disable=protected-access  # reason: check the close
+                   for page in session._controls_pages._pages.values()]
+        assert folders and all(map(os.path.isdir, folders))
+    assert not any(map(os.path.exists, folders))
+
+
 @pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
 def test_a_client_without_the_cookie_cannot_reach_the_display(monkeypatch):
     xlib_display = pytest.importorskip("Xlib.display")

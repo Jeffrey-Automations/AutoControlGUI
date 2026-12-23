@@ -310,7 +310,9 @@ def background_desktop_tools() -> List[MCPTool]:
                          "{\"speed\": 5, \"paused\": true}: 1 to 64 text, whole-number, true/false or null "
                          "values. The program keeps only the fields it declared writable, within the ranges "
                          "it declared, and decides what to do; its own memory is never touched, and a program "
-                         "that does not read its page is unaffected. program names one of several here; schema "
+                         "that does not read its page is unaffected. Returns revision: a program that publishes the "
+                         "last one it applied confirms this very command (wait for it with "
+                         "ac_background_desktop_state and expect). program names one of several here; schema "
                          "and version name the contract the program checks."),
             input_schema=schema({"session": _SESSION,
                                  "fields": {"type": "object", "description": "The named values to put in force."},

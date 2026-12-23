@@ -4,7 +4,8 @@ The program is opened and driven as :class:`BackgroundDesktopTarget` does it. Wh
 state the program publishes, with its revision, and what it may do is one of the profile's named steps. A
 step is sent only while the program is at the very state the task was shown, and only a state published after
 it can say that it worked. The program could still change on its own between that look and the first input,
-so a step's receipt says ``non_atomic``.
+so a step's receipt says ``non_atomic``. A step that writes puts one command on the program's control page:
+the program reads it, decides, and answers with its state like after any other step.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from je_auto_control.utils.agent_runtime.policy import TaskPolicy
 from je_auto_control.utils.agent_runtime.semantic_target import SemanticReceipt, SemanticSnapshot, SemanticTarget
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.exception.cancellation import cancellation_checkpoint
+from je_auto_control.utils.state_page.control import ControlPageError
 from je_auto_control.utils.state_page.page import PageState, StatePageError
 
 ADAPTER_ID = "state-page"
@@ -94,7 +96,7 @@ class BackgroundStateTarget(BackgroundDesktopTarget, SemanticTarget):
     def _step(self, name: str, arguments: Mapping[str, Any]) -> BoundStep:
         if name != STEP_TOOL or self._settings is None:
             raise AgentTaskError("command is outside this target's steps")
-        return bind_step(self._settings["steps"], arguments)
+        return bind_step(self._settings["steps"], arguments, self._settings.get("control"))
 
     def perform(self, name: str, arguments: Mapping[str, Any]) -> NoReturn:
         """Refuse a step that does not say which state it was decided on."""
@@ -113,15 +115,26 @@ class BackgroundStateTarget(BackgroundDesktopTarget, SemanticTarget):
             if not before.same_state(expected):
                 raise AgentObservationStale("the program's state changed before the step was sent")
             step.review(dict(before.fields))
-            self._send(step, tools, deadline)
+            sent = self._written(step) if step.write else self._send(step, tools, deadline)
             after = self._reached(step, before, deadline)
         if watch.evidence.disturbed:
             raise AgentEffectUnknown(f"the user's desktop was disturbed: {watch.evidence.detail}")
         return SemanticReceipt(operation_id, "non_atomic", {
-            "step": step.name, "sent": len(step.actions), "revision": after.revision, "fields": dict(after.fields)})
+            "step": step.name, **sent, "revision": after.revision, "fields": dict(after.fields)})
+
+    def _written(self, step: BoundStep) -> dict[str, Any]:
+        """Put the step's command on the program's control page; one that is refused was not written at all."""
+        contract = (self._settings or {})["control"]
+        cancellation_checkpoint()
+        try:
+            told = self._desktop.control(step.write, self._launched, schema=contract["schema"],
+                                         version=contract["version"])
+        except (BackgroundDesktopError, ControlPageError) as error:
+            raise AgentTaskError(f"step {step.name!r} was not written: {error}") from error
+        return {"sent": 1, "command": told["revision"]}
 
     @staticmethod
-    def _send(step: BoundStep, tools: Any, deadline: float) -> None:
+    def _send(step: BoundStep, tools: Any, deadline: float) -> dict[str, Any]:
         for number, (tool, arguments) in enumerate(step.actions):
             cancellation_checkpoint()
             try:
@@ -129,6 +142,7 @@ class BackgroundStateTarget(BackgroundDesktopTarget, SemanticTarget):
             except BackgroundDesktopError as error:
                 raise AgentEffectUnknown(f"step {step.name!r} stopped at input {number + 1} of "
                                          f"{len(step.actions)}: {error}") from error
+        return {"sent": len(step.actions)}
 
     def _reached(self, step: BoundStep, before: SemanticSnapshot, deadline: float) -> SemanticSnapshot:
         """The state the step leads to, published by the same process after the one it was sent at."""

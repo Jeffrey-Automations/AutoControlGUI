@@ -366,11 +366,16 @@ class AgentTasksTab(TranslatableMixin, QWidget):
 
     def _background_state_example(self) -> None:
         steps = {"save": {"when": {"screen": "editor"}, "until": {"saved": True},
-                          "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "ctrl+s"}}]}}
+                          "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "ctrl+s"}}]},
+                 "zoom": {"inputs": ["percent"], "write": {"zoom": {"input": "percent"}},
+                          "until": {"zoom": {"input": "percent"}}}}
+        control = {"schema": "my-editor-control", "version": 1,
+                   "fields": {"zoom": {"type": "int", "min": 10, "max": 500}}}
         profile = AgentTargetProfile(name="reviewed-program", kind="background_desktop", allowed_tools=(STEP_TOOL,),
                                      settings={"program": [str(Path.cwd() / "program")], "window": "title",
                                                "state": {"schema": "my-editor", "version": 1,
-                                                         "fields": ["saved", "screen"]}, "steps": steps})
+                                                         "fields": ["saved", "screen", "zoom"]},
+                                               "control": control, "steps": steps})
         self._target_request.setPlainText(json.dumps(profile.to_dict(), ensure_ascii=False, indent=2))
         self._action.setPlainText(json.dumps({"tool": STEP_TOOL, "arguments": {"step": "save"}}, indent=2))
         self._pages.setCurrentIndex(self._page_keys.index("agent_page_targets"))

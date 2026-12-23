@@ -874,6 +874,9 @@ AC_background_desktop_* | ac_background_desktop_* (MCP) | Background Desktop tab
     leave out what passed
   → launch: a state page of the program's own in its environment (utils/state_page: publisher.py or ac_state_page.h
     in the program, page.py here; sequence + CRC-32); _states reads it while the process that wrote it runs
+  → control: a control page beside it (_program_controls; state_page/control.py here, subscriber.py or ac_control_page.h
+    in the program): the host writes named fields, the program keeps those its ControlSpec allows and answers on its
+    state page with the revision it applied; the program's memory is never written
   → state(probe): a program that publishes none, launched `unmodified` (Windows). process_memory/located_probe holds the
     file (one executable by SHA-256, offsets and pointer steps); _probes finds the one program of the session's job
     that runs it (_members) and reads through ProcessMemoryReader; best effort, so no proof for a managed task
@@ -912,7 +915,8 @@ AgentRuntime → target_factory → NativeBackgroundDesktopTarget (host: a lock 
   → every action under watch_noninterference(); `disturbed` is an unknown effect
   profile with `state` and `steps` (background_desktop_steps): NativeBackgroundStateTarget → the same helper with
   --state → BackgroundStateTarget: observe = the program's state page as a sequence-checked SemanticSnapshot;
-  a step is sent once, only at the state the task saw, then read back; the later state proves `semantic` completion
+  a step is sent once, only at the state the task saw, then read back; the later state proves `semantic` completion;
+  a step with `write` puts one command, checked against the profile's `control`, on the program's control page
 utils/background_desktop/_slots counts open desktops across processes (lock files the system frees);
 _clipboard_turn lends the one clipboard all desktops share to one session at a time and gives the user theirs back;
 _guardian ends an Xvfb session's processes when its owner is killed (Windows: the job object does)

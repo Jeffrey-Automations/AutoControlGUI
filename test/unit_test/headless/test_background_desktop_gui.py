@@ -125,6 +125,27 @@ def test_the_tab_opens_launches_shows_a_blank_window_by_its_controls_and_clicks(
         tab.deleteLater()
 
 
+def test_a_command_is_written_from_the_tab_and_shown_with_its_revision(qapp, fake_sessions, monkeypatch):
+    from je_auto_control.gui.background_desktop_tab import BackgroundDesktopTab
+    monkeypatch.setattr(sessions, "background_control", lambda session, fields: fake_sessions.append(
+        ("control", session, fields)) or {"program": 5, "schema": "control", "version": 1, "revision": 31,
+                                          "fields": fields})
+    tab = BackgroundDesktopTab()
+    try:
+        _act(tab, "bgd_open_btn")()
+        assert _pump(qapp, lambda: tab._session == "s1" and not tab._op.busy)
+        tab._fields.setText('{"speed": ')
+        _act(tab, "bgd_control_btn")()
+        assert "JSON" in tab._status.text() and not [call for call in fake_sessions if call[0] == "control"]
+        tab._fields.setText('{"speed": 5, "paused": true}')
+        _act(tab, "bgd_control_btn")()
+        assert _pump(qapp, lambda: "31" in tab._status.text())
+        assert fake_sessions[-1] == ("control", "s1", {"speed": 5, "paused": True})
+    finally:
+        tab.dispose()
+        tab.deleteLater()
+
+
 def test_a_regression_spec_is_run_off_the_gui_thread_and_its_verdict_and_last_picture_shown(qapp, tmp_path,
                                                                                             monkeypatch):
     from je_auto_control.gui import background_desktop_tab

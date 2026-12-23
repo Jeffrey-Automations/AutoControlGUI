@@ -365,7 +365,7 @@ class BackgroundDesktopTab(TranslatableMixin, QWidget):
 
     def _wrote_control(self, result: Dict[str, Any]) -> None:
         self._status_text.show("bgd_status_control", schema=result["schema"], version=result["version"],
-                               count=len(result["fields"]))
+                               revision=result["revision"], count=len(result["fields"]))
 
     def _selected_control(self) -> Optional[List[int]]:
         item = self._controls.currentItem()

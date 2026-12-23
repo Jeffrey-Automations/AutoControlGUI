@@ -13,6 +13,7 @@ import mmap
 import os
 import secrets
 import shutil
+import threading
 from typing import Any, Dict, Mapping, Optional
 
 from je_auto_control.utils.process_memory.models import FailureReason, MemoryObservationError
@@ -50,6 +51,7 @@ class ControlPage:
         self._folder, self._path = folder, os.path.join(folder, "page")
         self._token = secrets.token_bytes(_TOKEN_BYTES)
         self._capacity = capacity
+        self._lock = threading.Lock()
         self._view: Optional[mmap.mmap] = None
         self._file: Any = None
         with open(self._path, "xb") as page:
@@ -69,32 +71,41 @@ class ControlPage:
         ``fields`` are checked the way a state is (1-64 named text, whole-number, truth or null values). With
         ``spec`` the host rejects here anything the program would drop, so a mistake is caught at once rather
         than silently ignored; without one the program's own spec is the only guard. ``schema`` and ``version``,
-        when given, stamp this command instead of the page's own. Every call is a new delivery, revision one
-        past the last.
+        when given, stamp this command instead of the page's own. Every call is a new delivery; ``revision`` in
+        what is returned is the number the program reads it under, so a program that publishes the last one it
+        applied answers this very write. Nothing is written when :class:`ControlPageError` is raised.
         """
-        if self._view is None:
-            raise ControlPageError(FailureReason.TARGET_CHANGED, "the program's control page is closed")
-        stamp = checked_schema(schema, self._version if version is None else version) if schema is not None else (
-            self._schema, self._version)
-        checked = check_fields(fields)
+        try:
+            stamp = checked_schema(self._schema.decode("ascii") if schema is None else schema,
+                                   self._version if version is None else version)
+            checked = check_fields(fields)
+        except ValueError as error:
+            raise ControlPageError(FailureReason.UNSUPPORTED, f"not a command: {error}") from error
         if spec is not None:
             accepted, rejected = spec.check(checked)
             if rejected:
                 raise ControlPageError(FailureReason.UNSUPPORTED,
                                        f"the program does not allow { {name: why for name, why in rejected.items()} }")
             checked = accepted
-        body = json.dumps(checked, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        try:
+            body = json.dumps(checked, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ControlPageError(FailureReason.UNSUPPORTED, "the command holds text that is not Unicode") from error
         if len(body) > self._capacity:
             raise ControlPageError(FailureReason.UNSUPPORTED,
                                    f"the command is {len(body)} bytes; the page holds {self._capacity}")
-        write_frame(self._view, CONTROL_MAGIC, self._token, stamp[0], stamp[1], os.getpid(), body)
-        return {"schema": stamp[0].rstrip(b"\x00").decode("ascii"), "version": stamp[1], "fields": checked}
+        with self._lock:                                # two writers at once would mix their commands
+            if self._view is None:
+                raise ControlPageError(FailureReason.TARGET_CHANGED, "the program's control page is closed")
+            revision = write_frame(self._view, CONTROL_MAGIC, self._token, stamp[0], stamp[1], os.getpid(), body)
+        return {"schema": stamp[0].decode("ascii"), "version": stamp[1], "revision": revision, "fields": checked}
 
     def close(self) -> None:
         """Let go of the page and delete it with its folder. Safe to call twice."""
-        view, self._view = self._view, None
-        if view is not None:
-            view.close()
+        with self._lock:
+            view, self._view = self._view, None
+            if view is not None:
+                view.close()
         page, self._file = self._file, None
         if page is not None:
             page.close()

@@ -17,13 +17,15 @@ REFERENCE_SCHEMA = {"oneOf": [
 ]}
 
 
-def offered_tools(names: Sequence[str], steps: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+def offered_tools(names: Sequence[str], steps: Mapping[str, Any] | None = None,
+                  control: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     """Clone offered schemas and add a host-resolved target option only to reviewed point tools.
 
-    ``steps`` are those of the task's own target, for one that is driven by named steps.
+    ``steps`` are those of the task's own target, for one that is driven by named steps, and ``control`` says
+    what they may write.
     """
     from je_auto_control.utils.agent_runtime.background_desktop_steps import STEP_TOOL, step_tool
-    return [step_tool(steps)] if steps and list(names) == [STEP_TOOL] else _exported_tools(names)
+    return [step_tool(steps, control)] if steps and list(names) == [STEP_TOOL] else _exported_tools(names)
 
 
 def _exported_tools(names: Sequence[str]) -> list[dict[str, Any]]:

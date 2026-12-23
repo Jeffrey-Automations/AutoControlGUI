@@ -32,6 +32,7 @@ class Channel(str, Enum):
     APPLICATION_API = "application_api"  # an application's official API, CLI or IPC
     HIDDEN_DESKTOP = "hidden_desktop"  # window messages to a program this host started on a desktop of its own
     PROGRAM_STATE = "program_state"    # the state a program this host started publishes for it to read
+    CONTROL_PAGE = "control_page"      # the page a program this host started reads its commands from
     OS_SERVICE = "os_service"          # one approved service's management interface
     STATE_READBACK = "state_readback"  # fresh state or artifact verification under runtime authority
 
@@ -126,6 +127,9 @@ WINDOWS_PROFILE = BackgroundProfile("windows", (
                     RouteState.EXISTING),
     BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
                     "Read-only on this side; counts only while the process that wrote it runs", RouteState.EXISTING),
+    BackgroundRoute("program.command", "Command a program reads", Channel.CONTROL_PAGE, False,
+                    "One page the program opened and may ignore; never its memory, and only its state says it was done",
+                    RouteState.EXISTING),
     BackgroundRoute("program.fields", "Fields a probe finds in a program", Channel.MEMORY_READ, True,
                     "Only the pinned executable, started by this session with nothing of ours in it; no writes",
                     RouteState.EXISTING),
@@ -152,6 +156,8 @@ MACOS_PROFILE = BackgroundProfile("darwin", (
                     "macOS has no desktop a program can be started on unseen", RouteState.UNSUPPORTED),
     BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
                     "Published only to a program started on a hidden desktop", RouteState.UNSUPPORTED),
+    BackgroundRoute("program.command", "Command a program reads", Channel.CONTROL_PAGE, False,
+                    "Offered only to a program started on a hidden desktop", RouteState.UNSUPPORTED),
     BackgroundRoute("program.fields", "Fields a probe finds in a program", Channel.MEMORY_READ, True,
                     "macOS task_for_pid memory reading is intentionally unsupported", RouteState.UNSUPPORTED),
     BackgroundRoute("os.service", "OS service operation", Channel.OS_SERVICE, False,
@@ -177,6 +183,9 @@ LINUX_PROFILE = BackgroundProfile("linux", (
                     RouteState.EXISTING),
     BackgroundRoute("program.state", "State a program publishes", Channel.PROGRAM_STATE, True,
                     "Read-only on this side; counts only while the process that wrote it runs", RouteState.EXISTING),
+    BackgroundRoute("program.command", "Command a program reads", Channel.CONTROL_PAGE, False,
+                    "One page the program opened and may ignore; never its memory, and only its state says it was done",
+                    RouteState.EXISTING),
     BackgroundRoute("program.fields", "Fields a probe finds in a program", Channel.MEMORY_READ, True,
                     "Linux process_vm_readv/ptrace reading is intentionally unsupported", RouteState.UNSUPPORTED),
     BackgroundRoute("os.service", "OS service operation", Channel.OS_SERVICE, False,

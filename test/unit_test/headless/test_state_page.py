@@ -4,8 +4,7 @@ Writers in Python and, where a compiler is found, in C publish without pause whi
 read may mix two states. A page with another token, format, length or checksum is refused, whatever it holds.
 """
 import os
-import shutil
-import subprocess  # nosec B404  # reason: writers and a compiler are started from literal argv lists
+import subprocess  # nosec B404  # reason: writers are started from literal argv lists
 import sys
 import threading
 import time
@@ -17,8 +16,8 @@ from je_auto_control.utils.background_desktop._states import ProgramStates, hold
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.process_memory.models import FailureReason
 from je_auto_control.utils.state_page import StatePage, StatePageError, StatePublisher, publish_state, publisher
+from headless._native_fixture import build_fixture
 
-_HEADER_FOLDER = Path(publisher.__file__).parent
 _WRITER = Path(__file__).resolve().parents[2] / "fixtures" / "state_page" / "state_writer.c"
 _PYTHON_WRITER = """
 import importlib.util, os, sys
@@ -241,34 +240,10 @@ def test_a_python_writer_is_read_whole_while_it_writes(page, tmp_path):
         process.wait()
 
 
-def _windows_compile(target: Path, work: Path) -> None:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-    try:
-        import build_frame_hook
-    finally:
-        sys.path.pop(0)
-    if not build_frame_hook.VSWHERE.exists() or build_frame_hook._installation() is None:
-        pytest.skip("no MSVC toolset here")
-    arch = next(item for item in build_frame_hook.ARCHES if item.name == "x64")
-    command = (f'cl /nologo /W4 /WX /O2 /I"{_HEADER_FOLDER}" "{_WRITER}" /Fo"{work.as_posix()}/" /Fe"{target}"')
-    assert build_frame_hook._run(arch, [command]) == 0
-
-
 @pytest.fixture(scope="module")
 def native_writer(tmp_path_factory):
     """The C writer, built with warnings as errors, or a skip where there is no compiler."""
-    work = tmp_path_factory.mktemp("state-writer")
-    target = work / "state_writer.exe"
-    if sys.platform == "win32":
-        _windows_compile(target, work)
-        return target
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if compiler is None:
-        pytest.skip("no C compiler here")
-    subprocess.run(  # nosec B603  # reason: a found compiler and this repository's own source
-        [compiler, "-std=c99", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-Wall", "-Wextra", "-Werror", "-O2",
-         f"-I{_HEADER_FOLDER}", str(_WRITER), "-o", str(target)], check=True, timeout=60)
-    return target
+    return build_fixture(_WRITER, tmp_path_factory.mktemp("state-writer"))
 
 
 def test_a_native_writer_is_read_whole_while_it_writes(page, native_writer, tmp_path):

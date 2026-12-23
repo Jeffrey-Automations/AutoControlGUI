@@ -129,6 +129,7 @@ class BackgroundDesktop:
     _woke_display: bool
     _slot: MachineSlot
     _states: Any
+    _controls_pages: Any
     _probes: Any = None
 
     def __new__(cls, *_args: Any, **_kwargs: Any) -> "BackgroundDesktop":
@@ -532,7 +533,7 @@ class BackgroundDesktop:
         the program's control page as one delivery. ``program`` is the pid a launch returned, for when several
         run here; ``schema`` and ``version`` name the contract the program checks. The program keeps only the
         fields it allowed and decides what to do; its own memory is never touched, and a program that does not
-        read its page is unaffected. ``schema`` and ``version`` are kept per launch, so they are set once.
+        read its page is unaffected. Returns ``revision`` too, the number the program reads this command under.
         """
         self._check_open()
         return self._controls_pages.write(fields, program, schema=schema, version=version)

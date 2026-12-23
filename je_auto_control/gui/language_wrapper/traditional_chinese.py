@@ -2286,7 +2286,8 @@ traditional_chinese_word_dict.update({
     "bgd_control_btn": "寫入程式指令",
     "bgd_fields_label": "指令欄位（JSON）：",
     "bgd_fields_placeholder": "要生效的具名值，例如 {\"speed\": 5, \"paused\": true}",
-    "bgd_status_control": "已寫入指令 {schema} 版本 {version}：{count} 個欄位。程式只會採用它允許的部分。",
+    "bgd_status_control": "已寫入指令 {revision}（{schema} 版本 {version}）：{count} 個欄位。"
+                          "程式只會採用它允許的部分。",
     "bgd_control_bad_json": "指令欄位不是 JSON：{error}",
     "bgd_unmodified_label": "不在程式裡載入任何東西（要用探針讀取時）",
     "bgd_probe_label": "程式探針：",

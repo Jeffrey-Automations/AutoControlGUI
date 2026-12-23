@@ -2342,7 +2342,7 @@ japanese_word_dict.update({
     "bgd_control_btn": "プログラムへコマンドを書く",
     "bgd_fields_label": "コマンドのフィールド（JSON）：",
     "bgd_fields_placeholder": "有効にする名前付きの値。例：{\"speed\": 5, \"paused\": true}",
-    "bgd_status_control": "コマンド {schema} バージョン {version} を書き込みました：{count} 個。"
+    "bgd_status_control": "コマンド {revision}（{schema} バージョン {version}）を書き込みました：{count} 個。"
                           "プログラムは許可した分だけ採用します。",
     "bgd_control_bad_json": "コマンドのフィールドが JSON ではありません：{error}",
     "bgd_unmodified_label": "プログラムに何も読み込まない（プローブで読む場合）",
