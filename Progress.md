@@ -611,6 +611,10 @@ F 還缺：
   `test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work[offscreen]` 於 2026-12-23 在一台 1920×1080 加
   1536×864（縮放不同）的 Windows 11 上每次都失敗：標題列的點擊沒有被判成標題列（回傳沒有 `area`），`hidden` 模式通過。
   原因未查，懷疑與停放位置的縮放比例有關（`_offscreen.py`、`_windows.py`）。
+- `TODO` **離屏模式的 Qt 選單測試在 CI 偶發失敗**：`test_background_desktop_input.py` 的
+  `test_a_posted_click_runs_the_item_of_a_qt_popup_menu[offscreen]` 在 CI 執行 51244157475 與 51256975570 各失敗一次，兩次都只在
+  windows-2022、Python 3.14：點擊後選單一直沒有出現。前一次執行（`53dfa9f4`，改了離屏前景交還）是通過的；2026-12-23 在本機單獨連跑
+  8 次都通過。原因未查，它會擋住 `publish-dev`。
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 
