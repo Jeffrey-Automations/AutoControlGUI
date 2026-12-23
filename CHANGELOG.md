@@ -10,6 +10,9 @@
   list it once it has its real size and place.
 - Fixed (Windows, `offscreen`): the first menu a Qt program opened could close at once. A click tells a window whose
   program has no focus that it has it, as a real click does.
+- Fixed (Windows, `offscreen`): a program started with a virtual environment's `python.exe` showed on the screen for
+  about 0.1 s. The base interpreter is started in its place, in the same environment; the `pid` of the launch is now the
+  program's own, not the launcher's.
 - The `pdf` extra requires `pypdf>=7.4.2` (was `>=6.21.4`): crafted CMap entries, ASCII85 data and other malformed parts
   could use excessive memory (GHSA-vxwm-8m4v-3m2w and later fixes).
 - Told and answered: a managed task's step can `write` a command to a program that reads a control page, in place of

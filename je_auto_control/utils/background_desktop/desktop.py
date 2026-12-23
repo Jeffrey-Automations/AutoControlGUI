@@ -30,6 +30,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from je_auto_control.utils.background_desktop import _venv
 from je_auto_control.utils.background_desktop._slots import MachineSlot, require_slot
 from je_auto_control.utils.background_desktop._wait import DEFAULT_WAIT_S, wait_for_window
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
@@ -277,6 +278,7 @@ class BackgroundDesktop:
     def _created(self, cleaned: List[str], cwd: Optional[str], extra_env: Mapping[str, str], unmodified: bool) -> Any:
         """The program made, suspended, on this desktop, with the environment launched programs get."""
         from je_auto_control.utils.background_desktop import _win32
+        cleaned, extra_env = _venv.direct(cleaned, extra_env, needed=self._parker is not None)
         startup = self._startup_info()
         info = _win32.ProcessInformation()
         command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cleaned))
