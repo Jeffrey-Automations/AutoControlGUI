@@ -175,6 +175,8 @@ _STARTUP_SECONDS = 60.0
 _EFFECT_SECONDS = 15.0
 
 
+#: Starts a program as it starts without a virtual environment: a venv's launcher drops "start minimized".
+_INTERPRETER = getattr(sys, "_base_executable", sys.executable)
 #: How many times the first input of a test may be posted, and how long each waits for what it does.
 _FIRST_TRIES = 3
 _FIRST_SECONDS = 5.0
@@ -235,6 +237,162 @@ def _tk_usable() -> bool:
         return False
     return subprocess.run([sys.executable, "-c", "import tkinter; tkinter.Tcl()"],  # nosec B603  # reason: literal
                           capture_output=True, timeout=30).returncode == 0
+
+
+# --- a window that has only just started ---------------------------------
+
+_PLAIN = '''
+import ctypes, time
+from ctypes import wintypes
+user32 = ctypes.WinDLL("user32")
+user32.CreateWindowExW(0, "STATIC", "ac-start-test", 0x10CF0000, 40, 40, 400, 240, None, None, None, None)
+message, end = wintypes.MSG(), time.monotonic() + 60
+while time.monotonic() < end:
+    while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+        user32.DispatchMessageW(ctypes.byref(message))
+    time.sleep(0.005)
+'''
+
+
+def test_an_off_screen_window_is_listed_only_once_it_has_its_size(tmp_path):
+    """A program's first window starts minimized, a 160 pixels wide stand-in, and is restored a moment later. A click
+    worked out from the stand-in's size lands on the real window's title bar, and nothing happens."""
+    script = tmp_path / "target.py"
+    script.write_text(_PLAIN, encoding="utf-8")
+    sizes = []
+    with desktop.BackgroundDesktop(mode="offscreen") as session:
+        session.launch([_INTERPRETER, str(script)])
+        end = time.monotonic() + _STARTUP_SECONDS
+        while time.monotonic() < end:
+            found = [entry["rect"][2:] for entry in session.windows() if entry["title"] == "ac-start-test"]
+            if found and not sizes:
+                end = time.monotonic() + 0.7                           # from the first sight of it on
+            sizes += found
+    assert sizes
+    assert sizes == [sizes[-1]] * len(sizes)
+    assert sizes[0][1] >= 200
+
+
+class _Iconic:
+    """``IsIconic`` for one window whose state the test sets."""
+
+    def __init__(self) -> None:
+        self.now = True
+
+    def IsIconic(self, _hwnd):  # noqa: N802  # Win32's name
+        return self.now
+
+
+def test_a_window_nobody_could_restore_is_listed_as_it_is_in_the_end(monkeypatch):
+    """A program that hangs before its window was restored must not hide it, nor one that minimized it itself."""
+    from je_auto_control.utils.background_desktop import _offscreen
+    user32 = _Iconic()
+    monkeypatch.setattr(_offscreen._win32, "api",  # pylint: disable=protected-access
+                        lambda: type("Api", (), {"user32": user32})())
+    parker = _offscreen.WindowParker.__new__(_offscreen.WindowParker)
+    parker._restored, parker._restoring = set(), {}  # pylint: disable=protected-access
+    monkeypatch.setattr(parker, "windows", lambda: [5])
+    assert parker.settled_windows() == []                                # minimized, and not seen by the hook yet
+    parker._restored.add(5)  # pylint: disable=protected-access
+    parker._restoring[5] = time.monotonic() + 60  # pylint: disable=protected-access
+    user32.now = False
+    assert parker.settled_windows() == []                                # restored, and not yet in its place
+    parker._restoring[5] = time.monotonic() - 1  # pylint: disable=protected-access
+    assert parker.settled_windows() == [5]                               # its program never answered
+    parker._restoring.clear()  # pylint: disable=protected-access
+    user32.now = True
+    assert parker.settled_windows() == [5]                               # minimized by the program, later
+
+
+# --- a click on a window that was never activated ------------------------
+
+@pytest.mark.parametrize("focus, style, extended, told", [
+    (0, 0x00CF0000, 0, True),                                            # an ordinary window, its thread without focus
+    (77, 0x00CF0000, 0, False),                                          # its thread has a focus of its own
+    (0, 0x80000000, 0, True),                                            # a program without a title bar
+    (0, 0x80000000, 0x00000088, False)])                                 # a menu: topmost, a tool window
+def test_a_click_tells_a_window_without_the_focus_that_it_has_it(posted, monkeypatch, focus, style, extended, told):
+    reader = type("User32", (), {"GetWindowLongPtrW": staticmethod(
+        lambda _hwnd, index: extended if index == -20 else style)})
+    monkeypatch.setattr(_windows._win32, "api",  # pylint: disable=protected-access
+                        lambda: type("Api", (), {"user32": reader})())
+    monkeypatch.setattr(_windows, "_keyboard_focus", lambda _top: focus)
+    _windows._tell_it_has_the_focus(5)  # pylint: disable=protected-access
+    assert posted == ([(5, 0x0007, 0)] if told else [])
+
+
+# --- a program Windows scales --------------------------------------------
+
+_UNAWARE, _PER_MONITOR_AWARE_V2 = -1, -4
+
+
+def _awareness(context) -> int:
+    ask = ctypes.WinDLL("user32").GetAwarenessFromDpiAwarenessContext
+    ask.argtypes = [ctypes.c_void_p]
+    return ask(context)
+
+
+def test_a_click_is_sent_on_a_thread_as_dpi_aware_as_the_window(monkeypatch):
+    """Windows converts the point of a mouse message between threads of different DPI awareness, on top of the
+    scaling done here. Checked by the awareness itself, so that it holds where no screen is scaled."""
+    user32 = _windows._win32.api().user32  # pylint: disable=protected-access
+    current = ctypes.WinDLL("user32").GetThreadDpiAwarenessContext
+    current.restype = ctypes.c_void_p
+    create = ctypes.WinDLL("user32").CreateWindowExW
+    create.restype = ctypes.c_void_p
+    destroy = ctypes.WinDLL("user32").DestroyWindow
+    destroy.argtypes = [ctypes.c_void_p]
+    seen = []
+    hit_test = _windows._hit_test  # pylint: disable=protected-access
+    monkeypatch.setattr(_windows, "_post", lambda *_message: seen.append(_awareness(current())))
+    monkeypatch.setattr(_windows, "_hit_test",
+                        lambda *point: (seen.append(_awareness(current())), hit_test(*point))[1])
+    previous = user32.SetThreadDpiAwarenessContext(_UNAWARE)
+    window = create(0, "STATIC", "ac-unaware", 0x00CF0000, 40, 40, 300, 200, None, None, None, None)
+    try:
+        assert window
+        user32.SetThreadDpiAwarenessContext(_PER_MONITOR_AWARE_V2)
+        own = _awareness(current())
+        _windows.click(window, 60, 100)
+        assert len(seen) > 3
+        assert set(seen) == {_awareness(user32.GetWindowDpiAwarenessContext(window))}
+        assert own not in seen
+        assert _awareness(current()) == own                          # and the thread is put back as it was
+    finally:
+        destroy(window)
+        user32.SetThreadDpiAwarenessContext(previous)
+
+
+_HEARD = '''
+import sys, tkinter as tk          # a Python started by hand is not DPI aware: Windows scales its window
+log = open(sys.argv[1], "a", encoding="utf-8", buffering=1)
+root = tk.Tk(); root.title("ac-heard-test"); root.geometry("400x240+40+40")
+area = tk.Frame(root); area.pack(fill="both", expand=True)
+area.bind("<ButtonPress-1>", lambda event: log.write(f"{event.x} {event.y}\\n"))
+root.after(120000, root.destroy); root.mainloop()
+'''
+
+
+@pytest.mark.parametrize("mode", ["hidden", "offscreen"])
+def test_a_click_is_heard_where_it_was_aimed(tmp_path, mode):
+    """Far from the corner a point scaled twice is far off, on a computer whose screen is not at 100 %."""
+    if not _tk_usable():
+        pytest.skip("this interpreter's Tk does not start")
+    script, log = tmp_path / "target.py", tmp_path / "log.txt"
+    script.write_text(_HEARD, encoding="utf-8")
+    with desktop.BackgroundDesktop(mode=mode) as session:
+        session.launch([sys.executable, str(script), str(log)])
+        assert _window(session, "ac-heard-test", _STARTUP_SECONDS), session.windows()
+        time.sleep(0.5)
+        window = _window(session, "ac-heard-test")
+        width, height = window["rect"][2:]
+        sent = []
+        assert _first_input(lambda: sent.append(session.click(window["window"], width - 40, height - 40)),
+                            lambda: _lines(log)), sent
+        assert [int(value) for value in _lines(log)[0].split()] == sent[-1]["client"]
+        logical = width * session._thread.call(  # pylint: disable=protected-access
+            _windows._win32.logical_scale, window["window"])  # pylint: disable=protected-access
+        assert sent[-1]["client"][0] > logical * 0.8
 
 
 @pytest.mark.parametrize("mode", ["hidden", "offscreen"])
@@ -330,7 +488,8 @@ menu = QMenu(window)
 for name in ("first", "second", "third"):
     menu.addAction(name, lambda n=name: log.write("exec " + n + "\\n"))
 button = QPushButton("Open"); button.setSizePolicy(*grow)
-button.clicked.connect(lambda: menu.exec(button.mapToGlobal(button.rect().bottomLeft())))
+button.clicked.connect(lambda: (log.write(f"focused {app.focusWindow() is not None}\\n"),
+                                menu.exec(button.mapToGlobal(button.rect().bottomLeft()))))
 tool = QToolButton(); tool.setText("Tool"); tool.setSizePolicy(*grow)
 tool.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 drop = QMenu(tool)
@@ -366,15 +525,18 @@ def test_a_posted_click_runs_the_item_of_a_qt_popup_menu(tmp_path, mode):
     if importlib.util.find_spec("PySide6") is None:
         pytest.skip("PySide6 is not installed")
     script, log = tmp_path / "target.py", tmp_path / "log.txt"
-    script.write_text(_QT_MENUS, encoding="utf-8")
+    script.write_text(f"import sys\nsys.path[:] = {sys.path!r}\n{_QT_MENUS}", encoding="utf-8")
     with _ForegroundWatch() as watch, desktop.BackgroundDesktop(mode=mode) as session:
-        pid = session.launch([sys.executable, str(script), str(log)])["pid"]
+        pid = session.launch([_INTERPRETER, str(script), str(log)])["pid"]
         window = _window(session, "ac-qt-menu-test", _STARTUP_SECONDS)
         assert window, session.windows()
         hwnd, (width, height) = window["window"], window["rect"][2:]
         time.sleep(1.0)
         assert _pick(session, hwnd, (width // 4, height // 2), 0.5)              # the middle of three items
         assert _poll(lambda: "exec second" in _lines(log), _EFFECT_SECONDS), _lines(log)
+        # A Qt program with no focused window takes the foreground for its menu, and loses the menu with it.
+        assert "focused True" in _lines(log)
+        assert "focused False" not in _lines(log)
         assert _pick(session, hwnd, (width * 3 // 4, height // 2), 0.75)         # the second of two
         assert _poll(lambda: "tool beta" in _lines(log), _EFFECT_SECONDS), _lines(log)
     _kept_the_foreground(watch, pid, mode)

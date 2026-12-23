@@ -439,7 +439,7 @@ class BackgroundDesktop:
         from je_auto_control.utils.background_desktop import _windows
         self._check_open()
         if self._parker is not None:
-            return self._thread.call(_windows.describe_windows, self._parker.windows())
+            return self._thread.call(_windows.describe_windows, self._parker.settled_windows())
         return self._thread.call(lambda: _windows.describe_windows(_windows.desktop_windows(self._handle)))
 
     def program_windows(self) -> List[Dict[str, Any]]:

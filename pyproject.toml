@@ -124,10 +124,11 @@ webrtc = ["aiortc>=1.14.0", "av>=14.0.0"]
 signaling = ["fastapi>=0.115", "starlette>=1.0.1", "uvicorn>=0.32"]
 discovery = ["zeroconf>=0.149.16"]
 # Security floor: utils/pdf opens PDFs the caller hands it, and every pypdf
-# before 6.21.4 has a malformed-file infinite loop, long runtime or memory
+# before 7.4.2 has a malformed-file infinite loop, long runtime or memory
 # blow-up (xref tables and streams, page trees, outlines, form fields,
-# content streams, encrypted files, /ToUnicode, CID widths, XForms).
-pdf = ["pypdf>=6.21.4"]
+# content streams, encrypted files, /ToUnicode, CMaps, CID widths, XForms,
+# ASCII85 data).
+pdf = ["pypdf>=7.4.2"]
 office = ["openpyxl>=3.1", "python-docx>=1.1", "python-pptx>=0.6"]
 fuzzy = ["rapidfuzz>=3.0"]
 s3 = ["boto3>=1.34"]

@@ -56,6 +56,8 @@ SWEEP_MS = 200
 #: How long, and how often, the foreground is checked after one of the job's windows took it.
 RECLAIM_S = 2.0
 RECLAIM_MS = 25
+#: How long a window still on its way from minimized to its parked place is left out of the listed ones.
+SETTLE_S = 5.0
 _WM_WATCH = 0x8000 + 0x42                            # WM_APP + n: a thread message for the parker
 
 
@@ -156,6 +158,7 @@ class WindowParker:
         self._taskbar: Optional[_TaskbarList] = None
         self.display: Any = None
         self._restored: Set[int] = set()
+        self._restoring: Dict[int, float] = {}               # until when each one is waited for
         self._restores: "queue.Queue[Optional[int]]" = queue.Queue()
         self._reclaim_until = 0.0
         self._sweep_timer = self._reclaim_timer = 0
@@ -341,6 +344,8 @@ class WindowParker:
                 restore_parked(hwnd)
             except OSError as error:
                 autocontrol_logger.debug("could not restore a parked window: %r", error)
+            finally:
+                self._restoring.pop(hwnd, None)
 
     def _keep_away(self, hwnd: int, event: int) -> None:
         user32 = _win32.api().user32
@@ -348,6 +353,7 @@ class WindowParker:
             return
         if user32.IsIconic(hwnd):
             if hwnd not in self._restored and user32.IsWindowVisible(hwnd):
+                self._restoring[hwnd] = time.monotonic() + SETTLE_S
                 self._restored.add(hwnd)
                 self._restores.put(hwnd)
             return
@@ -370,6 +376,20 @@ class WindowParker:
 
         _win32.api().user32.EnumWindows(_win32.WNDENUMPROC(collect), 0)
         return found
+
+    def settled_windows(self) -> List[int]:
+        """:meth:`windows` without those still on their way from minimized to their parked place.
+
+        Until it is restored a program's first window has the size of a minimized one, and a point worked out
+        from that size is another place of the real window. One whose program does not answer within
+        :data:`SETTLE_S`, and one the program minimized later, is listed as it is.
+        """
+        return [hwnd for hwnd in self.windows() if self._settled(hwnd)]
+
+    def _settled(self, hwnd: int) -> bool:
+        if hwnd not in self._restored:
+            return not _win32.api().user32.IsIconic(hwnd)
+        return time.monotonic() > self._restoring.get(hwnd, 0.0)
 
     def stop(self) -> None:
         """Remove the hooks and end the threads."""

@@ -43,6 +43,10 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   empty window region while it moves: it is never drawn on a screen. A
   window-event hook moves any of its windows that is created on, or moves onto,
   a screen, and a sweep five times a second catches one no event announced.
+  The window is listed once it has its real size and place. A program started
+  through a virtual environment's ``python.exe`` is the exception: that
+  launcher does not pass on that its child starts minimized, so its window
+  shows for about a tenth of a second before it is moved.
 * If one of its windows takes the foreground, the foreground is handed straight
   back to the window the user had, and checked again for two seconds. Several
   off-screen sessions, of one process or of several, tell each other's programs

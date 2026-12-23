@@ -15,7 +15,6 @@ message the window's own hit test names, and a caption button as the system
 command it stands for.
 """
 import ctypes
-import math
 import sys
 import threading
 from ctypes import wintypes
@@ -78,6 +77,10 @@ MODIFIERS: Dict[str, Tuple[int, ...]] = {"ctrl": (0x11, 0xA2), "shift": (0x10, 0
 _ALL_MODIFIER_KEYS = (0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C)
 #: How many windows' last clicked control one session remembers; past it the oldest is forgotten.
 CLICKED_LIMIT = 256
+_GWL_EXSTYLE = -20
+_WS_POPUP, _WS_CAPTION = 0x80000000, 0x00C00000
+#: Extended styles of a window that is not made to be activated: topmost, tool window, no-activate.
+_PASSING_STYLES = 0x00000008 | 0x00000080 | 0x08000000
 
 
 class _InputState(threading.local):
@@ -173,13 +176,6 @@ def _hit_test(hwnd: int, screen: wintypes.POINT) -> int:
     return ctypes.c_int16(answer.value & 0xFFFF).value
 
 
-def _logical_screen_point(top: int, x: int, y: int, scale: float) -> wintypes.POINT:
-    """(``x``, ``y``) of the window's picture as a screen point in the window's own units."""
-    with _win32.window_dpi(top):
-        rect = _rect_of(top)
-    return wintypes.POINT(rect.left + round(x * scale), rect.top + round(y * scale))
-
-
 def _pressed_while(target: int, button: str, post: Callable[[], None]) -> None:
     """Post a button-down with the button marked held in the target thread's key state, as a real press is."""
     try:
@@ -269,20 +265,55 @@ def click(top: int, x: int, y: int, button: str = "left", double: bool = False) 
     width, height = rect.right - rect.left, rect.bottom - rect.top
     if not (0 <= x < width and 0 <= y < height):
         raise BackgroundDesktopError(f"({x}, {y}) is outside the window's {width}x{height} picture")
-    screen_x, screen_y = rect.left + x, rect.top + y
-    target = _deepest_child(top, screen_x, screen_y)
     scale = _win32.logical_scale(top)
-    screen = _logical_screen_point(top, x, y, scale)
+    with _win32.window_dpi(top):
+        return _click_in_its_units(top, round(x * scale), round(y * scale), button, double)
+
+
+def _click_in_its_units(top: int, x: int, y: int, button: str, double: bool) -> Dict[str, Any]:
+    """Click at (``x``, ``y``) of a window in the window's own units, on a thread as DPI aware as the window is.
+
+    Windows converts the point inside a mouse message, sent or posted, between two threads of different DPI
+    awareness. Scaled here as well, a click on a program at 125 % landed a fifth short of where it was aimed,
+    and one on its title bar was taken for the client area. Between threads that agree nothing is converted.
+    """
+    rect = _rect_of(top)
+    screen = wintypes.POINT(rect.left + x, rect.top + y)
+    target = _deepest_child(top, screen.x, screen.y)
     code = _hit_test(target, screen)
     check_wanted()
     if code not in _CLIENT_CODES:
         result = _non_client_click(top, target, code, screen, button, double)
         return {"window": top, "target": target, "button": button, "double": double, **result}
-    point = _client_point(target, screen_x, screen_y)
-    if not math.isclose(scale, 1.0):    # a program Windows scales reads its messages in its own units
-        point = wintypes.POINT(round(point.x * scale), round(point.y * scale))
+    point = _client_point(target, screen.x, screen.y)
+    _tell_it_has_the_focus(top)
     _client_click(top, target, point, button, double)
     return {"window": top, "target": target, "client": [point.x, point.y], "button": button, "double": double}
+
+
+def _keyboard_focus(top: int) -> int:
+    """The window that holds the keyboard focus of ``top``'s thread, or 0."""
+    info = _win32.GuiThreadInfo()
+    info.cbSize = ctypes.sizeof(info)
+    thread_id, _pid = _process_of(top)
+    return int(info.hwndFocus or 0) if _win32.api().user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) else 0
+
+
+def _is_passing(top: int) -> bool:
+    """Whether a window is a menu, a drop-down list or a tip: no caption, and not made to be activated."""
+    read = _win32.api().user32.GetWindowLongPtrW
+    style = read(top, _win32.GWL_STYLE)
+    return bool(style & _WS_POPUP and style & _WS_CAPTION != _WS_CAPTION and read(top, _GWL_EXSTYLE) & _PASSING_STYLES)
+
+
+def _tell_it_has_the_focus(top: int) -> None:
+    """Post ``WM_SETFOCUS`` to a window about to be clicked whose thread has no focus, as a real click brings it.
+
+    An off-screen window is never activated. A Qt program that believes none of its windows has the focus
+    takes the foreground for each menu it opens; handed back to the user, that closed the menu at once.
+    """
+    if not _keyboard_focus(top) and not _is_passing(top):
+        _post(top, _win32.WM_SETFOCUS, 0, 0)
 
 
 def _inside(top: int, hwnd: int) -> bool:
@@ -298,12 +329,9 @@ def focused_window(top: int) -> int:
     activated), and a toolkit that drops keys while it believes it is unfocused (Tk) would ignore what
     follows: it is told it has the focus first, by a posted ``WM_SETFOCUS``. Nothing really moves.
     """
-    user32 = _win32.api().user32
-    info = _win32.GuiThreadInfo()
-    info.cbSize = ctypes.sizeof(info)
-    thread_id, _pid = _process_of(top)
-    if user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) and info.hwndFocus and _inside(top, info.hwndFocus):
-        return int(info.hwndFocus)
+    holder = _keyboard_focus(top)
+    if holder and _inside(top, holder):
+        return holder
     clicked = last_clicked(top)
     target = clicked if clicked is not None and _inside(top, clicked) else top
     _post(target, _win32.WM_SETFOCUS, 0, 0)

@@ -600,6 +600,10 @@ F 還缺：
 
 實機驗收新增項目請放在上方驗收區；下列規劃中的驗證條件尚不代表功能已交付。
 
+- `BLOCKED` **Pillow 的 `ImageMath` 弱點等上游修正**（GHSA-rr9w-vmjp-9cg9／CVE-2026-137940，中度；Dependabot #181、#182）：到
+  13.0.0 為止的版本都受影響，2026-12-23 還沒有修正版。本專案與 Pillow 13.0.0 的其他模組都不使用 `ImageMath`，
+  由 `test_pillow_imagemath_unused.py` 守住。上游發佈修正版後，更新 `pyproject.toml`、`dev.toml` 與 `uv.lock` 的 Pillow 版本。
+
 ## 多工背景桌面與讀取程式狀態
 
 `WIP` — [規劃文件](docs/superpowers/plans/2026-12-22-parallel-background-desktops-and-program-state.md)的九個階段都已交付；
@@ -607,14 +611,9 @@ F 還缺：
 
 - `DECIDE` **用探針讀第一個第三方程式**：程式探針（`utils/process_memory/located_probe.py`）已用自有測試程式實測，還沒有指定要讀哪個
   真實程式。值在 DLL 裡或是浮點數的程式目前無法描述，等有具體目標再補。
-- `TODO` **離屏模式點標題列的測試在雙螢幕機器上失敗**：`test_background_desktop_input.py` 的
-  `test_a_posted_click_presses_a_tk_button_and_the_title_bar_buttons_work[offscreen]` 於 2026-12-23 在一台 1920×1080 加
-  1536×864（縮放不同）的 Windows 11 上每次都失敗：標題列的點擊沒有被判成標題列（回傳沒有 `area`），`hidden` 模式通過。
-  原因未查，懷疑與停放位置的縮放比例有關（`_offscreen.py`、`_windows.py`）。
-- `TODO` **離屏模式的 Qt 選單測試在 CI 偶發失敗**：`test_background_desktop_input.py` 的
-  `test_a_posted_click_runs_the_item_of_a_qt_popup_menu[offscreen]` 在 CI 執行 51244157475 與 51256975570 各失敗一次，兩次都只在
-  windows-2022、Python 3.14：點擊後選單一直沒有出現。前一次執行（`53dfa9f4`，改了離屏前景交還）是通過的；2026-12-23 在本機單獨連跑
-  8 次都通過。原因未查，它會擋住 `publish-dev`。
+- `TODO` **離屏模式下，由 venv 的 `python.exe` 啟動的程式會在螢幕上閃現約 0.1 秒**：venv 的啟動器另外開一個子行程，不把「以最小化
+  啟動」傳下去（Python 3.14.4 實測），視窗先出現在它自己選的位置，才被停放器移走。直接用基底直譯器就不會。要補的話在
+  `utils/background_desktop/desktop.py` 的啟動處，或由停放器在視窗顯示前先移走。
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 
