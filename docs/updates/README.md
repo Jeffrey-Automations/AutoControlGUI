@@ -58,6 +58,7 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261224-01 | 2026-12-24 | The missing-capture worker test waits for the worker, not only for the task's state | #incident #fix #tests | [2026-12-b](2026-12-b.md) |
 | U-20261223-13 | 2026-12-23 | A virtual environment's Python starts off-screen without showing first | #done #background-desktop #windows #fix | [2026-12-b](2026-12-b.md) |
 | U-20261223-12 | 2026-12-23 | Dependabot: pypdf 7.4.2, and why Pillow's ImageMath does not reach this package | #done #security #deps | [2026-12-b](2026-12-b.md) |
 | U-20261223-11 | 2026-12-23 | Clicks on a background desktop land where they are aimed | #done #background-desktop #windows #fix #tests | [2026-12-b](2026-12-b.md) |
