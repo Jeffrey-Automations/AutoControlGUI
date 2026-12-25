@@ -2,6 +2,90 @@
 
 ## [Unreleased]
 
+- Fixed (Windows, background desktops): on a display above 100 %, a click on a program Windows scales (one that is not
+  per-monitor DPI aware) landed short of where it was aimed, further off the further from the top-left corner, and a
+  click on its title bar or caption buttons was taken for one on its content.
+- Fixed (Windows, `offscreen`): a program's first window was listed for a moment as the minimized 160x28 stand-in it
+  starts as, and a click worked out from that size did nothing. `windows()`, `wait_window` and everything built on them
+  list it once it has its real size and place.
+- Fixed (Windows, `offscreen`): the first menu a Qt program opened could close at once. A click tells a window whose
+  program has no focus that it has it, as a real click does.
+- Fixed (Windows, `offscreen`): a program started with a virtual environment's `python.exe` showed on the screen for
+  about 0.1 s. The base interpreter is started in its place, in the same environment; the `pid` of the launch is now the
+  program's own, not the launcher's.
+- The `pdf` extra requires `pypdf>=7.4.2` (was `>=6.21.4`): crafted CMap entries, ASCII85 data and other malformed parts
+  could use excessive memory (GHSA-vxwm-8m4v-3m2w and later fixes).
+- Told and answered: a managed task's step can `write` a command to a program that reads a control page, in place of
+  sending inputs. The `background_desktop` profile's new `control` repeats what the program allows; the program's state
+  proves the step, as before. An input takes the type of the control field it fills.
+- `ac_control_page.h` reads a control page from C and C++ (one file to copy, like `ac_state_page.h`).
+- `background_control`, `BackgroundDesktop.control` and `ControlPage.write` return `revision`, the number the program
+  reads the command under: a program that publishes the last one it applied answers that very write.
+- Fixed: a control page on Linux (`BackgroundDesktop.control` raised `AttributeError` there); `read_control(spec)` held
+  to the first call's spec, or to none; two threads writing to one page at once could lose a command.
+- `ControlSpec` refuses bounds it could not hold a value to (`max` on text, a `min` that is no whole number, `choices`
+  of another type), and `ControlPage.write` raises `ControlPageError` instead of `ValueError` for what is no command.
+- Write a program's commands by consent: a program that reads a control page is driven without the keyboard. It opens
+  the page, declares which fields may be written and in what range (`ControlSpec`), and reads the ones that fit
+  (`ControlSubscriber`, `read_control`; a program copies `utils/state_page/subscriber.py`, standard library only). The
+  host writes with `background_control`, `AC_background_desktop_control`, `ac_background_desktop_control` and
+  `BackgroundDesktop.control`; new: `ControlPage`, `ControlPageError`, `ControlSpec`, `ControlSubscriber`,
+  `ControlCommand`, `read_control`, `AUTOCONTROL_CONTROL_PAGE`, `AUTOCONTROL_CONTROL_TOKEN`. The host never changes the
+  program's memory: it writes to a shared page the program chose to read, and the program keeps only what it allowed.
+- Read a program that publishes no state (Windows): a program probe, a JSON file for one build of one program, says where
+  its fields are, and `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` take its name
+  as `probe`. New: `load_program_probe`, `ProgramProbe`, `ProgramProbeError`, `JE_AUTOCONTROL_PROGRAM_PROBES`, and
+  `probe` in a `background_desktop` profile. Such fields never prove that a task is done.
+- Linux: opening background desktops from several threads could leave `XAUTHORITY` of the process pointing at a closed
+  one, and nothing in it could connect to the user's display any more. Opening one no longer touches the environment.
+- Windows, `offscreen`: a program that took the foreground could keep it when another one had taken it before, and two
+  sessions of different processes could hand it to each other's programs instead of the user's window. It goes back to
+  the user's window every time now.
+- `unmodified` launches a program on a background desktop without the library that pictures GPU-drawn windows.
+- Run one action list for every row of a data file, each row on a background desktop of its own and a few at a time:
+  `run_background_batch`, `AC_background_desktop_batch`, `ac_background_desktop_batch`. A failing row stops no other,
+  and with a record file only the rows that have not passed are run again.
+- See how a background desktop is, with a small picture, without waiting behind its other calls: `background_glance`,
+  `AC_background_desktop_glance`, `ac_background_desktop_glance`. `AC_background_desktop_list` says `status` too.
+- The Background Desktop tab shows every open desktop, and its commands act on the chosen one. It held one before.
+- Opening a ninth background desktop in one process raises `BackgroundDesktopBusy`, a `BackgroundDesktopError`.
+- Paste into and copy from a program on a background desktop without losing what you copied: `background_paste`,
+  `background_copy`, `AC_background_desktop_paste` and `_copy`, and the MCP tools of the same names. A clipboard that
+  could not be put back whole raises `BackgroundDesktopClipboard`, and nothing is touched.
+- Background desktops: the result of an action says `clipboard_replaced` when the program copied by itself and so
+  replaced what you had copied.
+- Managed tasks on a background desktop work without `comtypes` on Windows; their helper process ended at the first
+  observation. Reading or invoking a control where UI Automation is missing or does not answer raises
+  `BackgroundDesktopError`, which was an `ImportError` or a COM error.
+- Managed tasks can run named steps in a program that publishes its state: `state` and `steps` in a
+  `background_desktop` profile, and the tool `AC_background_desktop_step`. A step is sent only at the state the task
+  saw, and the state the program publishes afterwards completes the task.
+- Background regression: `checks.state` holds the state a program publishes to given values at the end of the run.
+- `AC_background_desktop_state` with an empty `expect` object waits for the first state; it used to read at once.
+- A program on a background desktop can say how it is: `publish_state({...})`, or `ac_state_page.h` for C and C++.
+  `AC_background_desktop_state`, `background_state` and `ac_background_desktop_state` read those fields and wait until
+  they hold given values.
+- Managed tasks can drive a program on a hidden desktop of its own: target profiles of kind `background_desktop`.
+  Such tasks run side by side and beside your own work. A program that hangs stops only its own task.
+- At most 16 background desktops are open on a computer at once, counted over all processes;
+  `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` changes that. One more raises `BackgroundDesktopBusy`. The limit of 8 in one
+  process stays.
+- `JE_AUTOCONTROL_AGENT_WORKERS` sets how many managed tasks an agent service runs at once (still 4 by default).
+- `AC_background_desktop_controls` never reads a password field: its `value` is empty and it says `password`.
+- Linux: programs and displays of a background desktop end when the process that opened it is killed. Chromium
+  profiles such a process left behind are deleted on both systems.
+- `AC_background_desktop_wait`, `background_wait` and `ac_background_desktop_wait` wait for a background desktop's
+  window to show or go, or for text in one of its controls.
+- Background desktops: a call that runs out of time raises `BackgroundDesktopTimeout`, a `BackgroundDesktopError`
+  that is still a `TimeoutError`. It no longer acts later, once the program answers again, and the session refuses
+  other calls at once until then.
+- Background desktops: a program that stops answering, or a session that fails to close, no longer keeps other
+  sessions waiting or open. Closing releases everything even when the session is stuck.
+- Background desktops: two `offscreen` sessions no longer hand the keyboard focus to each other's windows.
+- Stopping a run ends its wait for a background desktop; it used to wait up to 30 seconds.
+- Background work is no longer called interference when the user moved the mouse, typed or changed windows. Its
+  `noninterference.status` is now `undisturbed`, `user_active`, `disturbed` or `not_verified`; it was `passed` or
+  `failed`. Only `disturbed` fails a check. `BackgroundDesktop.watch_noninterference()` gives the same verdict.
 - Computer use sends each Claude model the tool version it accepts. Opus 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, Fable 5.2,
   Haiku 4.5 and Sonnet 4.5 were refused by the API.
 - `run_computer_use`, `AC_computer_use`, `ac_computer_use` and the Computer Use page use `claude-opus-5` unless told

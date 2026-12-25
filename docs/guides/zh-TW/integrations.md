@@ -15,7 +15,7 @@
 
 ## 連接 AI 代理程式
 
-`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 伺服器，提供 836 個工具，用來查看畫面、尋找目標、點擊、輸入與執行流程。
+`je_auto_control_mcp` 是 [MCP](https://modelcontextprotocol.io) 伺服器，提供 843 個工具，用來查看畫面、尋找目標、點擊、輸入與執行流程。
 Claude Desktop、Claude Code、Codex 與其他 MCP 用戶端會自己啟動它：
 
 ```bash
@@ -96,6 +96,28 @@ tools = export_openai_tools(only=["AC_screenshot", "AC_click_mouse", "AC_write",
 
 `"via": "api"` 會改用 API 金鑰。得到滿意的執行結果後，可以把它記錄下來，之後不需要模型就能重複執行。
 [背景桌面章節](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)說明做法，以及哪些程式可以擷取畫面。
+
+能修改的程式可以自己說出狀態，腳本就等這個狀態，不必看畫面。在程式裡呼叫 `publish_state({"saved": True})`，
+再等待它：
+
+```json
+["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
+```
+
+同一個程式也可以接受指令。它用 `ControlSpec` 宣告哪些欄位可以寫入、範圍是多少，再用 `read_control` 讀取符合的指令；
+程式的記憶體不會被改動。每筆指令都有一個 `revision`，程式公開自己最後套用的 `revision`，就等於回覆了那筆指令：
+
+```json
+["AC_background_desktop_control", {"session": "notes-test", "fields": {"zoom": 150}}]
+```
+
+也可以同時執行好幾個程式，每個都是一個受管任務，各自在自己的隱藏桌面上：
+見 [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop)。
+程式會公開狀態時，任務可以執行具名步驟，並以程式自己說的狀態確認完成：
+見 [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state)。
+
+無法修改的程式，只要知道它把值放在哪裡，在 Windows 上仍然讀得到：把位置寫成一個
+[程式探針](../../source/Zh/doc/background_desktop/background_desktop_doc.rst)，再用 `probe` 給出它的名稱。
 
 ## 從其他程式控制 AutoControl
 

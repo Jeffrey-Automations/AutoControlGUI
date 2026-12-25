@@ -34,7 +34,7 @@ import time
 from ctypes import wintypes
 from typing import Any, Dict, List, Optional, Set
 
-from je_auto_control.utils.background_desktop import _win32
+from je_auto_control.utils.background_desktop import _jobs, _win32
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -56,6 +56,8 @@ SWEEP_MS = 200
 #: How long, and how often, the foreground is checked after one of the job's windows took it.
 RECLAIM_S = 2.0
 RECLAIM_MS = 25
+#: How long a window still on its way from minimized to its parked place is left out of the listed ones.
+SETTLE_S = 5.0
 _WM_WATCH = 0x8000 + 0x42                            # WM_APP + n: a thread message for the parker
 
 
@@ -104,6 +106,12 @@ def _on_a_screen(rect: wintypes.RECT) -> bool:
     return rect.right > left and rect.left < right and rect.bottom > top and rect.top < bottom
 
 
+def _shown_to_the_user(hwnd: int) -> bool:
+    """Whether some part of a window lies on a screen: a parked one, whoever parked it, does not."""
+    rect = wintypes.RECT()
+    return bool(_win32.api().user32.GetWindowRect(hwnd, ctypes.byref(rect))) and _on_a_screen(rect)
+
+
 class _TaskbarList:
     """``ITaskbarList`` through its vtable: enough to take a window's button off the taskbar."""
 
@@ -131,6 +139,11 @@ class _TaskbarList:
             self._call(_TASKBAR_DELETE_TAB, hwnd)
 
 
+#: Every parker working in this process: no window of any of their programs is ever the user's.
+_open_parkers: List["WindowParker"] = []
+_open_lock = threading.Lock()
+
+
 class WindowParker:
     """Keep every top-level window of a job's processes parked, unfocused and off the taskbar."""
 
@@ -145,6 +158,7 @@ class WindowParker:
         self._taskbar: Optional[_TaskbarList] = None
         self.display: Any = None
         self._restored: Set[int] = set()
+        self._restoring: Dict[int, float] = {}               # until when each one is waited for
         self._restores: "queue.Queue[Optional[int]]" = queue.Queue()
         self._reclaim_until = 0.0
         self._sweep_timer = self._reclaim_timer = 0
@@ -157,6 +171,8 @@ class WindowParker:
             raise BackgroundDesktopError("the window parker did not start")
         self._mover = threading.Thread(target=self._restore_loop, name="background-desktop-mover", daemon=True)
         self._mover.start()
+        with _open_lock:
+            _open_parkers.append(self)
 
     def forget_processes(self) -> None:
         """Drop the cached answers to "is this process in the job" (a new launch may reuse a pid)."""
@@ -193,7 +209,8 @@ class WindowParker:
         self._taskbar = _TaskbarList()
         from je_auto_control.utils.background_desktop._screen import DisplayWatcher
         self.display = DisplayWatcher()
-        self._user_foreground = api.user32.GetForegroundWindow()
+        foreground = api.user32.GetForegroundWindow()
+        self._user_foreground = foreground if foreground and self._is_the_users(foreground) else None
         self._callback = _win32.WINEVENTPROC(self._on_event)
         # System-wide only what is rare (a window made or shown, the foreground moving); everything a
         # launched process does, its moves included, through a hook on that process alone. A hook on every
@@ -262,9 +279,23 @@ class WindowParker:
         except OSError as error:      # a window that closed under the hook; the next event still comes
             autocontrol_logger.debug("window parker skipped an event: %r", error)
 
+    def _is_the_users(self, hwnd: int) -> bool:
+        """Whether the foreground may be given back to a window: it shows on a screen and belongs to no session.
+
+        Another session's window is one of its programs': asked of every parker of this process and, for a
+        session of another process, of its job. Where the window lies does not tell: it can take the
+        foreground before its own session has parked it.
+        """
+        pid = self._pid_of(hwnd)
+        with _open_lock:                       # a parker leaves the list before its job is closed
+            if any(parker.is_member(pid) for parker in _open_parkers):
+                return False
+        return _shown_to_the_user(hwnd) and not _jobs.in_a_session(pid)
+
     def _on_foreground(self, hwnd: int) -> None:
         if not self.is_member(self._pid_of(hwnd)):
-            self._user_foreground = hwnd
+            if self._is_the_users(hwnd):
+                self._user_foreground = hwnd
             return
         self._give_back(hwnd)
         self._reclaim_until = time.monotonic() + RECLAIM_S
@@ -283,6 +314,12 @@ class WindowParker:
             self._give_back(foreground)
 
     def _give_back(self, taken_by: int) -> None:
+        """Hand the foreground to the user's window.
+
+        Windows lets a process set the foreground once and refuses it from then on, joined to the holder's
+        input or not. Raising the window first, while joined, makes it work every time; measured, that took
+        some 5 ms and waited neither for a program that hung nor for a user's window that did.
+        """
         user32 = _win32.api().user32
         target = self._user_foreground
         if not target or not user32.IsWindow(target):
@@ -290,6 +327,7 @@ class WindowParker:
         theirs = user32.GetWindowThreadProcessId(taken_by, None)
         user32.AttachThreadInput(self._thread_id, theirs, True)
         try:
+            user32.BringWindowToTop(target)
             if user32.SetForegroundWindow(target):
                 self.focus_returned += 1
         finally:
@@ -306,6 +344,8 @@ class WindowParker:
                 restore_parked(hwnd)
             except OSError as error:
                 autocontrol_logger.debug("could not restore a parked window: %r", error)
+            finally:
+                self._restoring.pop(hwnd, None)
 
     def _keep_away(self, hwnd: int, event: int) -> None:
         user32 = _win32.api().user32
@@ -313,6 +353,7 @@ class WindowParker:
             return
         if user32.IsIconic(hwnd):
             if hwnd not in self._restored and user32.IsWindowVisible(hwnd):
+                self._restoring[hwnd] = time.monotonic() + SETTLE_S
                 self._restored.add(hwnd)
                 self._restores.put(hwnd)
             return
@@ -336,8 +377,25 @@ class WindowParker:
         _win32.api().user32.EnumWindows(_win32.WNDENUMPROC(collect), 0)
         return found
 
+    def settled_windows(self) -> List[int]:
+        """:meth:`windows` without those still on their way from minimized to their parked place.
+
+        Until it is restored a program's first window has the size of a minimized one, and a point worked out
+        from that size is another place of the real window. One whose program does not answer within
+        :data:`SETTLE_S`, and one the program minimized later, is listed as it is.
+        """
+        return [hwnd for hwnd in self.windows() if self._settled(hwnd)]
+
+    def _settled(self, hwnd: int) -> bool:
+        if hwnd not in self._restored:
+            return not _win32.api().user32.IsIconic(hwnd)
+        return time.monotonic() > self._restoring.get(hwnd, 0.0)
+
     def stop(self) -> None:
         """Remove the hooks and end the threads."""
+        with _open_lock:
+            if self in _open_parkers:
+                _open_parkers.remove(self)
         self._restores.put(None)
         if self._thread_id:
             _win32.api().user32.PostThreadMessageW(self._thread_id, _win32.WM_QUIT, 0, 0)

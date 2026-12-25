@@ -1,6 +1,7 @@
 """Durable background dispatch over the existing fenced WorkQueue implementation."""
 from __future__ import annotations
 
+import os
 import threading
 from contextvars import Context
 from typing import Any
@@ -17,11 +18,28 @@ _ERRORS = (AutoControlException, OSError, RuntimeError, TypeError, ValueError, L
 _STOPPING = TERMINAL | {"pausing", "paused", "cancelling"}
 
 
+#: How many tasks a service runs at once unless ``WORKERS_VARIABLE`` or its owner says otherwise.
+DEFAULT_WORKERS = 4
+MAX_WORKERS = 32
+WORKERS_VARIABLE = "JE_AUTOCONTROL_AGENT_WORKERS"
+
+
+def worker_count(asked: int | None = None) -> int:
+    """How many tasks a service runs at once: what its owner asks for, else the environment's, else four."""
+    raw = os.environ.get(WORKERS_VARIABLE, "").strip() if asked is None else str(asked)
+    if not raw:
+        return DEFAULT_WORKERS
+    if not raw.isdigit() or not 1 <= int(raw) <= MAX_WORKERS:
+        raise AgentTaskError(f"an agent service runs from 1 to {MAX_WORKERS} tasks at once, not {raw!r}")
+    return int(raw)
+
+
 class BackgroundTasks:
     """A bounded service worker pool; accepted jobs survive client and view shutdown."""
 
-    def __init__(self, runtime: Any) -> None:
+    def __init__(self, runtime: Any, workers: int | None = None) -> None:
         self._runtime = runtime
+        self._count = worker_count(workers)
         self._queue = WorkQueue(runtime.store.path, "agent_runtime")
         self._workers: list[threading.Thread] = []
         self._stop = threading.Event()
@@ -47,7 +65,7 @@ class BackgroundTasks:
         with self._lock:
             if self._workers or self._stop.is_set():
                 return
-            for index in range(4):
+            for index in range(self._count):
                 thread = threading.Thread(target=lambda: Context().run(self._drain),
                                           name=f"AgentWorker-{index}", daemon=True)
                 self._workers.append(thread)

@@ -316,7 +316,8 @@ class ProcessMemoryReader:
             before = operation.read(handle, plan.sequence_address, 8)
             if int.from_bytes(before, "little") % 2:
                 _fail(FailureReason.INCONSISTENT_SNAPSHOT)
-        raw = operation.read(handle, plan.address, plan.size)
+        raw = b"".join(operation.read(handle, address, size)
+                       for address, size in ((plan.address, plan.size), *plan.parts))
         if plan.sequence_address is not None:
             if operation.read(handle, plan.sequence_address, 8) != before:
                 _fail(FailureReason.INCONSISTENT_SNAPSHOT)

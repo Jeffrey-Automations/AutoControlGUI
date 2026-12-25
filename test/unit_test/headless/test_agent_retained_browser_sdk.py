@@ -1,6 +1,7 @@
 """Actual SDK/worker/owned-channel completion with only the installed Chromium factory replaced."""
 from concurrent.futures import CancelledError
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +15,7 @@ from je_auto_control.utils.agent_runtime.runner import run_task  # noqa: E402
 
 @pytest.fixture
 def live(tmp_path, monkeypatch):
-    original_launch = native_channel.subprocess.Popen
+    original_launch = subprocess.Popen
     controls, processes = [], []
     behavior = SimpleNamespace(legacy=False)
 
@@ -38,7 +39,9 @@ def live(tmp_path, monkeypatch):
             return process
         return original_launch(argv, **options)
 
-    monkeypatch.setattr(native_channel.subprocess, "Popen", launch)
+    # Only the channel's own view of the module: a function in place of the real class breaks every module
+    # imported later that annotates with subprocess.Popen[bytes].
+    monkeypatch.setattr(native_channel, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": launch}))
     profile = AgentTargetProfile(name="retained-browser", kind="browser",
         allowed_tools=("AC_browser_navigate", "AC_browser_fill", "AC_browser_read"),
         settings={"allowed_origins": ["https://allowed.test"]})

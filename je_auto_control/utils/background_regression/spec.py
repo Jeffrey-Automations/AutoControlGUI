@@ -16,7 +16,9 @@ the MCP server or the GUI::
 
 ``checks.program_exits`` (``true``: the program must have exited by the end,
 as when closing it is the goal; ``false``: it must still run) is checked
-only when it is given.
+only when it is given. ``checks.state`` (``{"saved": true}``) holds the state
+the program publishes (:mod:`je_auto_control.utils.state_page`) to those very
+values at the end.
 
 Exactly one of ``agent`` (a model, or ``"backend": "scripted"`` with its
 ``decisions``, drives the program) and ``replay`` (a trajectory an earlier
@@ -112,6 +114,8 @@ class CheckSpec:
     masks: Tuple[Tuple[int, int, int, int], ...] = ()
     #: True: the program must have exited by the end; False: it must still run; None: not checked.
     program_exits: Optional[bool] = None
+    #: Fields the state the program publishes must hold at the end, with those very values and types.
+    state: Optional[Dict[str, Any]] = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +268,20 @@ def _program_exits(value: Any) -> Optional[bool]:
                                     f"false (it must still run), not {value!r}")
 
 
+def _state(value: Any) -> Optional[Dict[str, Any]]:
+    if value is None:
+        return None
+    from je_auto_control.utils.state_page.publisher import check_fields
+    fields = dict(_mapping(value, "checks.state"))
+    if not fields:
+        raise BackgroundRegressionError("checks.state names at least one field and the value it must hold")
+    try:
+        check_fields(fields)
+    except ValueError as error:
+        raise BackgroundRegressionError(f"checks.state: {error}") from error
+    return fields
+
+
 def _checks(data: Mapping[str, Any], base: Path) -> CheckSpec:
     contain = data.get("controls_contain") or []
     if isinstance(contain, str):
@@ -279,7 +297,7 @@ def _checks(data: Mapping[str, Any], base: Path) -> CheckSpec:
                      max(0.0, float(data.get("tolerance_pct", _DEFAULT_TOLERANCE_PCT))),
                      int(data.get("per_pixel_threshold", _DEFAULT_PIXEL_THRESHOLD)),
                      tuple(_mask(entry) for entry in data.get("masks") or []),
-                     _program_exits(data.get("program_exits")))
+                     _program_exits(data.get("program_exits")), _state(data.get("state")))
 
 
 def _driver(data: Mapping[str, Any], base: Path) -> Tuple[Optional[AgentSpec], Optional[str]]:

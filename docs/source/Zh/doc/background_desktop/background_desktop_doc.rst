@@ -24,7 +24,11 @@ Win32、WinForms、Tk 視窗可以正常擷取，透過自己的 GPU 表面繪�
 * 程式以最小化、不啟用的狀態啟動，第一個視窗在移動期間套上空的視窗區域，
   直接還原到所有螢幕右緣之外的位置：從來不會畫到螢幕上。視窗事件 hook 會把它在螢幕上建立、
   或移進螢幕的任何視窗移出去，每秒五次的巡檢會抓到沒有事件通知的視窗。
-* 它的視窗若拿走前景，前景會立刻還給使用者原本的視窗，之後兩秒內持續檢查。
+  視窗有了真正的大小與位置之後才會列出來。虛擬環境的 ``python.exe`` 是個啟動器，不會把啟動方式傳給子行程，
+  所以改為直接啟動基底直譯器並告訴它屬於哪個虛擬環境，做法與 ``multiprocessing`` 相同。
+* 它的視窗若拿走前景，前景會立刻還給使用者原本的視窗，之後兩秒內持續檢查。同時開多個 offscreen session 時，
+  不論在同一個或不同行程，都分得出哪些是彼此的程式、哪些是使用者的視窗：實測兩個 session 的程式每秒各搶八次前景，
+  最久只拿到 45 毫秒。
 * 它的視窗不會出現在工作列上。
 * session 開著時，螢幕不會自動關閉。螢幕關閉時 Windows 不合成任何東西，以 GPU 繪製的視窗擷取會是空白，除非是從程式內部取得畫面（見下文）。
   ``screen_state()`` 會說明原因（``display``：on、off 或 dimmed；``session_locked`` 取自工作階段自己的鎖定旗標），
@@ -254,6 +258,7 @@ MCP 工具，或分頁「操作」選單裡的「從規格檔執行回歸測試�
    程式的控制項含有預期的文字；步驟符合 ``trajectory`` rubric（見 ``evaluate_trajectory``）；
    最後的畫面，或每一步之後的畫面，與 baseline 資料夾裡的 golden 相符；有給 ``program_exits`` 時，
    程式在結束時已經關閉（\ ``true``\ ）或仍在執行（\ ``false``\ ）；
+   有給 ``state``\ （``{"saved": true}``）時，程式公開的狀態必須是這些值（見「讀取程式自己的狀態」），最多等十秒；
 5. 這一輪的資料夾裡有 ``steps.mp4``\ （每一步的畫面加上說明，依成敗標成綠色或紅色）、``trajectory.jsonl``、
    ``step-NN.png``、``final.png``、每張不相符畫面的 ``diff-*.png``，以及 ``report.json``\ （呼叫也會回傳它）；
    最後關閉桌面，在上面啟動的程式一併結束。
@@ -361,7 +366,7 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
 
     with ac.BackgroundDesktop(mode="offscreen") as desk:
         desk.launch(["my_qt_app.exe"])
-        window = desk.windows()[0]["window"]          # 等視窗出現
+        window = desk.wait_window("My App")["window"]["window"]
         picture = desk.capture(window)                 # picture.image 是 Pillow 影像
         controls = desk.controls(window)
         field = next(c for c in controls if c["role"] == "edit")
@@ -370,13 +375,258 @@ OpenAI 的對話本來就保留它，Anthropic 後端重開歷史時的摘要也
         desk.invoke(window, *button["center"])         # 或 desk.click(...)：畫面座標
 
 session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命名：
-``open_background_desktop(name=None, mode="hidden")``、``background_launch``、
+``open_background_desktop(name=None, mode="hidden")``、``background_launch``、``background_wait``、``background_state``、
 ``background_windows``、``background_capture``、``background_click``、``background_type``、
-``background_press_key``、``background_set_text``、``background_invoke``、``background_controls``、
+``background_press_key``、``background_paste``、``background_copy``、``background_set_text``、``background_invoke``、``background_controls``、
 ``list_background_desktops`` 與 ``close_background_desktop``。直譯器結束時仍開著的桌面會在那時關閉。
 
 ``window`` 參數可以是視窗清單中的 handle、標題包含的文字，或省略以選最前面有標題的視窗。
 只會選到該 session 的視窗（它的桌面，或 offscreen 模式下它的程式），所以任何輸入都到不了使用者自己的視窗。
+
+等待視窗
+--------
+
+程式多久才顯示視窗，取決於電腦當時還在忙什麼，所以要等的是視窗，不是秒數。``background_wait``
+（``AC_background_desktop_wait``、``BackgroundDesktop.wait_window``）每隔 ``poll`` 秒看一次，直到：
+
+* 視窗出現，而且它的程式會回應訊息，接著送出的操作才會被處理（``window`` 可以是 handle、標題包含的文字，
+  或省略代表任何視窗）；
+* 加上 ``gone`` 時，這個視窗不再顯示；
+* 給了 ``control_text`` 時，視窗裡有控制項的名稱或值包含這段文字；同時加上 ``gone`` 則是不再有這樣的控制項。
+
+它回傳 ``waited``、``window`` 與 ``control``。超過 ``timeout`` 秒（預設 10 秒）會引發
+``BackgroundDesktopTimeout``，訊息說明當時顯示了哪些視窗，以及啟動的程式還在執行或怎麼結束的。
+
+讀取程式自己的狀態
+------------------
+
+畫面和控制項說的是程式「顯示」了什麼。你能修改的程式，還可以用幾個有名字的欄位直接說出自己的狀態，
+等待這些欄位最可靠：
+
+.. code-block:: python
+
+    from je_auto_control import publish_state
+
+    publish_state({"screen": "editor", "saved": True}, schema="my-editor", version=1)
+
+在背景桌面上啟動的每個程式，都能從環境變數找到一小塊共享記憶體（狀態頁），上面的呼叫就是寫到那裡。
+用其他方式啟動時沒有狀態頁，呼叫什麼都不做並回傳 ``False``，所以可以一直留在程式裡。
+沒有安裝 AutoControl 的程式只要複製一個檔案：Python 用 ``je_auto_control/utils/state_page/publisher.py``
+（只用標準函式庫），C 與 C++ 用同一個資料夾的 ``ac_state_page.h``：
+
+.. code-block:: c
+
+    static ac_state_page page;
+    ac_state_open(&page, "my-game", 1);
+    ac_state_publish(&page, "{\"screen\":\"map\",\"saved\":false}");
+
+``background_state``\ （``AC_background_desktop_state``、``BackgroundDesktop.state``）回傳 ``schema``、``version``、
+``revision``、``program``\ （寫入的行程）與 ``fields``。給了 ``expect`` 就等到這些欄位的值和型別都完全相符，
+超過 ``timeout`` 秒則引發 ``BackgroundDesktopTimeout``：
+
+.. code-block:: json
+
+    ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}, "timeout": 20}]
+
+* 讀到的一定是完整的一份狀態：序號與校驗碼能看出還沒寫完的內容，這時會重新讀取。狀態每變一次，``revision``
+  就加一，所以 ``revision`` 相同就是同一份狀態。
+* 寫入的行程還在執行時，狀態才算數；行程結束後讀取會引發 ``StatePageError``。
+* 同一個桌面上有好幾個程式公開狀態時，用 ``program``\ （啟動時回傳的 ``pid``）指定要讀哪一個。
+* 最多 64 個欄位，每個是文字、整數、true、false 或 null，合計不超過 64 KiB。不要公開密碼或權杖：
+  同一位使用者的其他程式讀得到這塊記憶體。
+* 狀態頁是暫存資料夾裡的檔案，只有該使用者能開啟，關閉 session 時會刪除。
+
+寫入程式的指令
+--------------
+
+會讀取「控制頁」的程式，可以在雙方同意下不經鍵盤被操作。狀態頁是程式在「說」，控制頁是程式在「聽」：程式自己
+開放這塊頁、宣告哪些欄位可被寫、各自的範圍，並只採用符合的欄位——主機從不更改程式的記憶體，只寫到一塊程式自己
+選擇去讀的共享頁：
+
+.. code-block:: python
+
+    from je_auto_control import ControlSubscriber, ControlSpec
+
+    control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10},
+                                             "mode": {"type": "text", "choices": ["slow", "fast"]},
+                                             "paused": {"type": "bool"}}))
+    command = control.read()            # 主機尚未寫入時為 None，之後是最新的完整指令
+    if command is not None and command.revision != applied:
+        apply(command.fields)           # 這裡只會有 spec 允許的欄位；最終由程式自己決定
+        applied = command.revision
+    publish_state({"applied": applied, "speed": speed})     # 寫在狀態頁上的回覆
+
+用其他方式啟動時沒有這塊頁，``read`` 永遠回傳 ``None``，所以這段迴圈可以一直留在程式裡。沒有安裝 AutoControl 的
+程式只要複製一個檔案：Python 用 ``je_auto_control/utils/state_page/subscriber.py``\ （只用標準函式庫），
+C 與 C++ 用同一個資料夾的 ``ac_control_page.h``：
+
+.. code-block:: c
+
+    static ac_control_page control;
+    static char text[AC_CONTROL_TEXT];
+    ac_control_command command;
+    int64_t speed;
+    ac_control_open(&control);
+    if (ac_control_read(&control, &command, text, sizeof text) && command.revision != applied) {
+        if (ac_control_int(text, "speed", 0, 10, &speed))   /* 不在 0 到 10 之間時為 0 */
+            set_speed(speed);
+        applied = command.revision;
+    }
+
+``background_control``\ （``AC_background_desktop_control``、``BackgroundDesktop.control``）把一組指令當成一次投遞寫入，
+並回傳它的 ``revision``。程式公開自己最後套用的 ``revision``，就等於回覆了那一筆指令，兩塊頁合起來便是一來一回的溝通：
+
+.. code-block:: python
+
+    told = ac.background_control("game-test", {"speed": 7, "paused": False})
+    state = ac.background_state("game-test", expect={"applied": told["revision"]}, timeout=20)
+    assert state["fields"]["speed"] == 7
+
+.. code-block:: json
+
+    ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
+
+受管任務可以用一個步驟做完同樣的事，見 ``docs/AGENT_TASKS.md`` 的 ``write``。
+
+* 主機一次送出要同時生效的具名值；程式只保留它宣告可寫、且落在宣告範圍內的欄位，其餘丟棄（``command.rejected``
+  會說明各欄位被丟棄的原因）。
+* 規格裡無法用來檢查的界限（例如文字欄位的 ``max``、不是整數的 ``min``），在程式建立 ``ControlSpec`` 時就會引發
+  ``ValueError``。
+* 每次寫入都是一次新投遞：不論欄位有沒有變，``revision`` 都加一，程式便能分辨這是新指令還是已套用過的。
+* 同一桌面上有好幾個程式時，用 ``program``\ （啟動時回傳的 ``pid``）指定；用 ``schema`` 與 ``version`` 指定程式要核對的契約。
+* 最多 64 個欄位，每個是文字、整數、true、false 或 null，合計不超過 64 KiB。控制頁是暫存資料夾裡的檔案，只有該
+  使用者能開啟，關閉 session 時刪除。
+* 不讀自己控制頁的程式不受影響；這寫的是一塊共享頁，絕不是程式的記憶體。
+
+讀取不公開狀態的程式
+--------------------
+
+你無法修改的程式不會公開狀態。如果你知道它把某個值放在哪裡（例如從 map 檔或除錯符號得知），在 Windows 上可以用
+「程式探針」讀出來。探針是一個 JSON 檔，說明某個程式的某一個版本裡，幾個有名字的欄位各在什麼位置：
+
+.. code-block:: json
+
+    {
+      "program_probe": 1,
+      "version": 1,
+      "executable": {
+        "name": "editor.exe",
+        "sha256": "5f0c6a1e9b7d4c3288e1f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6"
+      },
+      "fields": {
+        "document": {"offset": "0x3000", "type": "u32"},
+        "title": {"offset": "0x3008", "pointers": [16, 8], "type": "utf8", "size": 64}
+      }
+    }
+
+``offset`` 從程式執行檔在記憶體中的開頭算起。有 ``pointers`` 時，先讀出那裡的指標，加上第一個數字，再讀下一個指標，
+依此類推；最後加出來的位置就是值的所在。型別有 ``bool``、``i8`` 到 ``i64``、``u8`` 到 ``u64``、``utf8`` 與 ``utf16``；
+文字要另外給 ``size``\ （位元組數），讀到第一個零為止。指標是零時，欄位的值是 ``null``。
+``certutil -hashfile editor.exe SHA256`` 會印出雜湊值。
+
+把它存成 ``~/.je_auto_control/program_probes`` 裡的 ``editor.json``\ （可用 ``JE_AUTOCONTROL_PROGRAM_PROBES`` 改用其他資料夾），
+啟動程式時加上 ``unmodified``，再把探針的名稱交給讀取狀態的指令：
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["editor.exe"], "unmodified": true}],
+      ["AC_background_desktop_state", {"session": "notes-test", "probe": "editor", "expect": {"document": 7}}]
+    ]
+
+在 Python 裡，``background_state(session, probe="editor")`` 的作用相同；``load_program_probe(path)`` 可以從任何位置讀取探針檔。
+
+* **只讀這個 session 啟動的程式**，而且執行檔的名稱與 SHA-256 都要和探針相符。程式更新後會被拒絕，直到你為新版本寫好探針。
+  被讀的也可以是啟動的程式再開的程式；有好幾個相符時，用 ``program`` 指定。
+* **不寫入，也不搜尋。** 指令只能用檔名選擇探針，不能給路徑或位址，所以誰能在那個資料夾放檔案，就決定了什麼能被讀。
+  不要用探針描述密碼或權杖。
+* ``unmodified`` 啟動程式時，不載入從程式內部擷取畫面的函式庫。用其他方式啟動的程式，以及由它再開的程式，都會被拒絕。
+  用 GPU 繪圖的視窗在隱藏桌面上因此沒有畫面。
+* **各欄位可能來自不同時刻**：讀取時程式仍在執行，所以可能一個欄位已是新值，另一個還是舊值。接下來要用到的欄位都要
+  放進 ``expect``，不要只等最後才變的那一個。``revision`` 也因此是 ``null``，受管任務不會拿這些欄位當作完成的證明。
+  ``publish_state`` 沒有這兩個問題。
+* 最多 32 個欄位，每個最多八層指標，文字最多 1024 位元組；``u64`` 最大讀到 2\ :sup:`63` - 1。無法描述程式的 DLL 裡的值，也不支援浮點數。
+
+貼上與複製
+----------
+
+Windows 的所有桌面共用一個剪貼簿，所以隱藏桌面上的程式一複製，就會蓋掉你複製的內容。輸入文字通常用不到剪貼簿：
+``background_set_text`` 與 ``background_type`` 都不經過它。只能用貼上輸入的程式，或只能用複製取出文字的程式，
+可以用下面兩個呼叫，用完會把你的剪貼簿還原：
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_paste", {"session": "notes-test", "text": "line one\nline two"}],
+      ["AC_background_desktop_copy", {"session": "notes-test"}]
+    ]
+
+``background_paste``\ （``AC_background_desktop_paste``、``BackgroundDesktop.paste_text``）按下 ``ctrl+v``，
+或 ``key`` 指定的按鍵。``background_copy``\ （``AC_background_desktop_copy``、``BackgroundDesktop.copy_text``）
+按下 ``ctrl+c``，回傳程式複製的 ``text``。
+
+* 整台電腦同一時間只有一個 session 使用剪貼簿，其他的會等。一次約三分之一秒；讀取剪貼簿時沒有表明身分的程式
+  （``read_by`` 為 ``unknown``）會多花一秒。
+* 確定程式讀完文字才還原你的內容，不是猜一段時間。你如果剛好在這段時間貼上，會貼到給程式的那段文字。
+* 你在這段時間複製的新內容會留在剪貼簿上，結果會註明 ``newer copy kept``。
+* 文字、HTML、圖片、複製的檔案等純資料格式都會還原，上限 256 MB。有內容無法還原時（程式私有的 handle、
+  沒有路徑的檔案），會在更動剪貼簿之前就引發 ``BackgroundDesktopClipboard``。原程式沒有交出資料的格式會列在
+  ``not_restored``。在 Excel「剪下」的儲存格會變成「複製」，因為只有 Excel 知道那是剪下。
+* 程式在 ``timeout`` 秒（預設 5 秒）內沒有貼上或複製，會引發 ``BackgroundDesktopTimeout``。
+* 用按鍵指令送 ``ctrl+c``，或程式自行複製，仍然會蓋掉你的內容；那次操作的結果會註明 ``clipboard_replaced``。
+* 在 Linux 上每個 session 有自己的剪貼簿，這兩個呼叫需要 ``xclip`` 或 ``xsel``。
+
+同時使用多個桌面
+----------------
+
+每個 session 有自己的桌面、自己的執行緒和自己的程式，所以一個動作檔可以同時操作好幾個：讓 ``AC_parallel`` 的
+每個分支各用一個 session。一個行程最多同時開八個，
+整台電腦最多十六個（可用 ``JE_AUTOCONTROL_BACKGROUND_DESKTOPS`` 更改）。
+
+一個 session 做什麼都不會拖住別的：開啟某一個時，其他 session 的呼叫照常進行；程式停止回應時，只影響它自己的
+session。一次呼叫最多等 30 秒，之後引發 ``BackgroundDesktopTimeout``\ （既是 ``BackgroundDesktopError``，
+也是 ``TimeoutError``）。之後即使程式恢復，這次呼叫也不會再做任何事；在它返回之前，同一個 session 的其他呼叫
+會立刻被拒絕。這種狀態下仍可以關閉 session，並結束它的程式。停止執行時，等待中的呼叫約十分之一秒內就會結束。
+
+擷取速度受限於整台電腦，而不是 session 數量：每個 session 一個 1000x700 的視窗時，量到一個 session 每秒約
+51 張，八個合計約 92 張。
+
+``background_glance(session)`` 回報一個 session 目前的情況，不會排在它的其他呼叫後面等： ``status`` 是 ``ready``、
+``busy`` 或 ``stuck``\ （那裡有程式沒有回應）；就緒時另外附上最前面視窗的標題和一張小圖。
+
+對資料檔執行批次
+----------------
+
+``run_background_batch`` 對資料的每一列各執行一次動作清單，每列各用一個自己的隱藏桌面，同時只開幾個：
+
+.. code-block:: python
+
+    from je_auto_control import run_background_batch
+
+    fill_form = [
+        ["AC_background_desktop_launch", {"session": "${session}", "argv": ["editor.exe"]}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "Editor"}],
+        ["AC_background_desktop_type", {"session": "${session}", "text": "${row.name}"}],
+        ["AC_background_desktop_key", {"session": "${session}", "key": "ctrl+s"}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "saved"}],
+    ]
+    report = run_background_batch(fill_form, "people.csv", max_parallel=4, record_path="people.jsonl")
+    for entry in report.failures:
+        print(entry.row, entry.error)
+
+動作用 ``${row.欄位}`` 與 ``${row_number}``\ （從 0 起算）讀取該列資料，用 ``${session}`` 指定該列的桌面。
+動作與資料都可以給清單或檔案：動作檔，以及 ``.csv``、 ``.json`` 或 ``.xlsx`` 檔； ``load_rows`` 支援的資料來源也都能用。
+每一列從呼叫端當時的變數開始，自己設定的變數只留在自己這一列。做完就關閉它的桌面，並結束在那裡啟動的程式。
+可開的桌面都被占用時，該列會等空位，最多十分鐘。
+
+一列失敗不會停下其他列，報告會列出哪幾列失敗與原因。所有動作都沒有錯誤就算通過，所以必須成立的事要在動作裡檢查
+（等某個視窗出現、等程式的狀態）。
+
+``record_path`` 指定一個新檔案，逐行記下每列何時開始、結果如何。用同一份資料、同一個檔案再加上 ``only_failed=True``
+執行，就會略過已通過的列，只做其餘的：失敗的、還沒輪到的，以及停止時正在執行的。最後這種做到哪裡並不知道，
+所以動作要能安全地重做，或先檢查過。檔案不含各列的資料，但錯誤訊息可能會引用到。資料改過之後，這份檔案會被拒絕。
+
+用一個把名字存成檔案的小表單實測：一百列、同時四個，37 秒做完。故意弄壞的三列都列出了原因，第二次執行也只動到那三列。
 
 動作檔
 ------
@@ -386,27 +636,44 @@ session 函式讓桌面在多次呼叫之間保持開啟，以 ``session`` 命�
     [
       ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_wait", {"session": "notes-test", "window": "Notepad"}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
       ["AC_background_desktop_close", {"session": "notes-test"}]
     ]
 
-指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_windows``、
-``_capture``、``_click``、``_type``、``_key``、``_set_text``、``_invoke`` 與 ``_controls``。
+指令有 ``AC_background_desktop_open``、``_close``、``_list``、``_launch``、``_wait``、``_state``、``_windows``、
+``_capture``、``_click``、``_type``、``_key``、``_paste``、``_copy``、``_set_text``、``_invoke``、``_controls``、
+``_glance`` 與 ``_batch``。
 ``AC_background_regression`` 則跑完一整輪回歸測試（見上文）。Script Builder 把它們列在 **Background Desktop** 分類下。
+
+受管任務
+--------
+
+受管任務可以有自己的隱藏桌面：由目標設定檔（ ``"kind": "background_desktop"`` ）指定程式，
+任務只拿得到操作這個程式的視窗指令。不同設定檔的任務可以同時執行，各在自己的行程裡，
+所以一個程式卡死不會影響其他任務。設定檔寫法與限制見 ``docs/AGENT_TASKS.md`` 第 7 節。
+
+程式會公開狀態時，設定檔可以改為列出具名步驟：每個步驟需要什麼狀態、送出什麼、之後應該變成什麼狀態。
+任務只要給步驟名稱；狀態已經改變就什麼都不送，並以程式之後公開的狀態證明任務完成。
 
 MCP
 ---
 
-同樣的十二個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
+同樣的十八個操作也是 MCP 工具，名稱為 ``ac_background_desktop_*``。
 ``ac_background_desktop_capture`` 以影像區塊回傳畫面、以文字回傳資訊，畫面空白時會附上提示。
-啟動、點擊、輸入、按鍵、設定文字、觸發與關閉都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
+啟動、點擊、輸入、按鍵、貼上、複製、設定文字、觸發、關閉與執行批次都標為破壞性操作，會確認這類呼叫的客戶端會先詢問。
 ``ac_background_regression`` 跑完一整輪回歸測試，回傳報告與最後一張畫面；它也標為破壞性操作。
 
 GUI
 ---
 
-**背景桌面**\ 分頁（自動化引擎）持有一個桌面，以分頁中選的模式開啟。它的「操作」選單可以開啟與關閉桌面、
-啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）、重新整理視窗清單、擷取選取的視窗、
-讀取控制項、輸入分頁中的文字或按下分頁中的按鍵，以及對清單中選取的控制項設定文字或觸發它。
-點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。關閉分頁會一併關閉它的桌面。
+**背景桌面**\ 分頁（自動化引擎）列出這個行程開啟的所有桌面，包括腳本與批次開的：各有一張小圖、目前是就緒、操作中還是
+沒有回應，以及有幾個程式在執行。小圖輪流更新，合計每秒約四張，分頁沒有顯示時就不更新；開著八個桌面、其中一個卡死時，
+視窗仍和沒開桌面時一樣順。受管任務的桌面在它們自己的行程裡，所以不會列出。
+
+指令作用在選取的那個桌面。「操作」選單可以用分頁中選的模式再開一個桌面、關閉選取的桌面、
+啟動分頁中輸入的命令列（勾選 Chromium 時加上它需要的參數）並等它的第一個視窗、重新整理視窗清單、擷取選取的視窗、
+讀取控制項或程式公開的狀態（在分頁填了探針名稱時，改讀探針找到的欄位；啟動程式時要勾選「不在程式裡載入任何東西」）、輸入或貼上分頁中的文字、按下分頁中的按鍵、把程式複製的文字放進分頁的文字欄，以及對清單中選取的控制項設定文字或觸發它。
+點擊畫面就會在視窗的那個位置點一下。「從規格檔執行回歸測試」會在另開的桌面上跑一輪，然後顯示結果、存放錄影與報告的資料夾，以及最後一張畫面。「對資料檔執行批次」會詢問動作檔、資料檔、同時開幾個桌面與紀錄檔，
+執行期間分頁照常可用；「停止批次」可以中途結束。關閉分頁會停止它的批次，並關閉在這個分頁開啟的桌面。

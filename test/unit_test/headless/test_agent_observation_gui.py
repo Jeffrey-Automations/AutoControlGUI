@@ -87,6 +87,18 @@ def test_browser_target_example_is_inert(tab, monkeypatch):
     assert calls == []
 
 
+def test_background_desktop_example_is_a_profile_the_host_would_accept(tab, monkeypatch):
+    from je_auto_control.utils.agent_runtime.target_config import AgentTargetProfile
+    monkeypatch.setattr(tab, "_dispatch", lambda *_: pytest.fail("an example starts nothing"))
+    dict(tab.menu_actions())["agent_background_desktop_example"]()
+    profile = AgentTargetProfile.from_dict(json.loads(tab._target_request.toPlainText()))
+    assert profile.kind == "background_desktop" and "AC_background_desktop_click" in profile.allowed_tools
+    dict(tab.menu_actions())["agent_background_state_example"]()
+    profile = AgentTargetProfile.from_dict(json.loads(tab._target_request.toPlainText()))
+    action = json.loads(tab._action.toPlainText())
+    assert profile.allowed_tools == (action["tool"],) and action["arguments"]["step"] in profile.settings["steps"]
+
+
 def test_browser_completion_example_edits_scope_without_starting_or_dispatching(tab, monkeypatch):
     from je_auto_control.utils.agent_runtime.models import AgentTaskSpec
     from je_auto_control.utils.agent_runtime.policy import TaskPolicy

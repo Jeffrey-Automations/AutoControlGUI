@@ -8,7 +8,8 @@ memory, so GPU-drawn applications have pictures too: the Windows off-screen mode
 
 The display only accepts clients holding a random cookie, written to a file only the user can read, so
 no other program on the machine can see it or type into it. Every program is started in a process group
-of its own, and closing the session ends those groups and the server.
+of its own, and closing the session ends those groups and the server; if this process dies first,
+:mod:`._guardian` does.
 """
 import os
 import secrets
@@ -22,12 +23,16 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from je_auto_control.utils.background_desktop._guardian import Guardian
+from je_auto_control.utils.background_desktop._slots import require_slot
+from je_auto_control.utils.background_desktop._program_controls import ProgramControls
+from je_auto_control.utils.background_desktop._states import ProgramStates
 from je_auto_control.utils.background_desktop._x11_names import xauthority_entries
 from je_auto_control.utils.background_desktop.desktop import (
     DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, BackgroundDesktop, _chord_parts, _checked_name, _clean_argv,
     _clean_directory, _named_profile,
 )
-from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
+from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError, BackgroundDesktopTimeout
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
 if sys.platform != "linux":
@@ -40,6 +45,8 @@ _START_WAIT_S = 10.0
 _END_WAIT_S = 3.0
 #: How long a raised window is given to draw itself again before its picture is taken.
 _RAISE_SETTLE_S = 0.1
+#: How often a program told to copy is looked at.
+_COPY_POLL_S = 0.05
 _COOKIE_BYTES = 16
 #: Settings that keep a program on X11 (and accessible) whatever desktop the user runs.
 _X11_ENVIRONMENT = {"XDG_SESSION_TYPE": "x11", "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb",
@@ -117,44 +124,47 @@ class XvfbDesktop(BackgroundDesktop):
         self._lock = threading.Lock()
         self._processes: Dict[int, Any] = {}
         self._profiles: List[str] = []
-        self._closed = False
+        self._closed = self._woke_display = False
+        self._slot = require_slot()
         self._folder = tempfile.mkdtemp(prefix="autocontrol-xvfb-")
         self._authority = os.path.join(self._folder, "Xauthority")
         self._display: Any = None
         self._keyboard: Any = None
+        self._guardian = Guardian()
+        self._guardian.folder(self._folder)
+        self._states = ProgramStates(self._runs_here, self._guardian.folder)
+        self._controls_pages = ProgramControls(self._runs_here, self._guardian.folder)
         cookie = secrets.token_bytes(_COOKIE_BYTES)
         try:
             descriptor = os.open(self._authority, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(xauthority_entries(0, cookie))     # rewritten once the display number is known
             self._server, self.number = _start_server(self._authority)
+            self._guardian.started(self._server.pid)
             with open(self._authority, "wb") as handle:
                 handle.write(xauthority_entries(self.number, cookie))
-            self._thread = DesktopThread(self._connect, self.name)
+            self._thread = DesktopThread(lambda: self._connect(cookie), self.name, self._disconnect)
         except BaseException:
             self._release()
             raise
         autocontrol_logger.info("background desktop %s opened on Xvfb :%d", self.name, self.number)
 
-    def _connect(self) -> Optional[str]:
+    def _connect(self, cookie: bytes) -> Optional[str]:
         """On the session's thread: open the display with the session's cookie."""
-        import Xlib.display
+        from je_auto_control.utils.background_desktop._xcookie import open_display
         from je_auto_control.utils.background_desktop._xinput import Keyboard
-        saved = os.environ.get("XAUTHORITY")
-        os.environ["XAUTHORITY"] = self._authority      # python-Xlib reads the cookie from there, at connect
         try:
-            self._display = Xlib.display.Display(f":{self.number}")
+            self._display = open_display(self.number, cookie)
         except Exception as error:  # noqa: BLE001  # reason: reported to the caller as the open's failure
             return f"could not open Xvfb :{self.number}: {error!r}"
-        finally:
-            if saved is None:
-                os.environ.pop("XAUTHORITY", None)
-            else:
-                os.environ["XAUTHORITY"] = saved
         if not self._display.has_extension("XTEST"):
             return "the Xvfb display has no XTEST extension to type and click with"
         self._keyboard = Keyboard(self._display)
         return None
+
+    def _disconnect(self) -> None:
+        """On the session's thread, last: close the connection to the display."""
+        self._display.close()
 
     # --- programs --------------------------------------------------------
 
@@ -167,26 +177,37 @@ class XvfbDesktop(BackgroundDesktop):
         return environment
 
     def launch(self, argv: Sequence[Any], working_directory: Optional[str] = None,
-               chromium: bool = False, electron: bool = False) -> Dict[str, Any]:
+               chromium: bool = False, electron: bool = False, unmodified: bool = False) -> Dict[str, Any]:
         """Start a program on the session's display (argv list, no shell) in a process group of its own.
 
         ``chromium`` / ``electron`` add what a Chromium browser or an Electron app needs here: X11 even on
         Wayland, its page exposed to AT-SPI, and a profile of its own (another copy would take the launch).
+        ``unmodified`` changes nothing here: no library is loaded into any program.
         """
+        del unmodified
         self._check_open()
         cleaned, cwd = _clean_argv(argv), _clean_directory(working_directory)
         if chromium or electron:
             cleaned += self.chromium_flags()
             if _named_profile(cleaned) is None:
                 cleaned.append(f"--user-data-dir={self._chromium_profile()}")
+        page, control = self._states.new_page(), self._controls_pages.new_page()
+        environment = {**self._environment(), **(page.environment if page is not None else {}),
+                       **(control.environment if control is not None else {})}
         try:
             process = subprocess.Popen(  # nosec B603  # reason: the caller's argv list, no shell
-                cleaned, cwd=cwd, env=self._environment(), stdin=subprocess.DEVNULL,
+                cleaned, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as error:
+            for opened in (page, control):
+                if opened is not None:
+                    opened.close()
             raise BackgroundDesktopError(f"could not start {cleaned[0]!r}: {error}") from error
+        self._guardian.started(process.pid)
         with self._lock:
             self._processes[process.pid] = process
+        self._states.launched(process.pid, page)
+        self._controls_pages.launched(process.pid, control)
         return {"pid": process.pid, "argv": cleaned, "desktop": self.name, "mode": self.mode}
 
     def chromium_flags(self) -> List[str]:
@@ -246,6 +267,11 @@ class XvfbDesktop(BackgroundDesktop):
         """The windows of the programs launched here: every window of the session's own display."""
         return self.windows()
 
+    def answers(self, window: Any) -> bool:
+        """Whether the window is there: X has no message a program must answer."""
+        self._resolve(window)
+        return True
+
     def _window(self, hwnd: int) -> Any:
         return self._display.create_resource_object("window", hwnd)
 
@@ -281,6 +307,18 @@ class XvfbDesktop(BackgroundDesktop):
     def screen_state(self) -> Dict[str, Any]:
         """An Xvfb display is always drawn: there is no display to turn off and no session to lock."""
         return {"display": "on", "session_locked": False, "composed": True}
+
+    def _in_job(self, _pid: int) -> bool:
+        """No program here can be in the user's foreground: that is another X server's."""
+        return False
+
+    def _runs_here(self, pid: int) -> bool:
+        """Whether a process is in the group of a program launched here and still runs."""
+        self.processes()                                # reaps the ones that have ended
+        try:
+            return os.getpgid(pid) in self._groups()
+        except (ProcessLookupError, PermissionError):
+            return False
 
     def controls(self, window: Any = None, max_depth: int = DEFAULT_MAX_DEPTH,
                  max_nodes: int = DEFAULT_MAX_NODES) -> List[Dict[str, Any]]:
@@ -337,29 +375,57 @@ class XvfbDesktop(BackgroundDesktop):
             return {"window": hwnd, "key": key, "modifiers": self._keyboard.press(name, modifiers)}
         return self._thread.call(pressed)
 
+    def _take_turn(self, window: Any, key: str, command: str, timeout: float, *text: str) -> Dict[str, Any]:
+        """Paste or copy: the display has a clipboard of its own, which nobody has to be given back."""
+        from je_auto_control.utils.clipboard.clipboard import _linux_cmd, _linux_get, _linux_set
+        if _linux_cmd() is None:
+            raise BackgroundDesktopError(f"to {command} on a background desktop, install xclip or xsel")
+        hwnd, environment = self._resolve(window), self._environment()
+        if text:
+            _linux_set(text[0], environment)
+            self.press_key(hwnd, key)
+            return {"window": hwnd, "key": key, "pasted": len(text[0]), "read_by": "unknown",
+                    "clipboard": "the desktop's own"}
+        before = _linux_get(environment)
+        _linux_set("", environment)                     # so that whatever is there next is what the program copied
+        self.press_key(hwnd, key)
+        deadline = time.monotonic() + timeout
+        while not (copied := _linux_get(environment)):
+            if time.monotonic() >= deadline:
+                _linux_set(before, environment)
+                raise BackgroundDesktopTimeout(f"the program copied no text within {timeout:g} s of being told to")
+            time.sleep(_COPY_POLL_S)
+        return {"window": hwnd, "key": key, "text": copied, "clipboard": "the desktop's own"}
+
     # --- closing -----------------------------------------------------------
 
     def close(self) -> Dict[str, Any]:
         """End every program launched here (their process groups), then the display. Safe to call twice."""
         with self._lock:
             if self._closed:
-                return {"desktop": self.name, "closed": True, "launched": 0}
+                return {"desktop": self.name, "closed": True, "launched": 0, "released": True}
             self._closed = True
             launched = list(self._processes.values())
         for process in launched:
             _end_group(process)
-        try:
-            self._thread.call(self._display.close)
-        except BackgroundDesktopError:
-            pass                                        # the thread is gone: so is its connection
-        self._thread.stop()
+            self._guardian.ended(process.pid)
+        self._thread.stop()                             # a call held in the display returns once it is gone
         self._release()
         autocontrol_logger.info("background desktop %s closed", self.name)
-        return {"desktop": self.name, "closed": True, "launched": len(launched)}
+        return {"desktop": self.name, "closed": True, "launched": len(launched), "released": True}
 
     def _release(self) -> None:
         server = getattr(self, "_server", None)
         if server is not None:
             _end_group(server)
         self._remove_profiles()
+        self._states.close()
+        self._controls_pages.close()
         shutil.rmtree(self._folder, ignore_errors=True)
+        self._guardian.close()
+        self._slot.release()
+
+    def _chromium_profile(self) -> str:
+        folder = super()._chromium_profile()
+        self._guardian.folder(folder)
+        return folder

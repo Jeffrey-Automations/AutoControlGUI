@@ -2,7 +2,7 @@
 from je_auto_control._lazy_exports import AttributeBinding, ExportBinding, ModuleBinding
 
 
-PUBLIC_ORDER_SHA256 = '19a899ac7ebdddf25287dbdcd3a1230089cf420d1b930a25c4a7e1ead9e530d7'
+PUBLIC_ORDER_SHA256 = 'f8082c18a8e58a63fd0f718f0b9e42de281e6f96607569e5c5d8bf6a32d4ec71'
 
 _IOS_SIMCTL = 'je_auto_control.ios.simctl'
 _LINUX_WAYLAND_GLOBAL_SHORTCUTS = 'je_auto_control.linux_wayland.global_shortcuts'
@@ -216,6 +216,7 @@ _UTILS_PLUGIN_SDK = 'je_auto_control.utils.plugin_sdk'
 _UTILS_POSTCONDITION = 'je_auto_control.utils.postcondition'
 _UTILS_PREPROCESS = 'je_auto_control.utils.preprocess'
 _UTILS_PROCESS_DOC = 'je_auto_control.utils.process_doc'
+_UTILS_PROCESS_MEMORY_LOCATED_PROBE = 'je_auto_control.utils.process_memory.located_probe'
 _UTILS_PROCESS_MINING = 'je_auto_control.utils.process_mining'
 _UTILS_PROFILER = 'je_auto_control.utils.profiler'
 _UTILS_PROVENANCE = 'je_auto_control.utils.provenance'
@@ -271,6 +272,7 @@ _UTILS_SOFT_ASSERT = 'je_auto_control.utils.soft_assert'
 _UTILS_SSE_CLIENT = 'je_auto_control.utils.sse_client'
 _UTILS_SSIM = 'je_auto_control.utils.ssim'
 _UTILS_STATE_MACHINE = 'je_auto_control.utils.state_machine'
+_UTILS_STATE_PAGE = 'je_auto_control.utils.state_page'
 _UTILS_STATS = 'je_auto_control.utils.stats'
 _UTILS_STEP_REPAIR = 'je_auto_control.utils.step_repair'
 _UTILS_STEP_TIMELINE = 'je_auto_control.utils.step_timeline'
@@ -1461,9 +1463,33 @@ EXPORTS: dict[str, ExportBinding] = {
     'plan_lock_session': AttributeBinding(_UTILS_LOCK_SESSION, 'plan_lock_session'),
     'wait_for_unlock': AttributeBinding(_UTILS_LOCK_SESSION, 'wait_for_unlock'),
     'BackgroundDesktop': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktop'),
+    'BackgroundDesktopBusy': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopBusy'),
+    'BackgroundDesktopClipboard': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopClipboard'),
     'BackgroundDesktopError': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopError'),
+    'BackgroundDesktopTimeout': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundDesktopTimeout'),
     'background_capture': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_capture'),
+    'background_copy': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_copy'),
+    'background_paste': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_paste'),
+    'BackgroundBatchReport': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundBatchReport'),
+    'BackgroundBatchRow': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'BackgroundBatchRow'),
+    'background_glance': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_glance'),
+    'run_background_batch': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'run_background_batch'),
     'background_click': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_click'),
+    'background_control': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_control'),
+    'background_state': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_state'),
+    'background_wait': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_wait'),
+    'StatePageError': AttributeBinding(_UTILS_STATE_PAGE, 'StatePageError'),
+    'StatePublisher': AttributeBinding(_UTILS_STATE_PAGE, 'StatePublisher'),
+    'publish_state': AttributeBinding(_UTILS_STATE_PAGE, 'publish_state'),
+    'ControlCommand': AttributeBinding(_UTILS_STATE_PAGE, 'ControlCommand'),
+    'ControlPage': AttributeBinding(_UTILS_STATE_PAGE, 'ControlPage'),
+    'ControlPageError': AttributeBinding(_UTILS_STATE_PAGE, 'ControlPageError'),
+    'ControlSpec': AttributeBinding(_UTILS_STATE_PAGE, 'ControlSpec'),
+    'ControlSubscriber': AttributeBinding(_UTILS_STATE_PAGE, 'ControlSubscriber'),
+    'read_control': AttributeBinding(_UTILS_STATE_PAGE, 'read_control'),
+    'ProgramProbe': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'ProgramProbe'),
+    'ProgramProbeError': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'ProgramProbeError'),
+    'load_program_probe': AttributeBinding(_UTILS_PROCESS_MEMORY_LOCATED_PROBE, 'load_program_probe'),
     'background_controls': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_controls'),
     'background_desktop_support': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_desktop_support'),
     'background_invoke': AttributeBinding(_UTILS_BACKGROUND_DESKTOP, 'background_invoke'),

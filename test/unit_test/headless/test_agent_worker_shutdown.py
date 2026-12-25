@@ -13,7 +13,7 @@ def test_shutdown_cancels_model_initialization_before_any_lease_or_display_page(
     entered = threading.Event()
 
     class WaitingModel:
-        def __init__(self, _spec):
+        def __init__(self, _spec, _steps, _control):
             operation = current_operation()
             entered.set()
             while not threading.Event().wait(0.01):
@@ -73,7 +73,8 @@ def test_a_missing_expected_capture_waits_for_review_and_keeps_the_worker(tmp_pa
         task = runtime.submit(specification(mode="skill", actions=[
             {"tool": "AC_increment", "arguments": {}, "expect_capture": "missing"}])).task_id
         jobs.start(task)
-        assert _wait(lambda: runtime.get(task).state == "waiting_user")
+        # The state is stored before the worker lets the input go: wait for the worker to be done with the task.
+        assert _wait(lambda: runtime.get(task).state == "waiting_user" and not jobs._running)
         assert all(thread.is_alive() for thread in jobs._workers)
         assert task not in runtime._leases
     finally:

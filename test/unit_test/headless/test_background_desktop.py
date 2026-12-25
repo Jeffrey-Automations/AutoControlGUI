@@ -1,8 +1,8 @@
 """Background desktops: sessions, commands and MCP tools on a stand-in desktop, and one live run on Windows.
 
 The live test opens a real hidden desktop, starts a small Tk window there,
-types into it, presses keys to save, and checks the user's foreground window
-never changed: the promise the feature makes.
+types into it, presses keys to save, and checks the foreground was never the
+program's: the promise the feature makes. What the user does meanwhile is theirs.
 """
 import base64
 import importlib.util
@@ -38,6 +38,7 @@ class _FakeDesktop:
     """Records what it is asked; stands in for a real hidden desktop."""
 
     created = 0
+    status = "ready"
 
     def __init__(self, name=None, mode="hidden", wake_display=False) -> None:
         _FakeDesktop.created += 1
@@ -46,7 +47,7 @@ class _FakeDesktop:
         self.calls = []
         self.closed = False
 
-    def launch(self, argv, working_directory=None, chromium=False, electron=False):
+    def launch(self, argv, working_directory=None, chromium=False, electron=False, unmodified=False):
         self.calls.append(("launch", list(argv), working_directory, chromium, electron))
         return {"pid": 42, "argv": list(argv), "desktop": self.name}
 
@@ -102,8 +103,9 @@ def test_a_session_is_opened_used_and_closed_by_name(fake_sessions):
     session = opened["session"]
     assert opened["mode"] == "offscreen"
     assert sessions.background_launch(session, ["app.exe", "--flag"])["pid"] == 42
-    assert sessions.list_background_desktops() == [{"session": session, "mode": "offscreen", "processes": [
-        {"pid": 42, "running": True, "exit_code": None}]}]
+    assert sessions.list_background_desktops() == [
+        {"session": session, "mode": "offscreen", "status": "ready",
+         "processes": [{"pid": 42, "running": True, "exit_code": None}]}]
     assert sessions.close_background_desktop(session)["closed"] is True
     assert sessions.list_background_desktops() == []
     with pytest.raises(BackgroundDesktopError):
@@ -252,6 +254,15 @@ def _poll(read, seconds: float = 15.0):
     return read()
 
 
+def _foreground_owner() -> int:
+    """The process whose window the user has in front now."""
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    owner = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(owner))
+    return owner.value
+
+
 @pytest.mark.skipif(not _WINDOWS, reason="hidden desktops are a Windows feature")
 def test_an_application_on_a_background_desktop_is_driven_without_the_users_focus(tmp_path):
     pytest.importorskip("tkinter")
@@ -260,14 +271,13 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
         pytest.skip("this interpreter's Tk does not start")
     script, saved = tmp_path / "target.py", tmp_path / "saved.txt"
     script.write_text(_TK_TARGET, encoding="utf-8")
-    user32 = ctypes.WinDLL("user32")
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
-    foreground = user32.GetForegroundWindow()
+    in_front = set()
     with desktop.BackgroundDesktop() as hidden:
         hidden.launch([sys.executable, str(script), str(saved)])
-        window = _poll(lambda: next((w for w in hidden.windows() if w["title"] == "ac-background-desktop-test"),
-                                    None))
+        window = _poll(lambda: in_front.add(_foreground_owner()) or next(
+            (w for w in hidden.windows() if w["title"] == "ac-background-desktop-test"), None))
         assert window, hidden.windows()
+        programs = {window["pid"], *(entry["pid"] for entry in hidden.processes())}
         time.sleep(0.5)
         picture = hidden.capture(window["window"])
         assert not picture.blank
@@ -276,9 +286,10 @@ def test_an_application_on_a_background_desktop_is_driven_without_the_users_focu
             assert any(control["role"] == "window" for control in hidden.controls(window["window"], max_depth=1))
         hidden.type_text(window["window"], "typed unseen")
         hidden.press_key(window["window"], "ctrl+s")             # Ctrl held in the program's own key state
-        assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "typed unseen"
+        assert _poll(lambda: in_front.add(_foreground_owner()) or (
+            saved.exists() and saved.read_text(encoding="utf-8"))) == "typed unseen"
     assert hidden.closed
-    assert user32.GetForegroundWindow() == foreground
+    assert not in_front & programs
 
 
 def _parked_past_the_screens(hwnd: int) -> bool:
@@ -345,3 +356,32 @@ def test_off_screen_mode_parks_the_window_past_the_screens_and_keeps_no_focus(tm
             parked.press_key(hwnd, "enter")
             assert _poll(lambda: saved.exists() and saved.read_text(encoding="utf-8")) == "parked"
     assert not os.path.exists(profile)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="UI Automation is Windows'")
+def test_a_control_read_that_cannot_be_made_is_this_modules_error(monkeypatch):
+    """Without comtypes, or when a program does not answer UI Automation, whoever asked is told: the helper
+    process of a managed task used to end on it without a word."""
+    from je_auto_control.utils.accessibility.backends import windows_automation
+    from je_auto_control.utils.background_desktop import _controls
+
+    def missing():
+        raise ImportError("No module named 'comtypes'")
+
+    monkeypatch.setattr(windows_automation, "enter_apartment", lambda: None)
+    monkeypatch.setattr(windows_automation, "import_comtypes_client", missing)
+    for read in (lambda: _controls.read_controls(1, (0, 0), 3, 9),
+                 lambda: _controls.act_on_control(1, (0, 0), (5, 5), None)):
+        with pytest.raises(BackgroundDesktopError, match="needs comtypes: pip install"):
+            read()
+
+    class _Busy:
+        ControlViewWalker = None
+
+        @staticmethod
+        def ElementFromHandle(_hwnd):  # noqa: N802  # reason: UI Automation's name
+            raise OSError("the provider timed out")
+
+    monkeypatch.setattr(_controls, "_automation", lambda: (_Busy(), None, (OSError,)))
+    with pytest.raises(BackgroundDesktopError, match="could not reach the window's controls"):
+        _controls.read_controls(1, (0, 0), 3, 9)

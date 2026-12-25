@@ -1,20 +1,29 @@
-"""Typed background-only observe/act/verify contract, noninterference monitor, and document adapter."""
+"""Typed background-only observe/act/verify contract and document adapter."""
 from __future__ import annotations
 
-import ctypes
 from dataclasses import dataclass, field
 import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
-import sys
 import tempfile
 import threading
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Protocol
 
 from .models import FailureReason, MemoryObservationError
+from .noninterference import (
+    ContinuousNoninterferenceWatcher, DesktopNoninterferenceMonitor, DesktopSample, NoninterferenceEvidence,
+    native_desktop_sample,
+)
+
+__all__ = [
+    "BackgroundCommand", "BackgroundDocumentAdapter", "BackgroundObservation", "BackgroundOperationSession",
+    "BackgroundReceipt", "BackgroundTargetAdapter", "CompletionQuery", "ContinuousNoninterferenceWatcher",
+    "DesktopNoninterferenceMonitor", "DesktopSample", "NoninterferenceEvidence", "ObservationRef", "StateQuery",
+    "VerificationOutcome", "native_desktop_sample",
+]
 
 _MAX_DOC_BYTES = 1 << 20
 _MAX_LEDGER_ENTRIES = 256
@@ -34,30 +43,6 @@ def _valid_identifier(value: str) -> bool:
     if not isinstance(value, str) or not 1 <= len(value) <= 128 or not value.isascii():
         return False
     return all(ch.isalnum() or ch in "_.:-" for ch in value)
-
-
-@dataclass(frozen=True)
-class DesktopSample:
-    """Single read-only desktop witness reading; never activates windows or injects input."""
-
-    foreground_hwnd: int
-    foreground_pid: int
-    cursor_x: int
-    cursor_y: int
-    last_input_tick: int
-
-
-@dataclass(frozen=True)
-class NoninterferenceEvidence:
-    """Outcome of checking that background work did not disturb the active desktop."""
-
-    status: str
-    foreground_unchanged: bool | None = None
-    cursor_unchanged: bool | None = None
-    input_idle_unchanged: bool | None = None
-    owned_foreground_stolen: bool | None = None
-    samples: int = 0
-    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -155,158 +140,6 @@ class VerificationOutcome:
     observation: BackgroundObservation | None
     reason: str
     noninterference: NoninterferenceEvidence
-
-
-class _Point(ctypes.Structure):
-    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
-
-class _LastInputInfo(ctypes.Structure):
-    _fields_ = [("cbSize", ctypes.c_uint32), ("dwTime", ctypes.c_uint32)]
-
-
-def native_desktop_sample() -> DesktopSample:
-    """Read foreground HWND/PID, cursor position, and last-input tick without disturbing desktop."""
-    if sys.platform != "win32":
-        raise MemoryObservationError(FailureReason.UNSUPPORTED)
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
-    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
-    user32.GetWindowThreadProcessId.restype = ctypes.c_uint32
-    user32.GetCursorPos.argtypes = [ctypes.POINTER(_Point)]
-    user32.GetCursorPos.restype = ctypes.c_int
-    user32.GetLastInputInfo.argtypes = [ctypes.POINTER(_LastInputInfo)]
-    user32.GetLastInputInfo.restype = ctypes.c_int
-
-    hwnd = int(user32.GetForegroundWindow() or 0)
-    pid = ctypes.c_uint32(0)
-    if hwnd:
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    point = _Point()
-    cursor_ok = bool(user32.GetCursorPos(ctypes.byref(point)))
-    last_input = _LastInputInfo(cbSize=ctypes.sizeof(_LastInputInfo))
-    input_ok = bool(user32.GetLastInputInfo(ctypes.byref(last_input)))
-    if not cursor_ok or not input_ok:
-        raise MemoryObservationError(FailureReason.UNREADABLE_REGION)
-    return DesktopSample(hwnd, int(pid.value), int(point.x), int(point.y), int(last_input.dwTime))
-
-
-class DesktopNoninterferenceMonitor:
-    """Compare read-only desktop state before and after background work."""
-
-    def __init__(self, *, probe: Callable[[], DesktopSample] | None = None,
-                 enabled: bool = True) -> None:
-        self._probe = probe
-        self._enabled = enabled
-
-    def sample(self) -> DesktopSample | None:
-        """Capture one desktop sample, or None when unavailable/disabled."""
-        if not self._enabled:
-            return None
-        if self._probe is not None:
-            return self._probe()
-        if sys.platform != "win32":
-            return None
-        return native_desktop_sample()
-
-    def evaluate(self, before: DesktopSample | None, after: DesktopSample | None,
-                 *, owned_pids: tuple[int, ...] = ()) -> NoninterferenceEvidence:
-        """Evaluate whether foreground, cursor, and input tick stayed undisturbed."""
-        if before is None or after is None:
-            return NoninterferenceEvidence(status="not_verified", samples=0, detail="monitor_unavailable")
-        return self.evaluate_series((before, after), owned_pids=owned_pids)
-
-    def evaluate_series(self, samples: tuple[DesktopSample, ...] | list[DesktopSample],
-                        *, owned_pids: tuple[int, ...] = ()) -> NoninterferenceEvidence:
-        """Evaluate every intermediate sample so transient mid-operation interference is caught."""
-        if len(samples) < 2:
-            return NoninterferenceEvidence(status="not_verified", samples=len(samples),
-                                           detail="monitor_unavailable")
-        stolen = _any_owned_foreground(samples, owned_pids)
-        foreground_same, cursor_same, input_same = _series_unchanged(samples)
-        detail = _noninterference_detail(stolen, foreground_same, cursor_same, input_same)
-        return NoninterferenceEvidence(
-            status="passed" if detail == "undisturbed" else "failed",
-            foreground_unchanged=foreground_same,
-            cursor_unchanged=cursor_same,
-            input_idle_unchanged=input_same,
-            owned_foreground_stolen=stolen,
-            samples=len(samples),
-            detail=detail,
-        )
-
-    def watch(self, *, interval_s: float = 0.005,
-              owned_pids: tuple[int, ...] = ()) -> ContinuousNoninterferenceWatcher:
-        """Return a context manager that polls continuously during an operation."""
-        return ContinuousNoninterferenceWatcher(self, interval_s=interval_s, owned_pids=owned_pids)
-
-
-def _any_owned_foreground(samples: tuple[DesktopSample, ...] | list[DesktopSample],
-                          owned_pids: tuple[int, ...]) -> bool:
-    owned_set = {pid for pid in owned_pids if isinstance(pid, int) and pid > 0}
-    return any(item.foreground_pid in owned_set for item in samples)
-
-
-def _series_unchanged(samples: tuple[DesktopSample, ...] | list[DesktopSample]) -> tuple[bool, bool, bool]:
-    base = samples[0]
-    rest = samples[1:]
-    fg_same = all((s.foreground_hwnd, s.foreground_pid) == (base.foreground_hwnd, base.foreground_pid) for s in rest)
-    cur_same = all((s.cursor_x, s.cursor_y) == (base.cursor_x, base.cursor_y) for s in rest)
-    inp_same = all(s.last_input_tick == base.last_input_tick for s in rest)
-    return fg_same, cur_same, inp_same
-
-
-class ContinuousNoninterferenceWatcher:
-    """Continuously sample desktop state in a daemon thread to catch transient disturbances."""
-
-    def __init__(self, monitor: DesktopNoninterferenceMonitor, *,
-                 interval_s: float = 0.005, owned_pids: tuple[int, ...] = ()) -> None:
-        self._monitor = monitor
-        self._interval = max(0.001, min(float(interval_s), 1.0))
-        self._owned_pids = owned_pids
-        self._samples: list[DesktopSample] = []
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
-        self.evidence: NoninterferenceEvidence = NoninterferenceEvidence(status="not_verified")
-
-    def _record(self) -> None:
-        reading = self._monitor.sample()
-        if reading is not None:
-            with self._lock:
-                self._samples.append(reading)
-
-    def _run(self) -> None:
-        while not self._stop.wait(self._interval):
-            self._record()
-
-    def __enter__(self) -> ContinuousNoninterferenceWatcher:
-        self._record()
-        self._thread = threading.Thread(target=self._run, daemon=True, name="AutoControlNoninterference")
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
-        self._record()
-        with self._lock:
-            captured = tuple(self._samples)
-        self.evidence = self._monitor.evaluate_series(captured, owned_pids=self._owned_pids)
-
-
-def _noninterference_detail(stolen: bool, foreground_same: bool,
-                            cursor_same: bool, input_same: bool) -> str:
-    if stolen:
-        return "owned_process_in_foreground"
-    if not foreground_same:
-        return "foreground_changed"
-    if not cursor_same:
-        return "cursor_moved"
-    if not input_same:
-        return "input_tick_advanced"
-    return "undisturbed"
 
 
 class BackgroundTargetAdapter(Protocol):
@@ -589,6 +422,6 @@ def _verification_reason(receipt: BackgroundReceipt, query: CompletionQuery,
         return "readback_behind_receipt"
     if any(observation.fields.get(k) != v for k, v in query.expected_fields.items()):
         return "field_mismatch"
-    if observation.noninterference.status == "failed":
+    if receipt.noninterference.disturbed or observation.noninterference.disturbed:
         return "desktop_interference"
     return "verified"

@@ -106,14 +106,7 @@ class DesktopTarget:
     @staticmethod
     def _image(hwnd: int, elements: list[dict[str, Any]]) -> dict[str, Any]:
         image, origin = _window_frame(hwnd)
-        original = image.size
-        redacted = _redact_frame(image, elements, origin)
-        redacted.thumbnail((1280, 1280))
-        buffer = io.BytesIO()
-        redacted.convert("RGB").save(buffer, format="JPEG", quality=65)
-        return {"format": "jpeg", "redacted_by": "strict", "data": base64.b64encode(buffer.getvalue()).decode("ascii"),
-                "origin": list(origin), "original_size": list(original), "image_size": list(redacted.size),
-                "coordinate_space": "desktop"}
+        return observation_image(image, elements, origin, "desktop")
 
     def perform(self, name: str, arguments: dict[str, Any]) -> Any:
         """Execute reviewed commands, with a final foreground check immediately before dispatch."""
@@ -166,6 +159,19 @@ class DesktopTarget:
         """Retire helper-local scope; the host ledger owns every key/button release."""
         self._spec = None
         self._action_identity = None
+
+
+def observation_image(image: Any, elements: list[dict[str, Any]], origin: tuple[int, int],
+                      space: str) -> dict[str, Any]:
+    """A picture as an observation carries it: redacted, bounded, with what turns its points back into ``space``."""
+    original = image.size
+    redacted = _redact_frame(image, elements, origin)
+    redacted.thumbnail((1280, 1280))
+    buffer = io.BytesIO()
+    redacted.convert("RGB").save(buffer, format="JPEG", quality=65)
+    return {"format": "jpeg", "redacted_by": "strict", "data": base64.b64encode(buffer.getvalue()).decode("ascii"),
+            "origin": list(origin), "original_size": list(original), "image_size": list(redacted.size),
+            "coordinate_space": space}
 
 
 def _application_name(elements: list[Any], process_id: int, apps: tuple[str, ...]) -> str:

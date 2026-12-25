@@ -198,15 +198,6 @@ U-20261009-18 的每一個裝置面呼叫都只對假的 ADB／uiautomator2／WD
 Antigravity CLI（`agy -p`，U-20261205-04）（`AUTOCONTROL_LIVE_AGENT_CLI=anthropic|openai|google` 跑
 `test_background_regression.py` 的實機案例）。還沒跑過的是 `"via": "api"` 的 Anthropic／OpenAI API 後端。
 
-## 背景回歸：WaywardCrown 地圖的按鍵要在遊戲裡再確認
-
-`TODO` — 2026-12-05 playtest 發現的其他缺口已處理（U-20261205-03、-05、-06）
-
-playtest 說地圖的按鍵（Space、F1、1-3）沒有反應。U-20261205-06 在小的 Qt 程式上實測，Qt 的視窗快捷鍵與
-`keyPressEvent` 對投遞的按鍵都有反應（隱藏桌面與螢幕外、全螢幕、無框、另一個視窗關閉後），按鍵也沒被當成自動重複，
-所以原因不在 Qt 收按鍵的方式。下一步要對遊戲本身確認按鍵落在哪裡：playtest 的 `SeenDesktop._keyboard` 選的視窗，
-以及遊戲當時的焦點元件是不是 `GameWidget` 底下的（WaywardCrown `tools/agent_playtest/seen_desktop.py`）。
-
 ---
 
 ## libei 半開交握的原生資源回收尚待驗證
@@ -251,8 +242,7 @@ GUI 由 `gui/_gui_thread_gc.py` 的 `GuiThreadCollector` 只在 GUI 執行緒回
 完整交付契約：`docs/superpowers/plans/2026-10-23-agent-runtime.md`。
 以下僅列未完成的實作、設定與驗證步驟；本批收尾不代表 P0–P9 全部完成。
 目前驗證紀錄：docs/updates/2026-10-e.md #U-20261030-58；原40項與暫緩驗收仍未結案。
-功能開發位置：`D:\Codes\AutoControlGUI\.worktrees\agent-runtime`，分支 `feat/agent-task-runtime`；
-WebRunner 對應位置：`D:\Codes\WebRunner\.worktrees\agent-managed`，分支 `feat/managed-browser-sessions`。
+兩邊的功能分支都已在各自的 `dev`，原本的工作樹（`agent-runtime`、`agent-managed`）已不存在。
 WIP（整合，2026-10-30 起）：將 AutoControlGUI `dev` 快轉至 `feat/agent-task-runtime`，WebRunner `dev`
 合入 `feat/managed-browser-sessions`。順序：完整 headless 套件與文件計數測試在分支上通過 → 確認
 Jeffrey_RPA 未執行、通知同儕 session → 主工作樹舊的 Progress 鏡像備份後由分支版本取代 → 快轉並跑
@@ -282,8 +272,9 @@ Jeffrey_RPA 的 test_je_facade → 推送 `dev`（會觸發 je_auto_control_dev 
      獨立 DOM 完成條件、舊觀察拒絕、來源限制、下載摘要、上傳不自動送出、根目錄拒絕、對話框轉人工、逾時與 session 清理。
      頁面標 `[data-secret]` 的文字已由 AutoControl 端遮蔽（`browser_secrets.py`，U-20261126-08）；在標記範圍外的 label 不在此列。
      經獨立 helper 程序驗過讀取、取消、helper 崩潰與程序回收；該 helper 用暫存的 venv 加 `.pth`，不是已審閱的固定安裝。
-     驗收腳本未收進 repo。
-     真實外部頁面（非 loopback）、固定 helper 環境與長時間 session 的證據仍缺。
+     那次的腳本未收進 repo。原頁面的完成審閱與技能發布已有可重跑的真實 Chromium 測試
+     （`test/integrated_test/agent_browser/`，U-20261222-27），也以只裝 PyPI 套件、雜湊鎖定的 helper 跑過；CI 沒有 WebRunner，會略過。
+     真實外部頁面（非 loopback）、選定位置的正式 helper 與長時間 session 的證據仍缺。
 
 2. **P4／P2：四條流程的實際應用驗收**
    - 查詢／下載／歸檔：真實來源、完整下載、命名衝突、取消、摘要與獨立檔案清單驗證。
@@ -452,8 +443,8 @@ Jeffrey_RPA 的 test_je_facade → 推送 `dev`（會觸發 je_auto_control_dev 
      指標步驟提供可信新來源與語義轉換，不能把舊索引／座標或歷史欄位值直接移入新 session。
    - 補實際應用的語義錄製、參數化、候選修復、驗證 trial、人工接受／版本發布及執行中固定版本
      的完整驗收；持續拒絕沒有完整動作確認或獨立完成證據的試跑，不能僅憑舊收據發布。
-   - browser 仍須完成實際登入／欄位／視窗狀態重建、原 helper／SDK context 的完成讀回、
-     永久輸入／網路退休與技能的真實應用驗收；受控模擬頁面／IPC 證據不能取代原生驗收。
+   - browser 仍須完成實際登入／欄位／視窗狀態重建，以及在真實應用上的完成讀回與技能驗收；
+     原 helper／SDK context 的完成讀回、輸入／網路退休與技能發布已在真實 Chromium 的 loopback 頁面驗過（U-20261222-27）。
      remote 完成審閱／驗證／技能發布仍缺真實 SDK／裝置世代、永久唯讀來源、清理確證與
      舊 writer 結束證據；接入既有私有完成預覽／建立／執行與 API／GUI，不以旗標、另開 reader、
      舊動作收據或重播輸入替代。網路結束後的即時 DOM 不能當作新伺服器回應；未知隔離不可解除。
@@ -608,6 +599,18 @@ F 還缺：
 ## 一般開發規劃與相依問題
 
 實機驗收新增項目請放在上方驗收區；下列規劃中的驗證條件尚不代表功能已交付。
+
+- `BLOCKED` **Pillow 的 `ImageMath` 弱點等上游修正**（GHSA-rr9w-vmjp-9cg9／CVE-2026-137940，中度；Dependabot #181、#182）：到
+  13.0.0 為止的版本都受影響，2026-12-23 還沒有修正版。本專案與 Pillow 13.0.0 的其他模組都不使用 `ImageMath`，
+  由 `test_pillow_imagemath_unused.py` 守住。上游發佈修正版後，更新 `pyproject.toml`、`dev.toml` 與 `uv.lock` 的 Pillow 版本。
+
+## 多工背景桌面與讀取程式狀態
+
+`WIP` — [規劃文件](docs/superpowers/plans/2026-12-22-parallel-background-desktops-and-program-state.md)的九個階段都已交付；
+剩下的是下面這些。
+
+- `DECIDE` **用探針讀第一個第三方程式**：程式探針（`utils/process_memory/located_probe.py`）已用自有測試程式實測，還沒有指定要讀哪個
+  真實程式。值在 DLL 裡或是浮點數的程式目前無法描述，等有具體目標再補。
 
 ## 下一步擴充：以記憶體觀察支援 UI、作業系統與應用程式背景操控
 

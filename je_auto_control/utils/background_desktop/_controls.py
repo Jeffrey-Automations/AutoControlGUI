@@ -5,8 +5,10 @@ answers UI Automation on a desktop the user is not looking at even where it
 leaves ``PrintWindow`` blank. Runs on the desktop's own thread, which enters a
 COM apartment for it.
 """
+from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type
 
+from je_auto_control.utils.background_desktop._worker import check_wanted
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 
 #: UI Automation control type ids and the names agents read them by.
@@ -48,22 +50,46 @@ def _describe(element: Any, depth: int, origin: Tuple[int, int], uia: Any,
     x, y = bounds.left - origin[0], bounds.top - origin[1]
     width, height = bounds.right - bounds.left, bounds.bottom - bounds.top
     control_type = int(element.CurrentControlType or 0)
-    return {"depth": depth, "role": CONTROL_TYPES.get(control_type, f"control_type_{control_type}"),
-            "name": element.CurrentName or "", "value": _value_of(element, uia, errors),
-            "automation_id": element.CurrentAutomationId or "", "enabled": bool(element.CurrentIsEnabled),
-            "rect": [x, y, width, height], "center": [x + width // 2, y + height // 2]}
+    password = bool(element.CurrentIsPassword)
+    described = {"depth": depth, "role": CONTROL_TYPES.get(control_type, f"control_type_{control_type}"),
+                 "name": element.CurrentName or "", "value": None if password else _value_of(element, uia, errors),
+                 "automation_id": element.CurrentAutomationId or "", "enabled": bool(element.CurrentIsEnabled),
+                 "rect": [x, y, width, height], "center": [x + width // 2, y + height // 2]}
+    if password:                                    # said only of the few that are, and never what is in one
+        described["password"] = True
+    return described
 
 
 def _automation() -> Tuple[Any, Any, Tuple[Type[BaseException], ...]]:
+    """UI Automation for this thread, its module and what a read may raise; without comtypes there is none."""
     from je_auto_control.utils.accessibility.backends.windows_automation import (
         _create_automation, enter_apartment, import_comtypes_client,
     )
     from je_auto_control.utils.accessibility.backends.windows_reads import UIA_READ_ERRORS
-    enter_apartment()
-    client = import_comtypes_client()
-    client.GetModule("UIAutomationCore.dll")
-    from comtypes.gen import UIAutomationClient as uia  # pylint: disable=import-error  # reason: made by GetModule
-    return _create_automation(uia), uia, UIA_READ_ERRORS
+    try:
+        enter_apartment()
+        client = import_comtypes_client()
+        client.GetModule("UIAutomationCore.dll")
+        from comtypes.gen import UIAutomationClient as uia  # pylint: disable=import-error  # reason: made by GetModule
+        return _create_automation(uia), uia, UIA_READ_ERRORS
+    except ImportError as error:
+        raise BackgroundDesktopError("reading a window's controls needs comtypes: "
+                                     "pip install je_auto_control[accessibility]") from error
+    except UIA_READ_ERRORS as error:
+        raise BackgroundDesktopError(f"UI Automation is not available: {error!r}") from error
+
+
+@contextmanager
+def _reached(errors: Tuple[Type[BaseException], ...]) -> Iterator[None]:
+    """A window UI Automation cannot reach (it closed, or its program is busy) is this module's own error.
+
+    A COM error is no ``OSError`` and nothing a caller catches; one that got out ended the process of a
+    managed task.
+    """
+    try:
+        yield
+    except errors as error:
+        raise BackgroundDesktopError(f"UI Automation could not reach the window's controls: {error!r}") from error
 
 
 def _walk(automation: Any, hwnd: int, max_depth: int, max_nodes: int,
@@ -99,11 +125,12 @@ def read_controls(hwnd: int, origin: Tuple[int, int], max_depth: int, max_nodes:
     coordinates of the window's picture (``origin`` is its top-left corner on the screen)."""
     automation, uia, errors = _automation()
     controls: List[Dict[str, Any]] = []
-    for element, depth in _walk(automation, hwnd, *_bounded(max_depth, max_nodes), errors):
-        try:
-            controls.append(_describe(element, depth, origin, uia, errors))
-        except errors:
-            continue                    # a control that closed mid-read is left out, not an error
+    with _reached(errors):
+        for element, depth in _walk(automation, hwnd, *_bounded(max_depth, max_nodes), errors):
+            try:
+                controls.append(_describe(element, depth, origin, uia, errors))
+            except errors:
+                continue                # a control that closed mid-read is left out, not an error
     return controls
 
 
@@ -151,14 +178,20 @@ def act_on_control(hwnd: int, origin: Tuple[int, int], point: Tuple[int, int], t
     automation, uia, errors = _automation()
     screen_point = (origin[0] + point[0], origin[1] + point[1])
     patterns = _TEXT_PATTERNS if text is not None else _INVOKE_PATTERNS
-    found = _innermost_with(automation, uia, hwnd, screen_point, patterns, errors)
+    with _reached(errors):
+        found = _innermost_with(automation, uia, hwnd, screen_point, patterns, errors)
     if found is None:
         wanted = "takes text" if text is not None else "can be invoked, toggled or selected"
         raise BackgroundDesktopError(f"no control at {point} {wanted}")
     element, pattern, interface = found
-    if text is not None:
-        pattern.SetValue(text)
-    else:
-        getattr(pattern, _INVOKE_METHODS[interface])()
-    return {"done": "set_text" if text is not None else _INVOKE_METHODS[interface].lower(),
-            **_describe(element, 0, origin, uia, errors)}
+    check_wanted()
+    with _reached(errors):
+        if text is not None:
+            pattern.SetValue(text)
+        else:
+            getattr(pattern, _INVOKE_METHODS[interface])()
+    done = "set_text" if text is not None else _INVOKE_METHODS[interface].lower()
+    try:
+        return {"done": done, **_describe(element, 0, origin, uia, errors)}
+    except errors:                      # pressing it closed it: it was done, and there is nothing left to describe
+        return {"done": done}

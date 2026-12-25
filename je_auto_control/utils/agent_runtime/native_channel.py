@@ -118,6 +118,8 @@ class OwnedChannel:
                     self._control(message["control"])
                 else:
                     self._emit(message)
+        except AgentTaskError as error:             # one of the sentences above, which says what went wrong
+            self._emit(error)
         except (OSError, ValueError) as error:
             self._emit(AgentTaskError(f"native helper protocol failed: {type(error).__name__}"))
 

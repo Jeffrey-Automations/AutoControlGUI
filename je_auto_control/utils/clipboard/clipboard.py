@@ -16,7 +16,7 @@ import subprocess  # nosec B404  # reason: required for pbcopy/pbpaste/xclip/xse
 import sys
 import tempfile
 from io import BytesIO
-from typing import Optional
+from typing import Mapping, Optional
 
 from je_auto_control.utils.exception.exceptions import AutoControlException
 
@@ -133,16 +133,18 @@ class ClipboardError(AutoControlException, RuntimeError):
     """
 
 
-def _run_tool(argv: list[str]) -> "subprocess.CompletedProcess[bytes]":
+def _run_tool(argv: list[str],
+              environment: Optional[Mapping[str, str]] = None) -> "subprocess.CompletedProcess[bytes]":
     """Run a tool that prints the clipboard, with a 5 s limit; its failure is a :class:`ClipboardError`."""
     try:
         # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
-        return subprocess.run(argv, capture_output=True, check=False, timeout=5)  # nosec B603  # reason: fixed clipboard tool argv
+        return subprocess.run(argv, capture_output=True, check=False, timeout=5, env=environment)  # nosec B603  # reason: fixed clipboard tool argv
     except (OSError, subprocess.SubprocessError) as error:
         raise ClipboardError(f"{argv[0]} failed: {error!r}") from error
 
 
-def _feed_tool(argv: list[str], data: bytes) -> "subprocess.CompletedProcess[bytes]":
+def _feed_tool(argv: list[str], data: bytes,
+               environment: Optional[Mapping[str, str]] = None) -> "subprocess.CompletedProcess[bytes]":
     """Run a tool that takes the new clipboard on stdin; limits and failures as :func:`_run_tool`.
 
     Nothing is read from a pipe: ``xclip -i`` forks a child that owns the
@@ -153,7 +155,7 @@ def _feed_tool(argv: list[str], data: bytes) -> "subprocess.CompletedProcess[byt
         with tempfile.TemporaryFile() as errors:
             # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
             result = subprocess.run(argv, input=data, stdout=subprocess.DEVNULL, stderr=errors,  # nosec B603  # reason: fixed clipboard tool argv
-                                    check=False, timeout=5)
+                                    check=False, timeout=5, env=environment)
             errors.seek(0)
             return subprocess.CompletedProcess(argv, result.returncode, b"", errors.read())
     except (OSError, subprocess.SubprocessError) as error:
@@ -177,24 +179,26 @@ def _linux_cmd() -> Optional[list[str]]:
     return None
 
 
-def _linux_get() -> str:
+def _linux_get(environment: Optional[Mapping[str, str]] = None) -> str:
+    """The text on the clipboard of the display ``environment`` names, by default the process's own."""
     cmd = _linux_cmd()
     if cmd is None:
         raise RuntimeError("Install xclip or xsel for Linux clipboard support")
     read_cmd = cmd + ["-o"] if cmd[0] == "xclip" else cmd + ["--output"]
-    result = _run_tool(read_cmd)
+    result = _run_tool(read_cmd, environment)
     if result.returncode != 0 and b"not available" in result.stderr:
         # xclip exits 1 when the clipboard holds no text: that is empty.
         return ""
     return _checked(result).stdout.decode("utf-8", errors="replace")
 
 
-def _linux_set(text: str) -> None:
+def _linux_set(text: str, environment: Optional[Mapping[str, str]] = None) -> None:
+    """Put text on the clipboard of the display ``environment`` names, by default the process's own."""
     cmd = _linux_cmd()
     if cmd is None:
         raise RuntimeError("Install xclip or xsel for Linux clipboard support")
     write_cmd = cmd + ["-i"] if cmd[0] == "xclip" else cmd + ["--input"]
-    _checked(_feed_tool(write_cmd, text.encode("utf-8")))
+    _checked(_feed_tool(write_cmd, text.encode("utf-8"), environment))
 
 
 # === Image clipboard backends ===============================================

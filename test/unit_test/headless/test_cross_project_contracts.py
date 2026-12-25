@@ -309,30 +309,51 @@ def test_commands_webrunner_sends_keep_their_parameters():
 
 
 def test_background_regression_names_the_wayward_crown_playtest_uses():
-    """WaywardCrown's ``tools/agent_playtest`` runs scenarios through these and wraps the desktop it is given.
+    """WaywardCrown's ``tools/agent_playtest/run.py`` lets a model play scenarios through these.
 
-    It calls ``run_background_regression(spec, folder, update_baseline, desktop_factory=...)`` with a spec from
-    ``spec_from_mapping(data, base)``, its factory builds ``BackgroundDesktop(None, spec.mode,
-    spec.wake_display)`` and wraps the methods below, catches ``BackgroundDesktopError``, and rebuilds a
-    capture with ``dataclasses.replace`` on its ``window``, ``rect``, ``image`` and ``blank``.
+    It calls ``run_background_regression(spec, folder, update_baseline)`` with a spec from
+    ``spec_from_mapping(data, base)`` whose checks may hold a ``state``.
     """
-    import dataclasses
     import inspect
 
-    from je_auto_control.utils.background_desktop._picture import DesktopCapture
-    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
-    from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
     from je_auto_control.utils.background_regression import run_background_regression
-    from je_auto_control.utils.background_regression.spec import RegressionSpec, spec_from_mapping
+    from je_auto_control.utils.background_regression.spec import spec_from_mapping
 
-    assert issubclass(BackgroundDesktopError, Exception)
     parameters = inspect.signature(run_background_regression).parameters
     assert list(parameters)[:3] == ["spec", "output_directory", "update_baseline"]
-    assert "desktop_factory" in parameters
     assert list(inspect.signature(spec_from_mapping).parameters) == ["data", "base_directory"]
-    assert {"mode", "wake_display"} <= {field.name for field in dataclasses.fields(RegressionSpec)}
-    assert list(inspect.signature(BackgroundDesktop.__init__).parameters)[1:] == ["name", "mode", "wake_display"]
-    for method in ("launch", "windows", "program_windows", "capture", "click", "invoke", "set_text",
-                   "press_key", "type_text", "controls", "close"):
-        assert callable(getattr(BackgroundDesktop, method)), method
-    assert {"window", "rect", "image", "blank"} <= {field.name for field in dataclasses.fields(DesktopCapture)}
+    spec = spec_from_mapping({"name": "pause", "mode": "hidden", "launch": {"argv": ["game"]}, "window": "Game",
+                              "ready_seconds": 60, "agent": {"backend": "anthropic", "goal": "pause"},
+                              "checks": {"state": {"screen": "map", "paused": True}}}, ".")
+    assert spec.checks.state == {"screen": "map", "paused": True}
+
+
+def test_managed_task_names_the_wayward_crown_fixed_steps_use(tmp_path):
+    """``tools/agent_playtest/run_steps.py`` plays named steps on a hidden desktop as a managed task."""
+    from je_auto_control.api import AgentObservationStale, AgentRuntime, AgentTargetProfile, AgentTaskError
+
+    assert issubclass(AgentObservationStale, AgentTaskError)
+    for method in ("submit", "observe", "act", "finish", "close"):
+        assert callable(getattr(AgentRuntime, method)), method
+    runtime = AgentRuntime(tmp_path / "tasks.sqlite")
+    try:
+        assert callable(runtime.target_profiles.control)
+    finally:
+        runtime.close()
+    step = {"when": {"screen": "map"}, "until": {"paused": True}, "timeout": 20,
+            "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "space"}}]}
+    profile = AgentTargetProfile.from_dict({
+        "name": "game", "kind": "background_desktop", "allowed_tools": ["AC_background_desktop_step"],
+        "settings": {"program": [sys.executable, "launch_game.py"], "working_directory": str(tmp_path),
+                     "window": "Game", "start_seconds": 180, "steps": {"pause": step},
+                     "state": {"schema": "game", "version": 1, "fields": ["screen", "paused"]}}})
+    assert profile.kind == "background_desktop"
+
+
+def test_state_page_layout_that_programs_copied():
+    """WaywardCrown carries a copy of the publisher: what it writes must stay readable here."""
+    from je_auto_control.utils.state_page import publisher
+
+    assert (publisher.PAGE_VARIABLE, publisher.TOKEN_VARIABLE) == ("AUTOCONTROL_STATE_PAGE", "AUTOCONTROL_STATE_TOKEN")
+    assert (publisher.MAGIC, publisher.HEADER.format) == (b"ACSTATE1", "<8s32s64sIIQII")
+    assert (publisher.SEQUENCE_AT, publisher.LENGTH_AT, publisher.CRC_AT) == (112, 120, 124)

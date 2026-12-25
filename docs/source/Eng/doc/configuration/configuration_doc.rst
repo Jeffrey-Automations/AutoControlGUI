@@ -332,3 +332,13 @@ See :doc:`../background_desktop/background_desktop_doc`.
    * - ``AUTOCONTROL_NO_FRAME_HOOK``
      - unset / ``1``
      - Do not read the picture from inside programs that draw with the GPU.
+   * - ``JE_AUTOCONTROL_BACKGROUND_DESKTOPS``
+     - ``16`` / ``1``-``64``
+     - How many background desktops may be open on this computer at once, all programs together.
+   * - ``JE_AUTOCONTROL_PROGRAM_PROBES``
+     - ``~/.je_auto_control/program_probes`` / a folder
+     - Where the program probes are that ``AC_background_desktop_state`` may use. Whoever can write there decides what
+       is read.
+   * - ``JE_AUTOCONTROL_AGENT_WORKERS``
+     - ``4`` / ``1``-``32``
+     - How many managed tasks an agent service runs at once.

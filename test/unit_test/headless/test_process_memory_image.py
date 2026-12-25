@@ -206,7 +206,7 @@ def test_deadline_after_read_returns_no_evidence_and_retires():
 
 
 @pytest.mark.parametrize("pid,limit,timeout", [(True, 10, 1), (0, 10, 1), (1 << 32, 10, 1),
-                                              (42, True, 1), (42, 1 << 30, 1), (42, 10, float("inf")),
+                                              (42, True, 1), (42, (1 << 30) + 1, 1), (42, 10, float("inf")),
                                               (42, 10, float("nan")), (42, 10, 0)])
 def test_invalid_bounds_make_no_native_calls(pid, limit, timeout):
     kernel = ImageKernel()

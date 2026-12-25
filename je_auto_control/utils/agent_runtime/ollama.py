@@ -15,8 +15,9 @@ from je_auto_control.utils.agent_runtime.observation_refs import IMAGE_FIELDS
 class OllamaTaskBackend:
     """A configured local model proposes offered tools; the runtime remains the executor."""
 
-    def __init__(self, spec: AgentTaskSpec) -> None:
-        self._spec = spec
+    def __init__(self, spec: AgentTaskSpec, steps: Mapping[str, Any] | None = None,
+                 control: Mapping[str, Any] | None = None) -> None:
+        self._spec, self._steps, self._control = spec, steps, control
         self._model = spec.options.get("model")
         self._endpoint = str(spec.options.get("endpoint", "http://127.0.0.1:11434")).rstrip("/")
         parsed = urlparse(self._endpoint)
@@ -43,7 +44,7 @@ class OllamaTaskBackend:
         """Return one grounded proposal; never execute a model response inside the backend."""
         if not self._checked:
             self._check(timeout, check)
-        tools = offered_tools(self._spec.allowed_tools)
+        tools = offered_tools(self._spec.allowed_tools, self._steps, self._control)
         data = detached(observation)
         image = data.pop("image", None)
         if isinstance(image, dict):

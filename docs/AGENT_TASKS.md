@@ -117,8 +117,97 @@ All four workflows also accept `"backend": "background"`, which compiles strictl
 ## 7. Host target profiles (`manage_agent_target`)
 
 Host administrators (`manage_hosts`) register immutable target profiles (`register` / `get` / `disable` / `enable` / `probe`):
-- **Supported kinds:** `desktop`, `file`, `browser` (delegates to `je_web_runner` SDK contract v1 with exact `allowed_origins` and optional `-I` `helper_python`), `android` (device-side helper via `HelperControlProvider`), plus internal `fixture`, `uia_fixture`, and `service` observation profiles.
+- **Supported kinds:** `desktop`, `file`, `browser` (delegates to `je_web_runner` SDK contract v1 with exact `allowed_origins` and optional `-I` `helper_python`), `android` (device-side helper via `HelperControlProvider`), `background_desktop` (one program on a hidden desktop of its own, see below), plus internal `fixture`, `uia_fixture`, and `service` observation profiles.
 - Tasks pin the host profile digest and cannot widen its tools, apps, roots, or origins. Disabling a profile pauses active tasks and retires input.
+
+### Programs on hidden desktops (`background_desktop`)
+
+A task on such a profile opens a hidden desktop ([Windows, or Linux with Xvfb](source/Eng/doc/background_desktop/background_desktop_doc.rst)), starts the profile's program there and drives it with messages to its windows. Your pointer, keyboard and screen stay yours, so these tasks need no idle desktop and run side by side:
+
+```json
+{
+  "name": "invoice-editor",
+  "kind": "background_desktop",
+  "roots": ["C:/invoices"],
+  "allowed_tools": ["AC_background_desktop_type", "AC_background_desktop_key", "AC_background_desktop_wait"],
+  "settings": {"program": ["C:/tools/editor.exe", "C:/invoices/march.txt"], "window": "Editor"}
+}
+```
+
+- **Settings:** `program` (an argument list whose first entry is an absolute path; a task cannot change it), and optionally `working_directory`, `window` (text of the main window's title), `start_seconds` (20 by default, at most 300, and never past the task's `action_seconds`), `chromium` or `electron`. The desktop is always `hidden`; `offscreen` is not available to managed tasks.
+- **Tools:** `AC_background_desktop_windows`, `_capture`, `_controls`, `_click`, `_type`, `_key`, `_paste`, `_copy`, `_set_text`, `_invoke` and `_wait`, without `session`: they reach this program's windows and nothing else. `_paste` and `_copy` give your own clipboard back; `ctrl+c` sent with `_key` does not.
+- **Observations** hold the program's windows and controls in the pixels of its picture. Text inside fields is left out; grant `AC_background_desktop_controls` to a task that needs it. With `options.vision` they carry a picture, redacted like every other.
+- **Completion** is proven by files, results and artifacts as for any task: the controls and the picture have no revision and prove nothing by themselves.
+- **A program that says how it is** can be driven by named steps instead, and its state proves completion: see the next section.
+- **A program that says nothing** can be read by a `probe` (Windows): the [probe's description](source/Eng/doc/background_desktop/background_desktop_doc.rst) itself, in `settings`. Observations then hold `program_fields`: the `values` it finds, or `unavailable` with the reason. They help to choose the next step and never prove that a task is done. The program is launched `unmodified`, so a GPU-drawn window has no picture. A profile has `probe` or `state`, not both.
+- **One task at a time per profile.** Register one profile for each program that should run beside the others. A service runs four tasks at once; `JE_AUTOCONTROL_AGENT_WORKERS` (1–32) changes that. At most 16 background desktops are open on the computer at once; `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` (1–64) changes that, and a task that finds no room stays queued.
+- **A program that hangs** ends its own task with `the program does not answer`; the others go on. Cancelling a task, disabling its profile, stopping the service or losing its process ends the program and everything it started. A task that had already acted does not start over in a new program: it asks for a person.
+
+### Steps in a program that publishes its state
+
+A program you can change can publish its state with `publish_state` ([how](source/Eng/doc/background_desktop/background_desktop_doc.rst)). A `background_desktop` profile that names that state gives its tasks one tool, `AC_background_desktop_step`, and the steps it may run:
+
+```json
+{
+  "name": "notes-editor",
+  "kind": "background_desktop",
+  "allowed_tools": ["AC_background_desktop_step"],
+  "settings": {
+    "program": ["C:/tools/editor.exe"],
+    "window": "Editor",
+    "state": {"schema": "my-editor", "version": 1, "fields": ["screen", "saved", "text"]},
+    "steps": {
+      "write": {
+        "when": {"screen": "editor"},
+        "inputs": ["line"],
+        "do": [{"tool": "AC_background_desktop_type", "arguments": {"text": {"input": "line"}}}],
+        "until": {"text": {"input": "line"}}
+      },
+      "save": {
+        "when": {"screen": "editor", "saved": false},
+        "do": [{"tool": "AC_background_desktop_key", "arguments": {"key": "ctrl+s"}}],
+        "until": {"saved": true},
+        "timeout": 10
+      }
+    }
+  }
+}
+```
+
+A task then acts with `{"tool": "AC_background_desktop_step", "arguments": {"step": "write", "inputs": {"line": "hello"}}}` and is complete on `{"kind": "semantic", "tool": "AC_background_desktop_step", "fields": {"saved": true, "text": "hello"}}`.
+
+- **`state`** names the schema and version the program publishes and the fields a task may read. A program that publishes another schema or version, or lacks one of those fields, is not driven.
+- **A step** needs the state in `when` (optional), sends the window tools in `do` (`_type`, `_key`, `_paste`, `_click`, `_set_text`, `_invoke`, `_wait`; at most 16) and waits up to `timeout` seconds for the state in `until`. `{"input": "name"}` stands for text the task gives; every input a step names must be used.
+- **Nothing is sent** when the state changed since the task saw it, when `when` does not hold, or when `until` already holds: then no answer could show whether the program handled the step.
+- **A step that was sent and not answered** is an unknown effect. It is never sent again; a person looks at it.
+- **Only a state published after the step** proves completion, and only by the same process. What the program said before it proves nothing.
+- **Publish what a step changes, not what always changes.** A clock or a frame counter makes every observation old before it can be used.
+- The program could still change by itself between the last look and the first input, so a step's receipt says `non_atomic`.
+
+**Steps that write a command.** A program that also reads a control page ([how](source/Eng/doc/background_desktop/background_desktop_doc.rst)) can be told what to do instead of being typed at. The profile's `control` repeats what the program lets its host write, and a step has `write` in place of `do`:
+
+```json
+{
+  "state": {"schema": "player", "version": 1, "fields": ["speed", "paused"]},
+  "control": {
+    "schema": "player-control",
+    "version": 1,
+    "fields": {"speed": {"type": "int", "min": 0, "max": 10}, "paused": {"type": "bool"}}
+  },
+  "steps": {
+    "play": {
+      "inputs": ["speed"],
+      "write": {"speed": {"input": "speed"}, "paused": false},
+      "until": {"speed": {"input": "speed"}, "paused": false}
+    }
+  }
+}
+```
+
+- **`control`** holds the schema and version each command is stamped with, and the fields with their type (`text`, `int`, `bool`) and bounds (`min`, `max`, `max_length`, `choices`). It is the program's own `ControlSpec`, repeated: the program still has the last word.
+- **An input takes the type of the field it fills**: here `{"step": "play", "inputs": {"speed": 7}}`, a number and not the text `"7"`.
+- **A command the program would not take whole is refused** before it counts as an attempt. The program would act on the rest of it, and nobody asked for that.
+- **A step writes one command or sends inputs, never both.** Everything else is as above: it is written only at the state the task saw, once, and the state in `until` proves it. The receipt's `command` is the command's revision.
 
 ---
 

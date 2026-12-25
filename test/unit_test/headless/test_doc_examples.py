@@ -31,8 +31,10 @@ CONFIGURATION = [SOURCE / language / "doc" / "configuration" / "configuration_do
 #: Command names that examples make up, or that belong to a design document.
 PLACEHOLDERS = re.compile(
     r"AC_(?:x|name|greet|my_command|my_query|increment|windows_click\w*|fixture_\w+|service_(?:start|stop))")
-#: Read by the package, but not settings: a child process of ``notify`` and a hook for the tests.
-NOT_SETTINGS = {"AC_NOTIFY_APP_ID", "AC_NOTIFY_MSG", "AC_NOTIFY_TITLE", "AUTOCONTROL_FRAME_HOOK_DIR",
+#: Read by the package, but not settings: a child process of ``notify``, a hook for the tests, and the state and
+#: control pages a background desktop hands to each program it launches.
+NOT_SETTINGS = {"AC_NOTIFY_APP_ID", "AC_NOTIFY_MSG", "AC_NOTIFY_TITLE", "AUTOCONTROL_CONTROL_PAGE",
+                "AUTOCONTROL_CONTROL_TOKEN", "AUTOCONTROL_FRAME_HOOK_DIR", "AUTOCONTROL_STATE_PAGE", "AUTOCONTROL_STATE_TOKEN",
                 "AUTOCONTROL_SYNC_SECRET"}
 
 _COMMAND = re.compile(r"\bAC_[a-z]\w*(?!\w*\*)")

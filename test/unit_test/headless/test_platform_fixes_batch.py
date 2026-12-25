@@ -42,7 +42,7 @@ def test_continuous_noninterference_watcher_catches_mid_operation_spike():
     monitor = DesktopNoninterferenceMonitor(probe=probe)
     with monitor.watch(interval_s=0.002) as watcher:
         assert returned.wait(timeout=10.0)
-    assert watcher.evidence.status == "failed"
+    assert watcher.evidence.status == "user_active"
     assert watcher.evidence.detail == "cursor_moved"
     assert watcher.evidence.samples >= 3
 

@@ -114,7 +114,9 @@ Key capabilities:
   ``reconcile_agent_task`` review rather than blind replay.
 * **Host target profiles (``manage_agent_target``):** Immutable admin-registered ``desktop``,
   ``file``, ``browser`` (``je_web_runner`` SDK contract v1, exact ``allowed_origins``, optional
-  ``-I`` ``helper_python`` + dependency ``probe``), ``android`` (device-side helper), and internal
+  ``-I`` ``helper_python`` + dependency ``probe``), ``android`` (device-side helper),
+  ``background_desktop`` (one program on a hidden desktop of its own, several side by side:
+  see :doc:`../background_desktop/background_desktop_doc`), and internal
   observation profiles (``fixture``, ``uia_fixture``, ``service``).
 * **Recorded skills & triggers:** Audited skill lifecycle (``record`` → ``preview`` → ``validate``
   → ``accept`` → ``run`` → ``repair``, plus ``review_execution`` and ``review_authorization``) and

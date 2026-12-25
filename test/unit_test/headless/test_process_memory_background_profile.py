@@ -55,6 +55,18 @@ def test_unknown_and_desktop_operations_are_unsupported_not_a_fallback():
     assert route(WINDOWS_PROFILE, "os.service").channel is Channel.OS_SERVICE
     assert route(WINDOWS_PROFILE, "application.command").channel is Channel.APPLICATION_API
     assert route(WINDOWS_PROFILE, "task.completion").channel is Channel.STATE_READBACK
+    assert route(WINDOWS_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
+    assert route(WINDOWS_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
+    assert route(WINDOWS_PROFILE, "program.command").channel is Channel.CONTROL_PAGE
+    assert route(WINDOWS_PROFILE, "program.fields").channel is Channel.MEMORY_READ
+
+
+def test_a_hidden_desktop_is_offered_where_the_package_can_open_one():
+    assert route(LINUX_PROFILE, "desktop.program").channel is Channel.HIDDEN_DESKTOP
+    assert route(LINUX_PROFILE, "program.state").channel is Channel.PROGRAM_STATE
+    for operation in ("desktop.program", "program.state"):
+        with pytest.raises(MemoryObservationError, match="unsupported"):
+            route(MACOS_PROFILE, operation)
 
 
 @pytest.mark.parametrize("platform_name,expected", [
@@ -71,7 +83,7 @@ def test_profile_for_platform_returns_honest_cross_platform_profiles(platform_na
 def test_non_windows_profiles_refuse_unverified_os_native_routes(profile):
     assert route(profile, "browser.state").channel is Channel.MANAGED_DOM
     assert route(profile, "application.command").channel is Channel.APPLICATION_API
-    for unsupported_op in ("process.identity", "ui.state", "fixture.state", "os.service"):
+    for unsupported_op in ("process.identity", "ui.state", "fixture.state", "program.fields", "os.service"):
         with pytest.raises(MemoryObservationError, match="unsupported"):
             route(profile, unsupported_op)
 
@@ -91,7 +103,8 @@ def test_a_profile_needs_unique_routes(routes):
 
 def test_writes_are_only_declared_by_command_channels():
     writing = {item.channel for item in WINDOWS_PROFILE.routes if not item.read_only}
-    assert writing <= {Channel.APPLICATION_API, Channel.OS_SERVICE}
+    assert writing <= {Channel.APPLICATION_API, Channel.OS_SERVICE, Channel.HIDDEN_DESKTOP,
+                       Channel.CONTROL_PAGE}
     assert all(item.read_only for item in WINDOWS_PROFILE.routes if item.channel is Channel.MEMORY_READ)
 
 

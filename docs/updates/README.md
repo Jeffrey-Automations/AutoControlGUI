@@ -58,6 +58,28 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | ID | Date | Title | Tags | Batch |
 |---|---|---|---|---|
+| U-20261224-01 | 2026-12-24 | The missing-capture worker test waits for the worker, not only for the task's state | #incident #fix #tests | [2026-12-b](2026-12-b.md) |
+| U-20261223-13 | 2026-12-23 | A virtual environment's Python starts off-screen without showing first | #done #background-desktop #windows #fix | [2026-12-b](2026-12-b.md) |
+| U-20261223-12 | 2026-12-23 | Dependabot: pypdf 7.4.2, and why Pillow's ImageMath does not reach this package | #done #security #deps | [2026-12-b](2026-12-b.md) |
+| U-20261223-11 | 2026-12-23 | Clicks on a background desktop land where they are aimed | #done #background-desktop #windows #fix #tests | [2026-12-b](2026-12-b.md) |
+| U-20261223-10 | 2026-12-23 | Tell a program and hear it answer: managed-task write steps, a C reader, revisions | #done #background-desktop #state-page #agent #linux #feature #fix | [2026-12-b](2026-12-b.md) |
+| U-20261223-09 | 2026-12-23 | A program's control page: a host writes commands a cooperating program reads | #done #background-desktop #state-page #feature | [2026-12-b](2026-12-b.md) |
+| U-20261223-08 | 2026-12-23 | Off-screen programs that fight over the foreground always give it back to the user | #done #background-desktop #windows #fix #tests | [2026-12-b](2026-12-b.md) |
+| U-20261223-07 | 2026-12-23 | Opening several Linux background desktops at once leaves the process's X cookie alone | #done #background-desktop #linux #fix | [2026-12-b](2026-12-b.md) |
+| U-20261223-06 | 2026-12-23 | Check many GPU programs and browsers on hidden desktops at once | #background-desktop #tests #done | [2026-12-b](2026-12-b.md) |
+| U-20261223-05 | 2026-12-23 | Read a program that publishes no state with a probe | #feature #background-desktop #memory #done | [2026-12-b](2026-12-b.md) |
+| U-20261223-04 | 2026-12-23 | A batch over a data file, and an overview of every background desktop | #done #background-desktop #gui #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261223-03 | 2026-12-23 | WaywardCrown is the first real program that managed tasks drive by its own state | #done #background-desktop #agent-runtime #process-memory #windows | [2026-12-b](2026-12-b.md) |
+| U-20261223-02 | 2026-12-23 | Programs on background desktops paste and copy without taking the user's clipboard | #done #background-desktop #clipboard #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261223-01 | 2026-12-23 | Managed tasks on a background desktop no longer need comtypes | #done #background-desktop #agent-runtime #windows #ci | [2026-12-b](2026-12-b.md) |
+| U-20261222-27 | 2026-12-22 | Review the original page of a real Chromium, also with a helper made of released packages | #done #agent #browser #webrunner #test #acceptance | [2026-12-b](2026-12-b.md) |
+| U-20261222-26 | 2026-12-22 | Managed tasks read a program's state, run one named step and read it back | #done #background-desktop #agent-runtime #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261222-25 | 2026-12-22 | A program on a background desktop can publish its own state | #done #background-desktop #process-memory #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261222-24 | 2026-12-22 | Managed tasks drive programs on hidden desktops, side by side | #done #agent #background-desktop #windows #linux | [2026-12-b](2026-12-b.md) |
+| U-20261222-23 | 2026-12-22 | Background work is no longer blamed for what the user does | #done #background-desktop #process-memory #agent #windows #fix | [2026-12-b](2026-12-b.md) |
+| U-20261222-22 | 2026-12-22 | Several background desktops no longer hold each other up | #done #background-desktop #windows #fix | [2026-12-b](2026-12-b.md) |
+| U-20261222-21 | 2026-12-22 | Hidden-desktop input, WaywardCrown and a read-only probe approved | #decision #background-desktop #process-memory #agent | [2026-12-b](2026-12-b.md) |
+| U-20261222-20 | 2026-12-22 | What several background desktops at once can and cannot do today | #snapshot #background-desktop #process-memory #agent #windows | [2026-12-b](2026-12-b.md) |
 | U-20261222-19 | 2026-12-22 | Current Claude models work with computer use, the locator and the planner | #done #agent #vision #computer-use #cost #fix | [2026-12](2026-12.md) |
 | U-20261222-18 | 2026-12-22 | Servers: calls of clients that hung up, batches, large bodies, broken files, and the language server | #done #mcp #rest #lsp #fix | [2026-12](2026-12.md) |
 | U-20261222-17 | 2026-12-22 | Names a run looks up, commands its helpers know, and work that ends when told to | #done #executor #scheduler #triggers #script-builder #fix | [2026-12](2026-12.md) |
@@ -902,6 +924,9 @@ In the same commit: delete the item from `Progress.md`, add a `#done` entry here
 
 | File | Period | Entries |
 |---|---|---:|
+| [2026-12-b.md](2026-12-b.md) | 2026-12 | 1 |
+| [2026-12.md](2026-12.md) | 2026-12 | 44 |
+| [2026-11-c.md](2026-11-c.md) | 2026-11 | 114 |
 | [2026-11-b.md](2026-11-b.md) | 2026-11 | 21 |
 | [2026-11.md](2026-11.md) | 2026-11 | 43 |
 | [2026-10-f.md](2026-10-f.md) | 2026-10 | 5 |

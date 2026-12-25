@@ -25,7 +25,10 @@ def default_connection_path() -> Path:
 class AgentRuntimeService:
     """Own a single runtime and REST listener; construction performs no native operation."""
 
-    def __init__(self, directory: str | Path, *, targets: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, directory: str | Path, *, targets: Mapping[str, Any] | None = None,
+                 workers: int | None = None) -> None:
+        from je_auto_control.utils.agent_runtime.jobs import BackgroundTasks, worker_count
+        count = worker_count(workers)                   # refused before a runtime owns the task store
         self.directory = Path(directory).resolve()
         self.runtime = AgentRuntime(self.directory / "agent_runtime.sqlite", targets=targets)
         self._server: Any = None
@@ -35,8 +38,7 @@ class AgentRuntimeService:
         self._generation = secrets.token_hex(16)
         self._maintenance: threading.Thread | None = None
         self._triggers: threading.Thread | None = None
-        from je_auto_control.utils.agent_runtime.jobs import BackgroundTasks
-        self._jobs = BackgroundTasks(self.runtime)
+        self._jobs = BackgroundTasks(self.runtime, count)
         self.runtime.background = self._jobs
         # pylint: disable-next=import-outside-toplevel  # reason: bind service workers after runtime construction
         from je_auto_control.utils.agent_runtime.dag_jobs import BackgroundDags

@@ -21,6 +21,7 @@ from je_auto_control.utils.background_desktop import _controls, _win32, _windows
 from je_auto_control.utils.background_desktop._capture import capture_window
 from je_auto_control.utils.background_desktop._picture import DesktopCapture, is_blank
 from je_auto_control.utils.background_desktop._devtools import MODIFIER_BITS, DevTools
+from je_auto_control.utils.background_desktop._worker import check_wanted
 from je_auto_control.utils.background_desktop.errors import BackgroundDesktopError
 from je_auto_control.utils.logging.logging_instance import autocontrol_logger
 
@@ -142,6 +143,7 @@ class ChromiumRoutes:
         route, point = self._page_point(top, x, y)
         if route is None or point is None:
             return _windows.click(top, x, y, button, double)
+        check_wanted()
         route.devtools.click(route.session, point[0], point[1], button, 2 if double else 1)
         return {"window": top, "via": "devtools", "page_point": list(point), "button": button, "double": double}
 
@@ -150,17 +152,22 @@ class ChromiumRoutes:
         route = self.route(top)
         if route is None:
             return _windows.type_text(top, text)
+        check_wanted()
         route.devtools.insert_text(route.session, text)
         return {"window": top, "via": "devtools", "characters": len(text)}
 
     def press_key(self, top: int, name: str, virtual_key: int, modifiers: Sequence[str],
-                  held: Sequence[int]) -> Dict[str, Any]:
-        """A key or chord through DevTools in a browser's page, else by posted key messages."""
+                  held: Sequence[int], command: Optional[str] = None) -> Dict[str, Any]:
+        """A key or chord through DevTools in a browser's page, else by posted key messages.
+
+        ``command`` is what the chord does to a page's text (``paste``, ``copy``).
+        """
         route = self.route(top)
         if route is None:
             return _windows.press_key(top, virtual_key, held)
+        check_wanted()
         bits = sum(MODIFIER_BITS[modifier] for modifier in set(modifiers))
-        route.devtools.key(route.session, name, virtual_key, bits)
+        route.devtools.key(route.session, name, virtual_key, bits, [command] if command else None)
         return {"window": top, "via": "devtools", "virtual_key": virtual_key, "modifiers": sorted(set(modifiers))}
 
     def act(self, top: int, origin: Tuple[int, int], point: Tuple[int, int], text: Optional[str]) -> Dict[str, Any]:
@@ -168,6 +175,7 @@ class ChromiumRoutes:
         route, page_point = self._page_point(top, *point)
         if route is None or page_point is None:
             return _controls.act_on_control(top, origin, point, text)
+        check_wanted()
         route.devtools.click(route.session, page_point[0], page_point[1])
         if text is None:
             return {"done": "invoke", "via": "devtools", "page_point": list(page_point)}

@@ -27,13 +27,13 @@ iOS（WebDriverAgent）。核心能力是滑鼠／鍵盤控制、影像辨識、
 
 | 指標 | 數值 |
 | --- | ---: |
-| Python 模組總數（含周邊子專案） | 1,698 |
-| 程式碼總行數 | 268,960 |
+| Python 模組總數（含周邊子專案） | 1,728 |
+| 程式碼總行數 | 274,878 |
 | `je_auto_control/utils/` 子套件數 | 315 |
-| `AC_*` 動作指令數（`known_commands()` 實測） | 927 |
-| 套件門面 `__all__` 公開名稱數 | 1534 |
+| `AC_*` 動作指令數（`known_commands()` 實測） | 934 |
+| 套件門面 `__all__` 公開名稱數 | 1558 |
 | GUI 分頁數（`main_widget` 註冊） | 52 |
-| MCP 工具數（`build_default_tool_registry()` 實測） | 836 |
+| MCP 工具數（`build_default_tool_registry()` 實測） | 843 |
 | `test_*.py` 測試檔／測試函式 | 846 / 8,825 |
 | 範例腳本 | 45 |
 
@@ -100,7 +100,7 @@ USB/IP 協定、Prometheus 指標），以維持這條輕相依基線。
 | 模式 | 落點 | 說明 |
 | --- | --- | --- |
 | **Strategy** | `wrapper/platform_wrapper.py` | 依 `sys.platform` 只匯入當前 OS 的 `keyboard`／`mouse`／`screen`／`recorder` 實作；Linux 再細分 Wayland／X11，Wayland 後端不可用時自動退回 XWayland 並記警告。新增平台不需要改 wrapper。 |
-| **Facade** | `je_auto_control/__init__.py` | 把 1534 個公開名稱集中再匯出，使用者只 `import je_auto_control`。`api/core.py` 另提供一個小而穩定的版本化門面（7 個名稱）給新整合使用。 |
+| **Facade** | `je_auto_control/__init__.py` | 把 1558 個公開名稱集中再匯出，使用者只 `import je_auto_control`。`api/core.py` 另提供一個小而穩定的版本化門面（7 個名稱）給新整合使用。 |
 | **Command** | `utils/executor/action_executor.py` | `Executor.event_dict` 是字串 → callable 的分派表；JSON 動作檔即指令序列，因此可錄製、序列化、重播、簽章。 |
 | **Observer** | `utils/callback/`、`utils/observer/`、`utils/triggers/` | 動作完成後觸發回呼；畫面出現／消失／變化與外部事件（webhook／IMAP／檔案）驅動腳本。 |
 | **Template Method** | `utils/generate_report/` | HTML／JSON／XML 三個產生器共用「收集紀錄 → 格式化 → 寫檔」骨架，各自實作渲染。 |
@@ -168,9 +168,9 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `je_auto_control/__init__.py` | 2,786 | **套件門面**。按首次存取解析 1534 個公開名稱，具體型別宣告與 `__all__` 保留原始來源及順序。 |
+| `je_auto_control/__init__.py` | 2,820 | **套件門面**。按首次存取解析 1558 個公開名稱，具體型別宣告與 `__all__` 保留原始來源及順序。 |
 | `je_auto_control/_lazy_exports.py` | 29 | 公開名稱的來源屬性／模組繫結與首次存取解析；保留並行的明確指派。 |
-| `je_auto_control/_export_bindings.py` | 1,875 | 由具體型別宣告產生的公開名稱來源查表；CI 檢查產生結果與順序。 |
+| `je_auto_control/_export_bindings.py` | 1,901 | 由具體型別宣告產生的公開名稱來源查表；CI 檢查產生結果與順序。 |
 | `je_auto_control/__main__.py` | 107 | 舊版 argparse 進入點：`-e` 執行單檔、`-d` 執行整個目錄、`--execute_str` 執行 JSON 字串、`-c` 建立專案。 |
 | `je_auto_control/cli.py` | 495 | **主 CLI**（`je_auto_control` console script）。子命令：`run`（含 `--var`／`--dry-run`／`--journal`）、`journal`（依 run 篩選與有界遮罩快照）、`validate`／`lint`、`list-commands`、`fmt`、`record`、`codegen`、`failure-bundle`、`list-jobs`、`start-server`（`--token`／`--token-file`／`--no-auth`）、`start-rest`、`version`。所有子命令延遲匯入，確保不碰 Qt。 |
 | `je_auto_control/api/__init__.py` | 100 | 版本化整合進入點。 |
@@ -293,7 +293,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `ios/input.py` | 94 | iOS 觸控與按鍵原語。 |
 | `ios/screen.py` | 85 | iOS 裝置螢幕擷取與尺寸。 |
 
-### 5.4 能力層 `utils/`（315 個子套件）
+### 5.4 能力層 `utils/`（316 個子套件）
 
 以下依主題分組。每個子套件都是獨立可匯入的無頭模組，不含任何 Qt 相依。
 
@@ -332,7 +332,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.2 框架基礎設施
 
-> 15 個套件、約 7,205 行。
+> 15 個套件、約 7,585 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -348,7 +348,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/package_manager/` | 198 | 動態載入套件並把 executor 注入其中；載入前先過套件閘門（允許清單加上只能從 Python 呼叫的開關，工作區 X-12） |
 | `utils/path_guard/` | 267 | 命令列及伺服器的路徑邊界、客戶端根目錄隔離與受管任務來源政策紀錄 |
 | `utils/platform_id/` | 62 | 作業系統家族的單一判定點。`sys.platform` 原本在一百多處跟字面清單比對，而那些清單都沒有 BSD；`is_x11_unix()` 問的是「這是不是 X11 unix」，這才是守衛一直想問的問題 |
-| `utils/process_memory/` | 3,216 | 內部受審 probe 的有界語意觀察、typed Windows provider、獨立映像檔觀測、自有啟動加釘選雜湊的 attestor 與失敗 handle 回收；檔案證據不等於載入程式碼身分，原生驗收及 runtime 整合待完成 |
+| `utils/process_memory/` | 3,596 | 內部受審 probe 的有界語意觀察、typed Windows provider、獨立映像檔觀測、自有啟動加釘選雜湊的 attestor 與失敗 handle 回收；`located_probe.py` 是以資料描述欄位位置的程式探針，供背景桌面使用；檔案證據不等於載入程式碼身分，原生驗收及 runtime 整合待完成 |
 | `utils/shell_process/` | 376 | `ShellManager`：以 argv list 執行外部命令（禁用 `shell=True`） |
 | `utils/start_exe/` | 36 | 啟動另一個執行檔行程 |
 
@@ -524,13 +524,13 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.9 AI / Agent / LLM
 
-> 14 個套件、約 62,514 行。
+> 14 個套件、約 63,753 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
 | `utils/a2a/` | 92 | A2A（agent-to-agent）agent card 產生 |
 | `utils/agent/` | 2,853 | 閉環 Computer-Use Agent 主迴圈 + Anthropic／OpenAI／Computer-Use 三後端 |
-| `utils/agent_runtime/` | 34,075 | 受管任務、服務、控制權世代、結果驗證與本機推論；所有入口共用執行層。 |
+| `utils/agent_runtime/` | 35,159 | 受管任務、服務、控制權世代、結果驗證與本機推論；所有入口共用執行層。 |
 | `utils/agent_memory/` | 178 | agent 的持久化情節記憶（goal → trajectory → outcome） |
 | `utils/agent_replay/` | 67 | 可攜的 agent 軌跡追蹤（記錄 observation→action 並重播） |
 | `utils/agent_trace/` | 172 | agent 可觀測性：OpenTelemetry GenAI 慣例的 LLM span |
@@ -538,7 +538,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/cua_action/` | 204 | 標準化 computer-use 動作結構（Anthropic／OpenAI → `AC_*`） |
 | `utils/llm/` | 413 | 自然語言 → action list 規劃器 + Anthropic／null 後端；規劃執行隔離頂層變數並沿用巢狀範圍 |
 | `utils/mcp_registry/` | 97 | MCP registry `server.json` 資訊清單產生（可被發現） |
-| `utils/mcp_server/` | 22,937 | **無頭 MCP 伺服器**（預設註冊 836 個工具＝817 個 `ac_*` + 19 個別名）：stdio + HTTP 傳輸、工具工廠與處理器、資源、prompt、稽核、限流、外掛熱重載 |
+| `utils/mcp_server/` | 23,092 | **無頭 MCP 伺服器**（預設註冊 843 個工具＝824 個 `ac_*` + 19 個別名）：stdio + HTTP 傳輸、工具工廠與處理器、資源、prompt、稽核、限流、外掛熱重載 |
 | `utils/tool_use_schema/` | 194 | 把 `AC_*` 指令匯出成 Claude／OpenAI 的 tool-use schema |
 | `utils/trajectory_eval/` | 132 | agent 軌跡評估：依評分規準為一次執行打分 |
 | `utils/vision/` | 714 | VLM 元素定位器（依描述找元素）+ Anthropic／OpenAI／null 後端 |
@@ -673,7 +673,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.14 安全、機密與合規
 
-> 13 個套件、約 4,997 行。
+> 13 個套件、約 5,000 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -682,7 +682,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/governance/` | 263 | 治理：maker-checker 核准閘門與即時憑證租約 |
 | `utils/license_policy/` | 287 | 以 SBOM 元件評估 SPDX 授權允許／拒絕政策 |
 | `utils/provenance/` | 126 | SLSA 建置來源證明（in-toto v1） |
-| `utils/rbac/` | 2,070 | 角色型存取控制：使用者與權杖驗證、REST／MCP／executor 的能力政策，`deferred.py` 將背景工作綁定註冊者並在觸發時重新驗證來源 store；不保存 bearer token。；MCP 的 tool_classification.py 擁有明確畫面／呼叫者資料清單、標準別名與混合參數權限；未知唯讀提示要求 read_data；command_review.py 記錄 `COMMAND_CAPABILITIES` 以外每個 `AC_*` 指令的審查（只需提交入口的 drive_input），新指令未分類時 CI 失敗 |
+| `utils/rbac/` | 2,073 | 角色型存取控制：使用者與權杖驗證、REST／MCP／executor 的能力政策，`deferred.py` 將背景工作綁定註冊者並在觸發時重新驗證來源 store；不保存 bearer token。；MCP 的 tool_classification.py 擁有明確畫面／呼叫者資料清單、標準別名與混合參數權限；未知唯讀提示要求 read_data；command_review.py 記錄 `COMMAND_CAPABILITIES` 以外每個 `AC_*` 指令的審查（只需提交入口的 drive_input），新指令未分類時 CI 失敗 |
 | `utils/redaction/` | 573 | 截圖遮蔽層：規則偵測 + 政策 + 協調器（上傳 VLM 前先遮） |
 | `utils/sbom/` | 170 | SBOM（CycloneDX）產生 |
 | `utils/secret_ref/` | 242 | URI scheme 形式的值參照解析 |
@@ -714,13 +714,13 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 ### 5.4.16 系統、視窗與剪貼簿
 
-> 18 個套件、約 9,015 行。
+> 19 個套件、約 12,536 行。
 
 | 模組 | 行數 | 職責 |
 | --- | ---: | --- |
-| `utils/background_desktop/` | 4,468 | Background desktops where agents launch, see and drive applications without touching the user's desktop.（兩種模式：`hidden` 以 `CreateDesktopW` 另開桌面、程式以 `lpDesktop` 啟動；`offscreen` 給 GPU 繪製的程式，跑在使用者桌面上，`_offscreen.py` 的 `WindowParker` 以視窗事件 hook 把 job 內程式的視窗停到所有螢幕之外（以最小化啟動、空區域下還原、`SWP_ASYNCWINDOWPOS` 移動）、搶走前景時立刻還回、移出工作列、session 期間保持螢幕開啟——Windows 只合成螢幕上的桌面，其他地方的 GPU 視窗沒有畫面；`_screen.py` 以電源通知追蹤螢幕開關、判斷工作階段是否鎖定，可選擇喚醒螢幕。Windows 不合成畫面時（隱藏桌面、鎖定期間才建立的視窗），`_framehook.py` 把 `native/ac_frame_hook_x64.dll`（`ac_frame_hook.c` 加收錄的 MinHook，`scripts/build_frame_hook.py` 以 MSVC 建置）載入 job 內的 64 位元程式，在 `SwapBuffers`／`wglSwapBuffers` 或 DXGI `Present`／`Present1` 前讀一格畫面（Direct3D 12 另包 `ExecuteCommandLists` 取得程式的 direct queue；Vulkan 由 `native/ac_vk_layer_<arch>.dll` 這個 layer 在 `vkQueuePresentKHR` 讀取，經環境變數只在 session 啟動的程式裡啟用，提權的 session 另登錄於 HKLM，見 `_vk_layer.py`；Direct3D 9 在 `ac_frame_d3d9.c`，一般 Direct3D 9 在桌面未顯示時改用 9Ex 裝置在 `ac_frame_d3d9ex.c`，HDR 轉換在 `ac_frame_convert.c`；攔截經 `ac_hook.h`（x86/x64 用 MinHook，ARM64 用改虛擬函式表與匯入表的 `ac_hook_portable.c`，ARM64 的 Vulkan layer 在 `native/arm64/`）；`_inject.py` 以程式自己的 `LoadLibraryW` 載入 64 或 32 位元程式庫，64 位元程式在暫停時就載入），經 `Local\AutoControlFrameHook_<pid>` section 傳回；`_capture.py` 以視窗自己的 DPI 感知擷取，被 Windows 縮放的程式放大成實體像素。組合鍵以 `AttachThreadInput` + `SetKeyboardState` 只在程式自己的鍵盤狀態按住修飾鍵，之前投遞的訊息先以送出的空訊息排空；點擊的滑鼠鍵同樣只在處理按下時標成按著（Tk 由 `GetKeyState` 讀），點擊先以 `WM_NCHITTEST` 命中測試，標題列按鈕改送 `WM_SYSCOMMAND`，按下後再投遞一個按著鍵、偏一像素的移動並與放開一起排入佇列，讓 Qt 選單收到的離開通知排在放開之後。以 `chromium=True` 啟動的 Chromium 瀏覽器與以 `electron=True` 啟動的 Electron App 由 `_chromium.py` 經 DevTools 操作（`_devtools.py` 協定、`_websocket.py` 標準函式庫 RFC 6455 用戶端，只連 127.0.0.1）：無視窗啟動、在背景視窗開網頁、網頁內的點擊／文字／按鍵直接送給網頁、擷取的網頁區由瀏覽器自己的合成器提供。Linux 上 `BackgroundDesktop()` 建立 `_xvfb.XvfbDesktop`：專屬 Xvfb（隨機 cookie、不開 TCP），程式在各自的行程群組中以 X11 啟動，`GetImage` 擷取畫面（含 OpenGL）、`_xinput.py` 以 XTEST 輸入、`_xcontrols.py` 以 AT-SPI 讀取並操作 session 自己行程的控制項；`_x11_names.py`、`_choose.py`、`_picture.py` 為跨平台的純資料與共用型別。啟動的一切收進 job object；輸入一律是投遞給視窗的訊息，`set_text`／`invoke` 走 UI Automation；畫面用 `PrintWindow`，絕不 `BitBlt` 視窗 DC；`sessions.py` 是 executor／MCP／GUI 共用的具名 session） |
-| `utils/background_regression/` | 1,685 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai／google）或 replay 既有的 trajectory、錄影與檢查設定；`program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`driver.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
-| `utils/clipboard/` | 451 | 跨平台無頭剪貼簿存取（文字 + 影像）＋ `win32_clipboard_api.py`：**所有剪貼簿格式共用的 Win32 原型與 open/alloc/lock 流程**（`open_clipboard()` 會等過短暫被別的行程佔住的剪貼簿——Win32 一次只允許一個行程開啟，別人正在複製就必然失敗）（`argtypes` 只宣告一半曾讓四支 writer 在 64 位元上必然丟 `OverflowError`，見 CHANGELOG）。`set_clipboard_image` 同時接受 PNG 位元組與檔案路徑——先前這個名字在本子套件裡有**兩份不同簽章的實作**（`clipboard.py` 吃 bytes、`clipboard_image.py` 吃路徑），匯錯來源只會在執行期才炸，已合併成一支 |
+| `utils/background_desktop/` | 7,720 | Background desktops where agents launch, see and drive applications without touching the user's desktop.（兩種模式：`hidden` 以 `CreateDesktopW` 另開桌面、程式以 `lpDesktop` 啟動；`offscreen` 給 GPU 繪製的程式，跑在使用者桌面上，`_offscreen.py` 的 `WindowParker` 以視窗事件 hook 把 job 內程式的視窗停到所有螢幕之外（以最小化啟動、空區域下還原、`SWP_ASYNCWINDOWPOS` 移動）、搶走前景時立刻還回、移出工作列、session 期間保持螢幕開啟——Windows 只合成螢幕上的桌面，其他地方的 GPU 視窗沒有畫面；`_screen.py` 以電源通知追蹤螢幕開關、判斷工作階段是否鎖定，可選擇喚醒螢幕。Windows 不合成畫面時（隱藏桌面、鎖定期間才建立的視窗），`_framehook.py` 把 `native/ac_frame_hook_x64.dll`（`ac_frame_hook.c` 加收錄的 MinHook，`scripts/build_frame_hook.py` 以 MSVC 建置）載入 job 內的 64 位元程式，在 `SwapBuffers`／`wglSwapBuffers` 或 DXGI `Present`／`Present1` 前讀一格畫面（Direct3D 12 另包 `ExecuteCommandLists` 取得程式的 direct queue；Vulkan 由 `native/ac_vk_layer_<arch>.dll` 這個 layer 在 `vkQueuePresentKHR` 讀取，經環境變數只在 session 啟動的程式裡啟用，提權的 session 另登錄於 HKLM，見 `_vk_layer.py`；Direct3D 9 在 `ac_frame_d3d9.c`，一般 Direct3D 9 在桌面未顯示時改用 9Ex 裝置在 `ac_frame_d3d9ex.c`，HDR 轉換在 `ac_frame_convert.c`；攔截經 `ac_hook.h`（x86/x64 用 MinHook，ARM64 用改虛擬函式表與匯入表的 `ac_hook_portable.c`，ARM64 的 Vulkan layer 在 `native/arm64/`）；`_inject.py` 以程式自己的 `LoadLibraryW` 載入 64 或 32 位元程式庫，64 位元程式在暫停時就載入），經 `Local\AutoControlFrameHook_<pid>` section 傳回；`_capture.py` 以視窗自己的 DPI 感知擷取，被 Windows 縮放的程式放大成實體像素。組合鍵以 `AttachThreadInput` + `SetKeyboardState` 只在程式自己的鍵盤狀態按住修飾鍵，之前投遞的訊息先以送出的空訊息排空；點擊的滑鼠鍵同樣只在處理按下時標成按著（Tk 由 `GetKeyState` 讀），點擊先以 `WM_NCHITTEST` 命中測試，標題列按鈕改送 `WM_SYSCOMMAND`，按下後再投遞一個按著鍵、偏一像素的移動並與放開一起排入佇列，讓 Qt 選單收到的離開通知排在放開之後。以 `chromium=True` 啟動的 Chromium 瀏覽器與以 `electron=True` 啟動的 Electron App 由 `_chromium.py` 經 DevTools 操作（`_devtools.py` 協定、`_websocket.py` 標準函式庫 RFC 6455 用戶端，只連 127.0.0.1）：無視窗啟動、在背景視窗開網頁、網頁內的點擊／文字／按鍵直接送給網頁、擷取的網頁區由瀏覽器自己的合成器提供。Linux 上 `BackgroundDesktop()` 建立 `_xvfb.XvfbDesktop`：專屬 Xvfb（隨機 cookie、不開 TCP），程式在各自的行程群組中以 X11 啟動，`GetImage` 擷取畫面（含 OpenGL）、`_xinput.py` 以 XTEST 輸入、`_xcontrols.py` 以 AT-SPI 讀取並操作 session 自己行程的控制項；`_x11_names.py`、`_choose.py`、`_picture.py` 為跨平台的純資料與共用型別。啟動的一切收進 job object；輸入一律是投遞給視窗的訊息，`set_text`／`invoke` 走 UI Automation；畫面用 `PrintWindow`，絕不 `BitBlt` 視窗 DC；`sessions.py` 是 executor／MCP／GUI 共用的具名 session；`_slots.py` 以鎖檔計算整台電腦開著的桌面數；`program_view.py`、`window_tools.py` 由回歸測試與受管任務共用；`_guardian.py` 在擁有者被強制結束時收掉 Linux session 的行程；`_venv.py` 讓離屏模式略過虛擬環境的啟動器、直接啟動基底直譯器；`_xcookie.py` 讓 session 用自己的 cookie 連線而不改行程的環境變數；`_states.py` 給每個啟動的程式一塊狀態頁並讀取它；`_probes.py` 以程式探針讀取不公開狀態的程式（Windows、以 `unmodified` 啟動），`_members.py` 找出 job 裡執行該執行檔的行程；`_clipboard_turn.py` 讓一個 session 借用所有桌面共用的剪貼簿並還給使用者） |
+| `utils/background_regression/` | 1,238 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked.（`spec.py` 讀 JSON 規格：啟動的程式、hidden／offscreen、agent（scripted／anthropic／openai／google）或 replay 既有的 trajectory、錄影與檢查設定；`background_desktop/program_view.py` 的 `ProgramView` 只取本次啟動的程式的視窗（Windows 為 job 內行程，`program_windows()`；Linux 為 session 自己的 Xvfb），依前後順序合成一張畫面（主視窗的範圍，延伸到包含超出它的視窗），某一點的輸入送到那裡顯示的視窗、按鍵送到開著的對話框，主視窗關閉時改跟程式的其他視窗，程式全關後畫面標明已關閉、動作記為步驟錯誤而這一輪繼續；`background_desktop/window_tools.py` 的 `BackgroundTools` 是 agent 唯一能用的工具——背景桌面的視窗工具，綁定本次的桌面與程式的視窗，開桌面、啟動程式與其他 executor 指令一律拒絕；`recorder.py` 的 `WindowRecorder` 從背景桌面擷取程式畫面、依實際時間寫入 `recording.mp4` 並標記每一步（大小不同的畫面保持比例縮放）；`checks.py` 檢查 agent 說目標已達成（模型停止時須帶 `success: true`）、影片可完整播放且非空白（可選動態量）、控制項文字、trajectory rubric、與 baseline 資料夾的 golden 比對（可只比最後畫面或每一步，`update_baseline` 改為寫入 baseline 與 trajectory）、可選的 `program_exits`；`runner.py` 串起整輪並寫出 `steps.mp4`（每步附說明與成敗色帶）、`trajectory.jsonl`、`report.json`；`commands.py` 是 `AC_background_regression`） |
+| `utils/clipboard/` | 455 | 跨平台無頭剪貼簿存取（文字 + 影像）＋ `win32_clipboard_api.py`：**所有剪貼簿格式共用的 Win32 原型與 open/alloc/lock 流程**（`open_clipboard()` 會等過短暫被別的行程佔住的剪貼簿——Win32 一次只允許一個行程開啟，別人正在複製就必然失敗）（`argtypes` 只宣告一半曾讓四支 writer 在 64 位元上必然丟 `OverflowError`，見 CHANGELOG）。`set_clipboard_image` 同時接受 PNG 位元組與檔案路徑——先前這個名字在本子套件裡有**兩份不同簽章的實作**（`clipboard.py` 吃 bytes、`clipboard_image.py` 吃路徑），匯錯來源只會在執行期才炸，已合併成一支 |
 | `utils/clipboard_files/` | 118 | 剪貼簿檔案清單（CF_HDROP）：純 DROPFILES 封裝 + Win32 存取 |
 | `utils/clipboard_formats/` | 156 | 檢視與分類剪貼簿可用格式（純分類／差異 + Win32 列舉） |
 | `utils/clipboard_history/` | 114 | 剪貼簿歷史：環形緩衝 + 背景輪詢器 |
@@ -730,6 +730,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/file_drop/` | 124 | 以 WM_DROPFILES 把檔案拖放到視窗 |
 | `utils/rich_clipboard/` | 133 | 豐富剪貼簿格式 — HTML（CF_HTML）建構／解析／存取 |
 | `utils/shell_open/` | 99 | Open files with their registered applications and delegate URLs to WebRunner. |
+| `utils/state_page/` | 712 | A small shared page on which a program publishes its own state or reads the commands its host writes.（程式端 `publisher.py`（發佈狀態）與 `subscriber.py`（讀取控制頁指令）只用標準函式庫，可整檔複製，C／C++ 用同資料夾的 `ac_state_page.h` 與 `ac_control_page.h`；主機端 `page.py` 讀狀態、`control.py` 寫指令，皆以序號、CRC-32 與一次性權杖確認只讀到／寫到啟動的那個程式的完整一份） |
 | `utils/system_volume/` | 252 | 讀取與控制系統主音量與靜音狀態 |
 | `utils/trash/` | 93 | 把檔案移到系統資源回收筒（可復原刪除） |
 | `utils/window_capture/` | 445 | 逐視窗截圖、視窗版面儲存／還原、貼齊與排列 |
@@ -741,27 +742,29 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 
 上表以子套件為單位；以下把行數最大的幾個子系統展開到檔案層。
 
-#### `utils/process_memory/`（3,216 行／17 檔）
+#### `utils/process_memory/`（3,596 行／19 檔）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
 | `__init__.py` | 1 | Internal reviewed process observations; no native provider or public command registration. |
-| `background_ops.py` | 594 | Typed background-only observe/act/verify contract, noninterference monitor, and document adapter. |
-| `background_profile.py` | 181 | Reviewable M0 routing profile: which background channel serves an operation, never desktop input. |
-| `models.py` | 204 | Closed identities, reviewed probes and safe semantic observation results. |
-| `pe_image.py` | 312 | Derive complete executable-range checks from a pinned, supported PE32 or PE32+ baseline. |
-| `resource_probe.py` | 131 | Bounded handle and working-set stability checks for repeated background cycles. |
-| `image_guard.py` | 43 | Check pinned executable bytes through the same bounded resolver view as semantic data. |
+| `background_ops.py` | 427 | Typed background-only observe/act/verify contract and document adapter. |
+| `background_profile.py` | 214 | Reviewable M0 routing profile: which background channel serves an operation, never desktop input. |
 | `fixture_probe.py` | 92 | Version-one fixture decoding and challenge-bound resolution for reviewed launches. |
-| `reader.py` | 335 | Adapter-owned semantic observations with bounded reads and retained cleanup ownership. |
+| `image_guard.py` | 43 | Check pinned executable bytes through the same bounded resolver view as semantic data. |
+| `located_probe.py` | 278 | Program probes: files that say where a program keeps a few fields, for programs that publish no state. |
+| `models.py` | 209 | Closed identities, reviewed probes and safe semantic observation results. |
+| `noninterference.py` | 229 | Whether background work disturbed the person at the desktop, told apart from what that person did. |
+| `pe_image.py` | 312 | Derive complete executable-range checks from a pinned, supported PE32 or PE32+ baseline. |
+| `reader.py` | 336 | Adapter-owned semantic observations with bounded reads and retained cleanup ownership. |
+| `resource_probe.py` | 131 | Bounded handle and working-set stability checks for repeated background cycles. |
 | `windows.py` | 194 | Owned Windows read handles with measured native facts and reviewed application attestation. |
 | `windows_facts.py` | 55 | Measure native birth, session and architecture through a retained process handle. |
-| `windows_image.py` | 326 | Observe an image file while retaining its process and deny-write/delete file leases. |
+| `windows_image.py` | 327 | Observe an image file while retaining its process and deny-write/delete file leases. |
 | `windows_image_native.py` | 62 | Typed process-image filename and read-only file acquisition calls. |
 | `windows_image_trust.py` | 266 | Refuse a pinned image another local account could redirect or plant code beside. |
 | `windows_launch.py` | 242 | Attest a process this host launched itself, from an image file pinned by SHA-256. |
-| `windows_window.py` | 65 | Query a specified HWND's current owner and child windows without activation or input. |
 | `windows_native.py` | 113 | Typed Win32 query/read bindings and caller-sized memory information layouts. |
+| `windows_window.py` | 65 | Query a specified HWND's current owner and child windows without activation or input. |
 
 #### `utils/executor/`（11,326 行）— 執行核心
 
@@ -782,7 +785,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `document_commands.py` | 51 | `AC_generate_sop`／`AC_generate_code` 的 adapter：寫出的文件保留機密參照，已知 `${var}` 照常代換，`${secrets.*}` 與尚未綁定的名稱照原樣保留。 |
 | `ref_commands.py` | 61 | `AC_resolve_ref`／`AC_resolve_refs` 的 adapter：回傳參照的值，但 `env://` 的值登記到本次執行的機密遮罩，不以明文進日誌、journal 與 MCP 稽核。 |
 
-#### `utils/mcp_server/`（22,937 行，836 個工具）— 最大子系統
+#### `utils/mcp_server/`（23,092 行，843 個工具）— 最大子系統
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -804,7 +807,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `stdio.py` | 23 | Lazy stdio entry point with optional host-configured tool availability. |
 | `discovery.py` | 141 | Bounded, authority-filtered tool summaries and detached schemas from one registry snapshot. |
 | `tools/_discovery.py` | 73 | Small discovery tools query the active server registry instead of constructing another catalogue. |
-| `tools/_background_desktop.py` | 272 | 背景桌面 MCP 工具：開啟（hidden／offscreen）／啟動（可加 Chromium 參數）／列視窗／擷取（回影像區塊，空白時附提示）／點擊／打字／按鍵／設定文字／觸發／控制項／關閉，以及 `ac_background_regression`（整輪背景回歸，回傳報告與最後畫面）。 |
+| `tools/_background_desktop.py` | 427 | 背景桌面 MCP 工具：開啟（hidden／offscreen）／啟動（可加 Chromium 參數）／列視窗／擷取（回影像區塊，空白時附提示）／點擊／打字／按鍵／設定文字／觸發／控制項／關閉，以及 `ac_background_regression`（整輪背景回歸，回傳報告與最後畫面）。 |
 | `tools/_capabilities.py` | 40 | 唯讀能力 MCP schema 與共用 headless adapter；拒絕外部 context／授權資料。 |
 | `tools/_diagnostics.py` | 51 | 主動唯讀診斷 MCP；共用 report、request-owned 取消與進度，拒絕外部 token／授權資料。 |
 | `tools/_handlers_scheduling.py` | 200 | 同一種 adapter，排程主題：排程器、觸發器、熱鍵常駐。 |
@@ -1091,7 +1094,7 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `utils/self_healing/frame_locators.py` | 144 | 純影像比對與明確 VLM backend；共用區域、原點與縮放換算。 |
 | `utils/self_healing/evaluation_io.py` | 188 | 有界且受路徑政策限制的本機資料集、原子 JSON／HTML 報告。 |
 
-#### `utils/agent_runtime/`（34,075 行／243 檔）
+#### `utils/agent_runtime/`（35,159 行／249 檔）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
@@ -1103,8 +1106,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `android_adapter.py` | 205 | Bridge checked Android sessions into the owned worker only with explicit trusted device-control leases. |
 | `android_commands.py` | 189 | Compile finite Android inputs behind same-connection identity checks; never dispatch raw model shell. |
 | `android_control.py` | 64 | Trusted Android control leases require real device fencing and independent per-command settlement. |
-| `android_getevent.py` | 140 | Report physical Android input from the kernel's evdev stream; injected input never reaches it. |
 | `android_geometry.py` | 99 | Exact half-open Android touch-region coverage for whole pointer paths, including swipe interiors. |
+| `android_getevent.py` | 140 | Report physical Android input from the kernel's evdev stream; injected input never reaches it. |
 | `android_helper_client.py` | 142 | Speak protocol version 1 to the device-side helper; every reply has a closed schema or is refused. |
 | `android_helper_provider.py` | 178 | The trusted Android control provider: device-side fencing and settlement through the helper. |
 | `android_hierarchy.py` | 287 | Parse bounded Android app hierarchies with explicit host text grants and private freshness signatures. |
@@ -1116,6 +1119,12 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `android_transport.py` | 264 | Bounded no-replay ADB smart-socket transport; never starts, kills or upgrades a server. |
 | `android_worker.py` | 53 | Owned Android remote worker for one host-reviewed profile, driven through the device helper. |
 | `api.py` | 231 | Public service-backed task functions; imports never start services or operate targets. |
+| `background_desktop_native_target.py` | 98 | The host's side of the ``background_desktop`` targets: one helper process, and a lock of its own. |
+| `background_desktop_profile.py` | 113 | What a ``background_desktop`` target profile holds: the one program its tasks drive, and how it starts. |
+| `background_desktop_steps.py` | 319 | The named steps of a ``background_desktop`` profile: what to send, when, and what the program then says. |
+| `background_desktop_target.py` | 217 | A managed task's program on a hidden desktop of its own, inside the task's helper process. |
+| `background_desktop_worker.py` | 69 | The helper process of one ``background_desktop`` task: it opens the desktop and drives the program there. |
+| `background_state_target.py` | 158 | A managed task on a program that says how it is: read its state, run one step, read the state again. |
 | `background_workflows.py` | 252 | Compile and run background-only workflows without foreground activation or desktop input. |
 | `browser_commands.py` | 168 | Closed browser commands operate only inside an owned WebRunner helper session. |
 | `browser_environment.py` | 80 | Closed browser Python dependency reports; probing never starts Playwright or a browser. |
@@ -1128,6 +1137,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `browser_verification.py` | 91 | Pinned browser completion clauses use fresh bounded SDK reads, never agent claims or previews. |
 | `browser_workflows.py` | 182 | Compile rooted CSV forms and captured field transfers into reviewed WebRunner task actions. |
 | `budget_clock.py` | 35 | Persistent monotonic task budgets that cannot be extended by wall-clock rollback or restart. |
+| `capture_checkpoint.py` | 32 | Check scope at every step of a read-only capture and the full runtime state at a bounded rate. |
+| `capture_metadata.py` | 65 | Validate source provenance and capture intervals without claiming field completeness. |
 | `cli.py` | 132 | Managed-task CLI parsing; the existing CLI owns terminal output. |
 | `client.py` | 93 | Shared local service client for GUI, CLI, MCP and Python task operations. |
 | `commands.py` | 135 | One command catalogue shared by executor, MCP and the visual script editor. |
@@ -1145,6 +1156,8 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `dag_local.py` | 98 | Closed local-node transport admits claimed DAG work under the original owner's authority. |
 | `dag_retention.py` | 127 | Expire settled DAG records while retaining unresolved input and referenced recovery evidence. |
 | `dag_service_client.py` | 55 | Runtime-bound batch coordination and destination calls refresh both approving and original owners. |
+| `dag_transfer_checks.py` | 100 | Durable provisional consent blocks dispatch until fresh remote proof passes outside the local writer. |
+| `dag_transfer_stop.py` | 111 | Fence a failed remote adoption and request bounded pause only for its genuinely accepted dependents. |
 | `delegation.py` | 43 | Short-lived, authenticated principal forwarding across the local service boundary. |
 | `dialog_scope.py` | 54 | Pause managed desktop work at unsaved-content or unrecognized modal windows. |
 | `document_launch.py` | 46 | Bounded document handoff runs outside the disposable native input helper's process tree. |
@@ -1155,70 +1168,83 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `evidence_handoff.py` | 376 | Explicit revocable evidence-only grants preserve ordinary task ownership and input isolation. |
 | `file_dialog_scope.py` | 62 | Bind the existing file-dialog executor to one task-owned window and rooted absolute path. |
 | `file_target.py` | 35 | A noninteractive target for rooted archive workflows, separate from desktop input. |
+| `fixture_commands.py` | 157 | Ground one owned fixture command in reviewed memory evidence and strict IPC receipts. |
+| `fixture_control.py` | 141 | Owned fixture RPC transport with bounded requests and retained process retirement. |
+| `fixture_deployment.py` | 51 | Load a bounded, independently pinned host deployment for the fixed schema-one fixture. |
+| `fixture_launch.py` | 52 | Measure an owned fixture channel's launch handle before binding its private bootstrap. |
+| `fixture_native_target.py` | 36 | Bind a managed fixture profile to one fixed worker and its pinned deployment bootstrap. |
+| `fixture_observations.py` | 57 | Corroborate reviewed fixture memory with its retained launch-bound read-only IPC source. |
+| `fixture_probe.py` | 151 | Own bounded static fixture inspections through shutdown and failed helper retirement. |
+| `fixture_target.py` | 287 | Own pinned fixture startup, guarded semantic reads and retryable resource retirement. |
+| `fixture_worker.py` | 107 | Private host-launched worker for a pinned Windows fixture, with no task-selected launch settings. |
 | `handoff_records.py` | 116 | Fixed-family handoff records and host-only access to explicitly granted evidence. |
 | `helper_environment.py` | 56 | Host-reviewed browser Python environments and bounded owned dependency-probe helpers. |
 | `helper_owner_linux.py` | 452 | Linux owner-service channel: one lease per helper, relayed JSON lines, fenced close. |
 | `images.py` | 42 | Bounded redacted JPEG validation is shared by point grounding, previews and persistence. |
-| `ios_adapter.py` | 298 | Bridge a WebDriverAgent session into the owned remote worker only with an explicit trusted control provider. |
 | `input_journal.py` | 96 | Durable resource witnesses prevent input transfer after an unreviewed host crash. |
 | `input_ledger.py` | 88 | Host-owned press announcements and acknowledged releases survive helper termination. |
-| `jobs.py` | 131 | Durable background dispatch over the existing fenced WorkQueue implementation. |
+| `ios_adapter.py` | 298 | Bridge a WebDriverAgent session into the owned remote worker only with an explicit trusted control provider. |
+| `jobs.py` | 149 | Durable background dispatch over the existing fenced WorkQueue implementation. |
 | `local_evidence.py` | 29 | Bind server-side batch evidence to its owning runtime without global client discovery. |
 | `manifest_evidence.py` | 51 | Independently re-read archive manifests and their scoped files at task completion. |
-| `model_tools.py` | 65 | Local-model schemas expose observation references without changing legacy executor signatures. |
+| `memory_target.py` | 145 | Bind a managed semantic target to one reviewed reader and background command owner. |
+| `model_tools.py` | 79 | Local-model schemas expose observation references without changing legacy executor signatures. |
 | `models.py` | 216 | Detached JSON contracts for managed computer tasks and their evidence. |
-| `native_errors.py` | 62 | Encode helper failures without disclosing memory or service details. |
-| `native_channel.py` | 288 | Bounded JSON IPC to an owned helper, with cancellable writes, replies and retirement. |
+| `native_channel.py` | 290 | Bounded JSON IPC to an owned helper, with cancellable writes, replies and retirement. |
 | `native_control.py` | 59 | Generation-bound negative-only takeover notices with retained coarse cleanup failure diagnostics. |
+| `native_errors.py` | 62 | Encode helper failures without disclosing memory or service details. |
 | `native_job.py` | 235 | Own a Windows helper process tree through a kill-on-close Job Object. |
 | `native_recovery.py` | 36 | Host-only input recovery checks never replay persisted keys or signal persisted PIDs. |
 | `native_scope.py` | 111 | Scope native window and control targets before their existing backend performs an action. |
-| `native_target.py` | 313 | Native desktop proxy with private IPC, host input ledger and cross-database ownership. |
-| `native_worker.py` | 419 | Private native helper entry point; stdout is a bounded owner-only JSON protocol. |
-| `observation_refs.py` | 155 | Resolve observation-local elements and thumbnail points into host-checked native coordinates. |
-| `ollama.py` | 82 | Local-only Ollama decisions over bounded HTTP, without an SDK or remote fallback. |
+| `native_target.py` | 314 | Native desktop proxy with private IPC, host input ledger and cross-database ownership. |
+| `native_worker.py` | 422 | Private native helper entry point; stdout is a bounded owner-only JSON protocol. |
+| `observation_refs.py` | 157 | Resolve observation-local elements and thumbnail points into host-checked native coordinates. |
+| `observation_report.py` | 174 | Preserve bounded source disagreement without granting incomplete observations action authority. |
+| `ollama.py` | 83 | Local-only Ollama decisions over bounded HTTP, without an SDK or remote fallback. |
 | `origin_policy.py` | 193 | Live origin path ceilings remain restrictive across accepted tasks, workers and service processes. |
 | `owned_channel_factory.py` | 203 | Choose each helper's owned channel: local pipes, or the Linux owner service the host bound. |
-| `owner_service_wire.py` | 119 | Exact-size frames of the Linux owner service: the client half of native_service.h. |
+| `owned_channel_launch.py` | 126 | Retain one pinned process channel through measurement, publication and failed retirement. |
 | `owner_service_nested.py` | 67 | The nested grant a Linux owner-service helper receives once on fd 4. |
+| `owner_service_wire.py` | 119 | Exact-size frames of the Linux owner service: the client half of native_service.h. |
 | `ownership.py` | 96 | Fenced input ownership; running dispatch must retire before ownership transfers. |
-| `path_identity.py` | 32 | Resolve a path for identity checks without mistaking Windows' extended-length spelling for a redirect. |
 | `parent_watch.py` | 25 | POSIX helpers retire their own live process group when the owning parent disappears. |
-| `readiness.py` | 110 | Passive readiness of the desktop, presence source, devices, browser and models; never a grant or evidence. |
-| `resume_gate.py` | 88 | A task's first action waits until a fresh observation passes every declared resume condition. |
+| `partial_observation.py` | 57 | Keep successful scalar fields and explicit per-field failures without action authority. |
+| `path_identity.py` | 32 | Resolve a path for identity checks without mistaking Windows' extended-length spelling for a redirect. |
+| `pinned_deployment.py` | 90 | Validate bounded host-pinned deployment bytes before following artifact references. |
 | `policy.py` | 140 | Explicit task scopes, rooted data paths and secret-safe durable payloads. |
+| `presence_broker.py` | 182 | Private bounded-RPC presence broker; source ownership is chosen internally, never by task fields. |
 | `presence_channel_darwin.py` | 305 | Own authenticated macOS stream channels and protected listeners, with the Linux lease owner. |
 | `presence_channel_linux.py` | 464 | Own authenticated Linux packet channels, bounded leases and protected listeners. |
 | `presence_endpoint_darwin.py` | 113 | Own protected macOS socket paths, reusing the Linux identity checks where POSIX allows. |
-| `presence_endpoint_wire.py` | 29 | Carry a presence endpoint through owned launches, choosing the Linux or macOS shape by the metadata itself. |
 | `presence_endpoint_linux.py` | 226 | Own protected Linux socket paths without stale-path reuse or recursive cleanup. |
+| `presence_endpoint_wire.py` | 29 | Carry a presence endpoint through owned launches, choosing the Linux or macOS shape by the metadata itself. |
 | `presence_evdev.py` | 259 | Wayland physical presence: kernel evdev devices that are not virtual, plus logind lock state. |
 | `presence_evdev_grab.py` | 89 | Recognise hosts where another program may hold a physical input device for itself. |
-| `presence_frames.py` | 137 | Closed finite JSON byte frames and exact presence request/result validation. |
-| `presence_broker.py` | 182 | Private broker with internally selected source ownership and normal busy/lease-lost results. |
-| `presence_handshake.py` | 77 | Fresh byte challenges bound to native peer identity, birth and process-object liveness. |
+| `presence_frames.py` | 137 | Closed, finite JSON byte frames for presence-only helper connections. |
+| `presence_handshake.py` | 77 | Fresh bounded byte challenges bind presence peers to query-only native process handles. |
 | `presence_host.py` | 115 | Lazy host-owned source lifetimes and fixed per-helper capabilities, never task-selected authority. |
 | `presence_messages_linux.py` | 103 | Authenticate each Linux packet and retire every received descriptor before delivery. |
-| `presence_native_types.py` | 16 | Resource-free native structure size and pointer views for presence components. |
-| `presence_owner.py` | 38 | Closed bounded owner-only line envelopes for private presence helpers. |
+| `presence_native_types.py` | 16 | Resource-free native structure views shared by presence observation and pipe security. |
+| `presence_owner.py` | 38 | Closed owner-only line envelopes shared by private presence helpers, with no task authority fields. |
 | `presence_peer_darwin.py` | 220 | Retain macOS connected-process evidence only; no desktop session or input authority. |
 | `presence_peer_linux.py` | 218 | Retain Linux connected-process evidence only; no desktop session or input authority. |
 | `presence_pipe_darwin.py` | 142 | macOS presence transport behind the Windows pipe's interface; its endpoint arrives only through the owned launch. |
 | `presence_pipe_linux.py` | 220 | Linux presence transport behind the Windows pipe's interface; its endpoint arrives only through the owned launch. |
-| `presence_pipe_windows.py` | 215 | Secured local byte pipes for owned helpers; no desktop observation or runtime binding. |
-| `presence_pool.py` | 404 | Host-only shared presence ownership; task cancellation never cancels another runtime's source. |
-| `presence_protocol.py` | 74 | Per-connection sequences and issued-token ownership; shared source lifetime remains separate. |
-| `presence_reader.py` | 246 | Fresh presence checks inside owned input helpers, with bounded callers and an independent watchdog. |
-| `presence_security_windows.py` | 220 | Query-only endpoint identity and noninheritable current-user/System security descriptors. |
-| `presence_session_windows.py` | 83 | Query-only current physical-console support checks; remote or unknown sessions fail closed. |
-| `presence_server.py` | 182 | One reserved session source with sixteen authenticated connections and token-only cleanup. |
-| `presence_state.py` | 159 | Presence-only monotonic state; source leases never substitute for native input ownership. |
+| `presence_pipe_windows.py` | 215 | Secured local message pipes; blocking byte operations belong only inside owned helpers. |
 | `presence_platform.py` | 78 | Pick the physical presence API for this helper's platform; a platform without a trusted source refuses. |
+| `presence_pool.py` | 404 | Host-only shared presence ownership; task cancellation never cancels another runtime's source. |
+| `presence_protocol.py` | 74 | Per-connection presence sequences and token ownership; source lifetime remains separate. |
 | `presence_quartz.py` | 165 | macOS physical presence: a listen-only session event tap that counts hardware events, plus console lock state. |
-| `presence_win32.py` | 255 | Header-only Raw Input observation in the dedicated helper, with fresh supported-console checks. |
-| `presence_windows.py` | 255 | Fresh bounded source actor with retained native resources, independent of input-helper lifetimes. |
+| `presence_reader.py` | 246 | Fresh presence checks inside owned input helpers, with bounded callers and an independent watchdog. |
+| `presence_security_windows.py` | 220 | Query-only connected-process identity and current-user/System pipe security; no input APIs. |
+| `presence_server.py` | 182 | One owned presence source with bounded authenticated connections and connection-only token cleanup. |
+| `presence_session_windows.py` | 83 | Query-only current physical-console support checks; remote or unknown sessions fail closed. |
+| `presence_state.py` | 159 | Presence-only monotonic state; source leases never substitute for native input ownership. |
+| `presence_win32.py` | 255 | Header-only Raw Input observation for the dedicated presence helper, never GUI input injection. |
+| `presence_windows.py` | 255 | A presence-only source actor; native observation stays on its dedicated helper thread. |
+| `presence_worker.py` | 88 | Fixed owned source worker; bootstrap and first-instance ownership precede native observation. |
 | `presence_x11.py` | 185 | X11 physical presence: XInput2 raw events from real devices, never from XTEST, plus logind lock state. |
-| `presence_worker.py` | 88 | Fixed contained source child; bootstrap and endpoint ownership precede observation. |
+| `readiness.py` | 110 | Passive readiness of the desktop, presence source, devices, browser and models; never a grant or evidence. |
 | `readonly_target.py` | 157 | Fresh isolated completion observations with live scope checks and permanent no-input helper contracts. |
 | `readonly_worker.py` | 96 | Permanently read-only owned helper: observation never upgrades to native input or task execution. |
 | `receipts.py` | 84 | Owner-reviewed uncertain outcomes and per-row workflow reports without blind replay. |
@@ -1227,59 +1253,33 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `remote_journal.py` | 170 | Fence remote effects durably; retiring a local writer never certifies a remote device idle. |
 | `remote_target.py` | 178 | Internal owned remote-helper lifecycle, without assuming ADB or WDA retirement guarantees. |
 | `remote_worker.py` | 215 | Owned remote SDK worker with closed RPC, refreshed authority and ACK-gated finite effects. |
-| `retention.py` | 86 | Thirty-day cleanup of stopped tasks and exclusively owned runtime artifacts. |
-| `routes.py` | 165 | Authenticated REST adapters for the runtime explicitly owned by a server. |
-| `runner.py` | 118 | Autonomous skill/local-model driver over exactly the external task operations. |
+| `resume_gate.py` | 88 | A task's first action waits until a fresh observation passes every declared resume condition. |
 | `retained_browser.py` | 148 | Bounded effect-task ownership of actual permanently read-only browser helper processes. |
 | `retained_browser_runtime.py` | 91 | Connect actual browser retirement to existing runtime leases and private completion bindings. |
 | `retained_browser_target.py` | 98 | Closed transient read borrowers; the runtime collection owns the original helper lifetime. |
-| `runtime.py` | 694 | Shared managed-task lifecycle with fenced dispatch and evidence-based completion. |
-| `owned_channel_launch.py` | 126 | Retain one pinned process channel through measurement, publication and failed retirement. |
-| `uia_channel.py` | 80 | Receive one correlated UI-fixture startup without writing commands or input acknowledgments. |
-| `scoped_uia.py` | 294 | Read explicit fields beneath one retained-process window inside its owned helper. |
-| `uia_launch.py` | 95 | Bind a private UI-fixture HWND to the independently attested retained launch. |
-| `uia_deployment.py` | 41 | Load the fixed UI fixture deployment without granting task-selected launch settings. |
-| `uia_owner.py` | 100 | Retain pinned UI fixture resources before acquisition and through failed retirement. |
-| `service_status.py` | 106 | Represent the latest SCM service report without granting operation authority. |
-| `windows_service.py` | 72 | Expose separate query-only and host-scoped control façades over retained service ownership. |
-| `windows_service_native.py` | 118 | Bind the fixed SCM query and selected control functions without acquiring handles. |
-| `windows_service_session.py` | 227 | Own one retained service handle, serialized queries and non-replayed control attempts. |
-| `service_operations.py` | 80 | Bound service requests and retain acceptance receipts without claiming completion. |
-| `service_observation.py` | 121 | Bind best-effort service reports and acceptance receipts to one retained owner. |
-| `service_target.py` | 204 | Apply managed task authority to one host-selected retained service controller. |
-| `service_verification.py` | 47 | Verify a post-acceptance SCM report without inferring atomicity, health or causality. |
-| `target_dispatch.py` | 55 | Dispatch explicit service evidence separately from existing semantic and ordinary targets. |
-| `service_native_target.py` | 133 | Pin service helper evidence to one background process and same-user service lease. |
-| `service_scope.py` | 96 | Derive same-user service ownership from reviewed service keys, folding case with the OS table. |
-| `service_worker.py` | 66 | Validate service-specific bootstrap, configuration and observed helper dispatch. |
-| `service_deployment.py` | 66 | Load a closed service deployment while keeping profile construction free of file access. |
-| `service_entrypoint.py` | 80 | Serve a pinned service deployment through the fixed background worker lifecycle. |
-| `uia_target.py` | 143 | Expose scoped UI fixture observations under managed authority without granting actions. |
-| `fixture_launch.py` | 52 | Measure an owned fixture channel's launch handle before binding its private bootstrap. |
-| `fixture_target.py` | 287 | Own pinned fixture startup, guarded semantic reads and retryable resource retirement. |
-| `pinned_deployment.py` | 90 | Validate bounded host-pinned deployment bytes before following artifact references. |
-| `fixture_deployment.py` | 51 | Load a bounded, independently pinned host deployment for the fixed schema-one fixture. |
-| `uia_worker.py` | 74 | Serve one pinned UI fixture deployment through a permanently read-only semantic worker. |
-| `fixture_worker.py` | 107 | Private host-launched worker for a pinned Windows fixture, with no task-selected launch settings. |
-| `uia_native_target.py` | 43 | Bind a zero-action UI profile to its fixed worker and exact deployment bootstrap. |
-| `fixture_native_target.py` | 36 | Bind a managed fixture profile to one fixed worker and its pinned deployment bootstrap. |
-| `fixture_probe.py` | 151 | Own bounded static fixture inspections through shutdown and failed helper retirement. |
-| `fixture_control.py` | 141 | Owned fixture RPC transport with bounded requests and retained process retirement. |
-| `fixture_commands.py` | 157 | Ground one owned fixture command in reviewed memory evidence and strict IPC receipts. |
-| `fixture_observations.py` | 57 | Corroborate reviewed fixture memory with its retained launch-bound read-only IPC source. |
-| `memory_target.py` | 145 | Bind a managed semantic target to one reviewed reader and background command owner. |
-| `semantic_target.py` | 136 | Trusted semantic target dispatch with versioned snapshots and stable grounding. |
-| `capture_checkpoint.py` | 32 | Check scope at every step of a read-only capture and the full runtime state at a bounded rate. |
-| `capture_metadata.py` | 65 | Validate source provenance and capture intervals without claiming field completeness. |
-| `semantic_snapshot.py` | 100 | Closed complete semantic snapshots shared by single-source and reconciled observations. |
-| `partial_observation.py` | 57 | Keep successful scalar fields and explicit per-field failures without action authority. |
-| `observation_report.py` | 174 | Preserve bounded source disagreement without granting incomplete observations action authority. |
-| `semantic_verification.py` | 92 | Compare fresh semantic readback with a confirmed operation's original target witness. |
-| `semantic_native_target.py` | 85 | Owned semantic helper proxy that refuses every desktop input event. |
-| `semantic_worker.py` | 83 | Validate grounded helper requests against the worker's immutable task scope. |
+| `retention.py` | 86 | Thirty-day cleanup of stopped tasks and exclusively owned runtime artifacts. |
+| `routes.py` | 165 | Authenticated REST adapters for the runtime explicitly owned by a server. |
+| `runner.py` | 119 | Autonomous skill/local-model driver over exactly the external task operations. |
+| `runtime.py` | 695 | Shared managed-task lifecycle with fenced dispatch and evidence-based completion. |
 | `runtime_lock.py` | 86 | Cross-process ownership for one runtime database; imports never acquire locks. |
 | `runtime_stop.py` | 180 | Emergency stop of every visible task; a busy DAG batch is fenced in the background, never awaited. |
-| `service.py` | 118 | Explicit local runtime service lifecycle over the existing authenticated REST server. |
+| `scoped_uia.py` | 294 | Read explicit fields beneath one retained-process window inside its owned helper. |
+| `semantic_native_target.py` | 85 | Owned semantic helper proxy that refuses every desktop input event. |
+| `semantic_snapshot.py` | 100 | Closed complete semantic snapshots shared by single-source and reconciled observations. |
+| `semantic_target.py` | 145 | Trusted semantic target dispatch with versioned snapshots and stable grounding. |
+| `semantic_verification.py` | 92 | Compare fresh semantic readback with a confirmed operation's original target witness. |
+| `semantic_worker.py` | 83 | Validate grounded helper requests against the worker's immutable task scope. |
+| `service.py` | 120 | Explicit local runtime service lifecycle over the existing authenticated REST server. |
+| `service_deployment.py` | 66 | Load a closed service deployment while keeping profile construction free of file access. |
+| `service_entrypoint.py` | 80 | Serve a pinned service deployment through the fixed background worker lifecycle. |
+| `service_native_target.py` | 133 | Pin service helper evidence to one background process and same-user service lease. |
+| `service_observation.py` | 121 | Bind best-effort service reports and acceptance receipts to one retained owner. |
+| `service_operations.py` | 80 | Bound service requests and retain acceptance receipts without claiming completion. |
+| `service_scope.py` | 96 | Derive same-user service ownership from reviewed service keys, folding case with the OS table. |
+| `service_status.py` | 106 | Represent the latest SCM service report without granting operation authority. |
+| `service_target.py` | 204 | Apply managed task authority to one host-selected retained service controller. |
+| `service_verification.py` | 47 | Verify a post-acceptance SCM report without inferring atomicity, health or causality. |
+| `service_worker.py` | 66 | Validate service-specific bootstrap, configuration and observed helper dispatch. |
 | `skill_completion.py` | 129 | Private read-only evidence for skill recording and publication preserves original workflow identity. |
 | `skill_execution.py` | 115 | Exact original skill effects across real reviewed recovery, without granting input or replacing trials. |
 | `skill_parameters.py` | 110 | Explicit typed parameter slots modify data values without widening a skill's authority. |
@@ -1287,58 +1287,66 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `skill_recording.py` | 107 | Semantic skill drafts retain verified actions, original scope and independent completion evidence. |
 | `store.py` | 432 | Transactional task metadata, durable action receipts and input ownership. |
 | `submission.py` | 40 | Admission witnesses bind tagged DAG requests before live scope normalization, without granting authority. |
-| `target_config.py` | 235 | Immutable host-reviewed target configuration, distinct from untrusted task options. |
+| `target_config.py` | 269 | Immutable host-reviewed target configuration, distinct from untrusted task options. |
 | `target_continuity.py` | 16 | Require a live UI target context before trusting a finite skill's verified prefix. |
-| `target_factory.py` | 45 | Create inert managed adapters from host profiles; SDKs and native resources stay lazy. |
+| `target_dispatch.py` | 65 | Dispatch explicit service evidence separately from existing semantic and ordinary targets. |
+| `target_factory.py` | 51 | Create inert managed adapters from host profiles; SDKs and native resources stay lazy. |
 | `target_profiles.py` | 231 | Durable target profiles, live controls and explicit dependency diagnostics separate from native evidence. |
-| `targets.py` | 193 | Explicit target adapters; native imports occur only during requested operations. |
+| `targets.py` | 199 | Explicit target adapters; native imports occur only during requested operations. |
 | `task_authority.py` | 322 | Trusted source-owner recovery admission and live owner/reviewer authority checks. |
 | `task_handoff.py` | 82 | Real non-DAG source identity for explicit completion evidence, without fabricated admission. |
 | `task_recovery.py` | 498 | Review stopped tasks and create one explicitly approved successor without replay. |
 | `task_skills.py` | 377 | Immutable managed skill candidates require a verified trial and explicit version publication. |
 | `task_triggers.py` | 272 | Durable preauthorized task bindings with owner refresh, bounded backlog and event deduplication. |
+| `transfer_adoption.py` | 28 | Convert a fresh registered source proof without borrowing foreign task-read or input authority. |
+| `transfer_cache.py` | 34 | One runtime-derived private blob cache never accepts a public path or configuration account selector. |
 | `transfer_destination_scope.py` | 33 | Injected destination profiles and live origin ceilings confine reviewed import directories. |
-| `transfer_import_contract.py` | 83 | Closed destination management envelopes carry opaque foreign paths without forwarding local authority. |
+| `transfer_evidence.py` | 230 | Source-owned portable grants reuse actual private recovery proof and never export local principals. |
+| `transfer_evidence_contract.py` | 108 | Closed portable completion envelopes carry hashes and finite verification, never local authority. |
+| `transfer_evidence_management.py` | 85 | Closed management projections validate portable evidence consent without importing foreign authority. |
+| `transfer_files.py` | 111 | Bounded source-file descriptors and verified chunks remain private until export consent commits. |
+| `transfer_host.py` | 207 | Host-injected source authority and destination scope keep task policy out of transfer leaves. |
 | `transfer_import.py` | 342 | Destination-owned consent and fenced recovery bind source manifests to immutable local files profiles. |
+| `transfer_import_contract.py` | 83 | Closed destination management envelopes carry opaque foreign paths without forwarding local authority. |
 | `transfer_import_files.py` | 127 | Verified import chunks and owned generations reuse existing asset publication and verification. |
 | `transfer_import_jobs.py` | 98 | An explicitly started runtime service owns import workers independently of GUI observers. |
 | `transfer_import_ledger.py` | 200 | Destination delivery generations bind durable import intents to exact existing WorkQueue claims. |
-| `transfer_staging.py` | 171 | Journal exclusive staging identities and retire only recognized files and empty directories. |
-| `transfer_cache.py` | 34 | One runtime-derived private blob cache never accepts a public path or configuration account selector. |
-| `transfer_files.py` | 111 | Bounded source-file descriptors and verified chunks remain private until export consent commits. |
-| `transfer_host.py` | 207 | Host-injected source authority and destination scope keep task policy out of transfer leaves. |
 | `transfer_lineage.py` | 156 | Bind artifact authority to real bounded recovery ancestry and original accepted DAG admission. |
+| `transfer_management.py` | 103 | Closed management envelopes validate foreign source and destination replies before retaining consent. |
 | `transfer_models.py` | 191 | Portable criterion selections and immutable descriptors for reviewed outcome transfers. |
+| `transfer_operations.py` | 7 | Closed management names shared by public transfer surfaces, without peer-read operations. |
 | `transfer_privacy.py` | 53 | Exclude actual host private stores and evidence roots without reserving ordinary output basenames. |
 | `transfer_protocol.py` | 180 | Runtime-owned transfer serialization coordinates source consent and service-owned destination imports. |
-| `transfer_transport.py` | 151 | Bounded source reads and management replies use an injected adapter without foreign task authority. |
-| `transfer_management.py` | 103 | Closed management envelopes validate foreign source and destination replies before retaining consent. |
-| `transfer_evidence_management.py` | 85 | Closed management projections validate portable evidence consent without importing foreign authority. |
-| `transfer_routing.py` | 136 | Coordinator-owned routed consent persists exact approval before forwarding source or destination creation. |
 | `transfer_records.py` | 292 | Private transfer reservations bind consent and retain capacity until owned cleanup is confirmed. |
+| `transfer_routing.py` | 136 | Coordinator-owned routed consent persists exact approval before forwarding source or destination creation. |
 | `transfer_selection.py` | 136 | Resolve only source-owned passed file criteria and their explicitly selected manifest names. |
 | `transfer_source.py` | 274 | Explicitly reviewed source artifacts publish immutable blobs under live host-derived authority. |
+| `transfer_staging.py` | 171 | Journal exclusive staging objects and retire only their verified identities without recursive deletion. |
+| `transfer_transport.py` | 151 | Bounded source reads and management replies use an injected adapter without foreign task authority. |
 | `transport.py` | 144 | Bounded HTTP requests; cancellation discards late inference replies before any input. |
 | `trigger_config.py` | 69 | Validate durable trigger schedules and rooted file-version notifications without side effects. |
 | `trigger_history.py` | 89 | Renewed trigger lineages share accepted event tombstones and outstanding-task limits. |
 | `trigger_reauthorization.py` | 150 | Explicitly replace a trigger's unavailable origins while retaining its event history and template. |
 | `trigger_registration.py` | 21 | Insert normal and explicitly renewed trigger templates through one bounded transaction contract. |
+| `uia_channel.py` | 80 | Receive one correlated UI-fixture startup without writing commands or input acknowledgments. |
+| `uia_deployment.py` | 41 | Load the fixed UI fixture deployment without granting task-selected launch settings. |
+| `uia_launch.py` | 95 | Bind a private UI-fixture HWND to the independently attested retained launch. |
+| `uia_native_target.py` | 43 | Bind a zero-action UI profile to its fixed worker and exact deployment bootstrap. |
+| `uia_owner.py` | 100 | Retain pinned UI fixture resources before acquisition and through failed retirement. |
+| `uia_target.py` | 143 | Expose scoped UI fixture observations under managed authority without granting actions. |
+| `uia_worker.py` | 74 | Serve one pinned UI fixture deployment through a permanently read-only semantic worker. |
 | `verification.py` | 178 | Deterministic completion evidence with explicit passed, failed and unknown states. |
 | `window_pixels.py` | 118 | Capture only an identified Windows window, with no desktop-pixel fallback. |
-| `workflow_desktop.py` | 70 | Reviewed semantic control and document operations within the current task's application scope. |
+| `windows_service.py` | 72 | Expose separate query-only and host-scoped control façades over retained service ownership. |
+| `windows_service_native.py` | 118 | Bind the fixed SCM query and selected control functions without acquiring handles. |
+| `windows_service_session.py` | 227 | Own one retained service handle, serialized queries and non-replayed control attempts. |
 | `wire_data.py` | 46 | Resource-free bounded JSON and budget primitives shared by host models and owned transports. |
+| `workflow_desktop.py` | 70 | Reviewed semantic control and document operations within the current task's application scope. |
 | `workflow_files.py` | 128 | Rooted, bounded and idempotent download/archive operations for managed workflows. |
 | `workflow_specs.py` | 258 | Compile four reviewed workflows into inspectable, bounded managed-task specifications. |
 | `workflow_values.py` | 92 | Resolve receipt-backed workflow variables and compare explicit per-step expectations. |
 | `workflow_wait.py` | 31 | Bounded, cancellable semantic read-back polling never repeats an input operation. |
 | `workspace_scope.py` | 36 | Bounded workspace bootstrap only focuses explicitly approved application windows. |
-
-| `dag_transfer_checks.py` | 99 | Durable provisional consent blocks dispatch until fresh remote proof passes outside the local writer. |
-| `dag_transfer_stop.py` | 109 | Fence a failed remote adoption and request bounded pause only for its genuinely accepted dependents. |
-| `transfer_adoption.py` | 28 | Convert a fresh registered source proof without borrowing foreign task-read or input authority. |
-| `transfer_evidence.py` | 230 | Source-owned portable grants reuse actual private recovery proof and never export local principals. |
-| `transfer_evidence_contract.py` | 108 | Closed portable completion envelopes carry hashes and finite verification, never local authority. |
-| `transfer_operations.py` | 7 | Closed management names shared by public transfer surfaces, without peer-read operations. |
 
 #### `utils/dag/`（1,383 行／8 檔）
 
@@ -1353,19 +1361,63 @@ token），另有 8 MiB 讀取上限與 30 秒 handler timeout。
 | `runner.py` | 468 | DAG runner: schedule nodes with parallel execution + skip cascade. |
 | `task_contract.py` | 27 | Closed immutable managed-task payloads for existing DAG surfaces. |
 
-#### `utils/background_regression/`（1,685 行／9 檔）
+#### `utils/background_desktop/`（7,720 行／40 檔）
+
+| 檔案 | 行數 | 職責 |
+| --- | ---: | --- |
+| `__init__.py` | 26 | Background desktops where agents launch, see and drive applications without touching the user's desktop. |
+| `_capture.py` | 96 | A picture of one window on a background desktop, through ``PrintWindow``. |
+| `_choose.py` | 34 | Which window of a session a caller means: the frontmost titled one, a handle, or text of a title. |
+| `_chromium.py` | 210 | Chromium windows of a session driven through DevTools; every other window through window messages. |
+| `_clipboard.py` | 253 | What is on the Windows clipboard, taken off whole and put back: every desktop shares it with the user. |
+| `_clipboard_turn.py` | 275 | A turn with the clipboard for a program on a background desktop, after which the user has theirs back. |
+| `_controls.py` | 197 | The controls of a window on a background desktop, read through UI Automation. |
+| `_devtools.py` | 151 | A Chromium browser's DevTools protocol, over the port it reports in its profile's ``DevToolsActivePort``. |
+| `_folders.py` | 56 | Temporary folders of background desktops (browser profiles, state pages), and those a killed owner left. |
+| `_framehook.py` | 372 | Frames read from inside a program the session launched, when Windows composes no picture of it. |
+| `_guardian.py` | 119 | Ends what a Linux background desktop started when the process that opened it dies without closing it. |
+| `_inject.py` | 321 | Load a library into a 64-bit or a 32-bit program, from this (64-bit) Python. |
+| `_jobs.py` | 82 | The job object that holds a background desktop's programs, under a name other processes can ask about. |
+| `_members.py` | 95 | The processes of a background desktop's job: who they are, what they run, and who started them. |
+| `_offscreen.py` | 402 | Off-screen mode: a job's windows live on the user's desktop, parked past the screens' edge, out of the way. |
+| `_picture.py` | 28 | A window's picture as every platform returns it, and whether it shows anything. |
+| `_probes.py` | 204 | What a program probe finds in the programs of a background desktop, for those that publish no state. |
+| `_program_controls.py` | 77 | The control pages of a background desktop's programs: one for every launch, written by the session alone. |
+| `_screen.py` | 179 | Whether the user's screen is being composed: the display's power state, a locked session, waking it. |
+| `_slots.py` | 86 | How many background desktops may be open on this machine at once, counted across processes. |
+| `_states.py` | 126 | The state pages of a background desktop's programs: one for every launch, read by the session alone. |
+| `_venv.py` | 64 | Start a virtual environment's Python without its launcher. |
+| `_vk_layer.py` | 172 | The Vulkan layer a background desktop enables in the programs it launches. |
+| `_wait.py` | 114 | Wait for a window of a background desktop, or for text in one of its controls, instead of guessing seconds. |
+| `_websocket.py` | 130 | The smallest WebSocket client the DevTools connection needs: text frames over a loopback socket. |
+| `_win32.py` | 294 | Win32 calls a background desktop needs, on private ``WinDLL`` handles with their signatures declared. |
+| `_windows.py` | 457 | Windows on a background desktop: list them, and post mouse and keyboard input to them. |
+| `_worker.py` | 211 | The one thread attached to a background desktop; every call that touches its windows runs there. |
+| `_x11_names.py` | 63 | What the Linux background desktop needs that is only data: key names, AT-SPI roles, an Xauthority entry. |
+| `_xcontrols.py` | 155 | The controls of a window on a session's Xvfb display, through AT-SPI. |
+| `_xcookie.py` | 37 | Connect to a session's own X display with its own cookie, leaving the process's environment alone. |
+| `_xinput.py` | 108 | Clicks, text and keys on a session's Xvfb display, through its XTEST extension. |
+| `_xvfb.py` | 431 | Linux's background desktop: an Xvfb display of the session's own, which nobody looks at. |
+| `batch.py` | 339 | Run one action list for every row of a data list, each row on a background desktop of its own, a few at a time. |
+| `commands.py` | 168 | The ``AC_background_desktop_*`` executor commands: JSON arguments in, JSON-friendly results out. |
+| `desktop.py` | 749 | A Windows desktop of its own where programs run, are seen and are driven without touching the user's. |
+| `errors.py` | 18 | The background desktop's error types. |
+| `program_view.py` | 385 | A program as one picture: its windows on a background desktop, composed, driven where they show. |
+| `sessions.py` | 298 | Background desktops kept open between calls, by name: what the executor, MCP tools and GUI drive. |
+| `window_tools.py` | 138 | The window tools an agent or a managed task is given, bound to one background desktop and its program. |
+
+#### `utils/background_regression/`（1,238 行／8 檔）
 
 | 檔案 | 行數 | 職責 |
 | --- | ---: | --- |
 | `__init__.py` | 9 | Regression runs on a background desktop: an agent drives the program unseen, filmed, then checked. |
 | `checks.py` | 168 | What a finished background regression run is held to: its film, the program's controls, its steps, its pictures. |
 | `commands.py` | 16 | The ``AC_background_regression`` executor command: a spec (object or file path) in, the run's report out. |
-| `driver.py` | 173 | The agent's hands on a background desktop: the only tools it is given, bound to one desktop and program. |
+| `driver.py` | 79 | The agent's hands on a background desktop: the only tools it is given, bound to one desktop and program. |
 | `errors.py` | 6 | The background regression's error type. |
-| `program_view.py` | 385 | The program under test as one picture: its windows on the run's desktop, composed, driven where they show. |
 | `recorder.py` | 178 | Film one background window while a run drives it: captures paced to real time, written to a video file. |
-| `runner.py` | 426 | Run a regression on a background desktop: launch, let the agent drive while the program is filmed, check it all. |
-| `spec.py` | 324 | A background regression run described as plain data: what to launch, who drives it, what is checked. |
+| `runner.py` | 440 | Run a regression on a background desktop: launch, let the agent drive while the program is filmed, check it all. |
+| `spec.py` | 342 | A background regression run described as plain data: what to launch, who drives it, what is checked. |
 
 #### 其他多檔子套件
 
@@ -1473,7 +1525,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | `journal_browser.py` | 260 | Run History 與 Self-Healing 共用的唯讀日誌檢視：來源連結／路徑／run／step 篩選、有界快照表與明細，舊結果以 request ID 隔離。 |
 | `journal_browser_worker.py` | 88 | 背景查閱與逐筆取消；帶入 context 並在開檔前重查 deferred 擁有者，以 queued counts 回報進度。 |
 | `manual_run_controls.py` | 72 | 手動執行的 history 勾選與獨立 journal 路徑；以共用無頭 scope 包住既有 GUI 執行，不改結果與變數。 |
-| `language_wrapper/` | 9,203 | 四語系字典（英／日／簡中／繁中）+ `multi_language_wrapper` 執行期切換器與監聽註冊表。 |
+| `language_wrapper/` | 9,390 | 四語系字典（英／日／簡中／繁中）+ `multi_language_wrapper` 執行期切換器與監聽註冊表。 |
 | `selector/` | 225 | 拖曳選取螢幕區域的半透明全螢幕覆蓋層與樣板裁切工具（互動式，但都有對應的程式化 API）。 |
 
 > **分頁指令一律走 Actions 選單**：分頁本身只放輸入、表格與結果檢視，指令由視窗層選單暴露。
@@ -1488,7 +1540,7 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | screenshot | `_screenshot_tab.py` | 191 | 截圖、選區、螢幕尺寸、取像素色。 |
 | image_detect | `_image_detect_tab.py` | 180 | 樣板裁切、定位、定位全部、定位並點擊。 |
 | record | `_record_tab.py` | 201 | 錄製／停止／回放／存檔／載入。 |
-| script_builder | `script_builder/` | 7,112 | **視覺化腳本編輯器**：`command_schema.py`（5,639 行 `AC_*` 參數綱要）、`step_model.py`（步驟模型與 AC JSON 序列化）、`step_list_view.py`（含巢狀 body 的樹狀檢視）、`step_form_view.py`（綱要驅動表單）、`builder_tab.py`（含日誌候選預覽與明確匯入，保留來源）。 |
+| script_builder | `script_builder/` | 7,166 | **視覺化腳本編輯器**：`command_schema.py`（5,693 行 `AC_*` 參數綱要）、`step_model.py`（步驟模型與 AC JSON 序列化）、`step_list_view.py`（含巢狀 body 的樹狀檢視）、`step_form_view.py`（綱要驅動表單）、`builder_tab.py`（含日誌候選預覽與明確匯入，保留來源）。 |
 | flow_editor | `flow_editor/` | 540 | 節點式流程圖檢視：`layout.py`（純 Python 佈局演算法，可單測）、`scene.py`（Qt 場景繪製）、`tab.py`。 |
 | script | `_script_tab.py` | 187 | 載入／執行單檔或整個目錄、內建編輯器執行。 |
 | recording_editor | `recording_editor_tab.py` | 296 | 裁切、過濾、重新縮放錄製內容；Actions 提供背景日誌候選審閱。 |
@@ -1501,8 +1553,8 @@ GUI 是**選用 extra**（`pip install je_auto_control[gui]`，只需要 PySide6
 | live_hud | `live_hud_tab.py` | 156 | 即時 HUD：滑鼠位置、游標下像素色、log tail。 |
 | llm_planner | `llm_planner_tab.py` | 195 | 自然語言描述 → 預覽 → 執行。 |
 | computer_use | `computer_use_tab.py` | 166 | 從 GUI 啟動 Anthropic 閉環 agent。 |
-| agent_tasks | `agent_tasks_tab.py` | 633 | 受管任務輸入、狀態與 Actions menu；服務獨立於視圖生命週期。 |
-| background_desktop | `background_desktop_tab.py` | 324 | 背景桌面：模式選擇、命令列與 Chromium 勾選、視窗表、可點擊的視窗畫面與可選取的控制項清單（設定文字／觸發）、Actions 選單可從規格檔執行背景回歸並顯示結果與最後畫面；所有呼叫經 `SlowOp` 離開 GUI 執行緒。 |
+| agent_tasks | `agent_tasks_tab.py` | 660 | 受管任務輸入、狀態與 Actions menu；服務獨立於視圖生命週期。 |
+| background_desktop | `background_desktop_tab.py`、`_background_sessions.py`、`_background_batch_dialog.py` | 771 | 背景桌面：總覽列出這個行程開啟的所有桌面（縮圖輪流更新、狀態、執行中的程式數），指令作用在選取的那個；模式選擇、命令列與 Chromium 勾選、視窗表、可點擊的視窗畫面與可選取的控制項清單（設定文字／觸發）；Actions 選單可對資料檔執行或停止批次、從規格檔執行背景回歸並顯示結果與最後畫面；所有呼叫經 `SlowOp` 離開 GUI 執行緒。 |
 | scheduler | `scheduler_tab.py` | 179 | 註冊間隔式 action JSON 執行。 |
 | hotkeys | `hotkeys_tab.py` | 172 | 將全域熱鍵綁到 action 檔。 |
 | triggers | `triggers_tab.py` | 409 | 影像／視窗／像素／檔案事件監看。 |
@@ -1689,12 +1741,12 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 
 | 層／子系統 | 檔案數 | 行數 |
 | --- | ---: | ---: |
-| `gui/` | 182 | 49,155 |
-| `utils/mcp_server/` | 65 | 22,937 |
+| `gui/` | 184 | 49,870 |
+| `utils/mcp_server/` | 65 | 23,092 |
 | `utils/remote_desktop/` | 83 | 18,355 |
 | `utils/executor/` | 18 | 11,326 |
 | `utils/usb/` | 22 | 5,558 |
-| `je_auto_control/`（頂層 3 檔） | 5 | 5,292 |
+| `je_auto_control/`（頂層 3 檔） | 5 | 5,352 |
 | `utils/accessibility/` | 17 | 3,686 |
 | `wrapper/` | 25 | 6,286 |
 | `windows/` | 24 | 2,497 |
@@ -1709,8 +1761,8 @@ socket 預設綁 `127.0.0.1`；資源一律用 `with`。
 | `osx/` | 17 | 1,011 |
 | `autocontrol-lsp/` | 9 | 1,046 |
 | `utils/hotkey/` | 7 | 925 |
-| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,116 | 123,646 |
-| **總計** | **1,684** | **268,057** |
+| 其餘模組（約 286 個 `utils/` 子套件 + `android/`／`ios/`／周邊小工具） | 1,144 | 128,634 |
+| **總計** | **1,714** | **273,975** |
 
 
 `gui/agent_observation_view.py` provides the bounded read-only agent element table and DPR-1 image selection preview. `gui/agent_tasks_tab.py` owns only request editing and Actions-menu translation; business validation remains in the headless runtime.

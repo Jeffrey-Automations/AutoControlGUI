@@ -8,10 +8,13 @@ import os
 import shutil
 import struct
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from je_auto_control.utils.background_desktop import _xcookie
 from je_auto_control.utils.background_desktop._x11_names import char_keysym, role_name, xauthority_entries
 
 _LIVE = sys.platform == "linux" and shutil.which("Xvfb") is not None
@@ -42,6 +45,14 @@ def test_the_cookie_file_names_the_display_for_this_host_and_any_host():
     assert [entry[0] for entry in entries] == [256, 65535]
     assert all(entry[2] == b"7" and entry[3] == b"MIT-MAGIC-COOKIE-1" and entry[4] == b"\x01" * 16
                for entry in entries)
+
+
+def test_only_a_display_being_opened_here_gets_a_cookie_of_ours(monkeypatch):
+    monkeypatch.setitem(_xcookie._cookies, 7, b"ours")
+    look_up = _xcookie.own_cookies_first(lambda _sock, _name, _protocol, host, number: (b"found", (host, number)))
+    assert look_up(None, ":7", None, "", 7) == (b"MIT-MAGIC-COOKIE-1", b"ours")
+    assert look_up(None, ":0", None, "", 0) == (b"found", ("", 0))                    # the user's own
+    assert look_up(None, "other:7", None, "other", 7) == (b"found", ("other", 7))     # another computer's
 
 
 _TARGET = r'''
@@ -109,6 +120,78 @@ def test_a_program_on_the_sessions_own_display_is_seen_clicked_and_typed_into(tm
         server = session._server  # pylint: disable=protected-access  # reason: check the close ends it
     assert server.poll() is not None
     assert not os.path.exists(authority)
+
+
+def _typed_on_a_display_of_its_own(folder, number, together):
+    """Open a session, drive its program at the same time as the others drive theirs; what the program was sent."""
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    log = folder / f"events-{number}.log"
+    log.write_text("", encoding="utf-8")
+    with BackgroundDesktop() as session:
+        session.launch([sys.executable, str(folder / "target.py"), str(log)])
+        window = _poll(lambda: next((w for w in session.windows() if w["title"] == "ac-xvfb-test"), None))
+        assert window, session.windows()
+        together.wait(60)                                   # every session is open and has its window
+        for _ in range(5):
+            session.type_text(window["window"], "abcd"[number] * 4)
+            assert session.capture(window["window"]).image.getpixel((5, 5)) == (0xE0, 0x10, 0x20)
+        session.press_key(window["window"], "ctrl+s")
+        _poll(lambda: "ctrl+s" in log.read_text(encoding="utf-8"))
+        assert len(session.windows()) == 1                  # no other session's program
+    return log.read_text(encoding="utf-8").split()
+
+
+@pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
+def test_sessions_at_once_each_see_and_drive_their_own_program(tmp_path, monkeypatch):
+    display = pytest.importorskip("Xlib.display")
+    connect, before, during = display.Display, dict(os.environ), []
+
+    def connecting(*arguments):
+        during.append(dict(os.environ) == before)
+        return connect(*arguments)
+    monkeypatch.setattr(display, "Display", connecting)
+    (tmp_path / "target.py").write_text(_TARGET, encoding="utf-8")
+    together = threading.Barrier(4)
+    with ThreadPoolExecutor(4) as pool:
+        sent = list(pool.map(lambda number: _typed_on_a_display_of_its_own(tmp_path, number, together), range(4)))
+    assert sent == [[letter] * 20 + ["ctrl+s"] for letter in "abcd"]
+    assert during == [True] * 4 and dict(os.environ) == before      # the rest of the process sees nothing of it
+    assert not _xcookie._cookies
+
+
+_OBEDIENT = '''
+import sys, time
+from je_auto_control.utils.state_page.publisher import StatePublisher
+from je_auto_control.utils.state_page.subscriber import ControlSpec, ControlSubscriber
+control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10}}))
+state, applied, speed = StatePublisher("obedient", 1), 0, 1
+until = time.monotonic() + 60
+while time.monotonic() < until:
+    command = control.read()
+    if command is not None and command.revision != applied:
+        applied, speed = command.revision, command.fields.get("speed", speed)
+    state.publish({"applied": applied, "speed": speed})
+    time.sleep(0.02)
+'''
+
+
+@pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")
+def test_a_program_is_told_what_to_do_and_answers(tmp_path):
+    pytest.importorskip("Xlib")
+    from je_auto_control.utils.background_desktop.desktop import BackgroundDesktop
+    script = tmp_path / "obedient.py"
+    script.write_text(_OBEDIENT, encoding="utf-8")
+    with BackgroundDesktop() as session:
+        session.launch([sys.executable, str(script)])
+        session.state({"applied": 0, "speed": 1}, timeout=30)
+        told = session.control({"speed": 7})
+        assert session.state({"applied": told["revision"]}, timeout=30).fields["speed"] == 7
+        told = session.control({"speed": 70})               # outside what the program allows: heard, not done
+        assert session.state({"applied": told["revision"]}, timeout=30).fields["speed"] == 7
+        folders = [os.path.dirname(page._path)              # pylint: disable=protected-access  # reason: check the close
+                   for page in session._controls_pages._pages.values()]
+        assert folders and all(map(os.path.isdir, folders))
+    assert not any(map(os.path.exists, folders))
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs Linux with Xvfb")

@@ -31,7 +31,7 @@ ROLES: Dict[str, str] = {
 _LATIN1_PRINTABLE = (range(0x20, 0x7F), range(0xA0, 0x100))
 _UNICODE_KEYSYM = 0x01000000
 _FAMILY_LOCAL, _FAMILY_WILD = 256, 65535
-_COOKIE_NAME = b"MIT-MAGIC-COOKIE-1"
+COOKIE_NAME = b"MIT-MAGIC-COOKIE-1"
 
 
 def role_name(atspi_role: str) -> str:
@@ -59,5 +59,5 @@ def xauthority_entries(display_number: int, cookie: bytes) -> bytes:
     """An Xauthority file's bytes granting ``cookie`` for one display, by host name and for any host."""
     number = str(display_number).encode("ascii")
     host = socket.gethostname().encode("utf-8")
-    return b"".join(struct.pack(">H", family) + _field(address) + _field(number) + _field(_COOKIE_NAME)
+    return b"".join(struct.pack(">H", family) + _field(address) + _field(number) + _field(COOKIE_NAME)
                     + _field(cookie) for family, address in ((_FAMILY_LOCAL, host), (_FAMILY_WILD, b"")))

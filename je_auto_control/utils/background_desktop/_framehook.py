@@ -274,17 +274,36 @@ class InsideFrames:
         self._in_job = in_job
         self._hooks: Dict[int, FrameHook] = {}
         self._no_frames: Set[int] = set()
+        self._modified: Set[int] = set()
+        self._only_known = False
+
+    def created(self, pid: int, unmodified: bool) -> None:
+        """A program was launched, to stay as it is or not. After one that is, the hook is loaded only into
+        programs launched otherwise: any other process may be one it started."""
+        if unmodified:
+            self._only_known = True
+            self._modified.discard(pid)         # the number may have been another program's before
+        else:
+            self._modified.add(pid)
+
+    def modified(self, pid: int) -> bool:
+        """Whether a process was launched with what pictures it (which it hands on to what it starts), or the
+        hook was loaded into it later."""
+        return pid in self._modified
 
     def worth_trying(self, window: int, pid: int, picture: DesktopCapture, hidden: bool) -> bool:
         """Whether to ask the program for its frame: the picture is blank, or a hidden desktop's GPU program
         (which Windows pictures white) has not already failed to draw one."""
-        if not (available() and environment_allows()) or not self._in_job(pid) or _minimized(window):
+        if not (available() and environment_allows()) or not self._may_load(pid) or _minimized(window):
             return False                # a minimized program draws nothing to read
         if picture.client_rect[2] <= 0 or picture.client_rect[3] <= 0:
             return False                # no client area (yet) to put a frame in
         if picture.blank:
             return True
         return hidden and window not in self._no_frames and draws_on_gpu(pid)
+
+    def _may_load(self, pid: int) -> bool:
+        return self._in_job(pid) and (pid in self._modified or not self._only_known)
 
     def launching(self, pid: int, park: Optional[Tuple[int, int]] = None) -> None:
         """A program the session is launching, still suspended: make its section, and load the hook into
@@ -302,6 +321,7 @@ class InsideFrames:
             return
         if park is not None:
             hook.park_start(*park)
+        self._modified.add(pid)
         machine = _inject.machine_of(pid)
         try:
             _inject.start_process(pid, machine)   # another architecture: its kernel32 loads, it stays suspended
@@ -324,6 +344,7 @@ class InsideFrames:
     def fill(self, window: int, pid: int, picture: DesktopCapture) -> Optional[DesktopCapture]:
         """``picture`` with its client area replaced by the frame the program draws, or ``None``."""
         wait_s = FRAME_WAIT_S if picture.blank else TRIAL_WAIT_S
+        self._modified.add(pid)
         try:
             hook = self._hooks.get(pid)
             if hook is None:

@@ -202,6 +202,9 @@ python -m examples.capabilities             # 在源代码文件夹中运行
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `AUTOCONTROL_NO_FRAME_HOOK` | 未设置 | `1`：不从使用 GPU 绘图的程序内部读取画面。 |
+| `JE_AUTOCONTROL_BACKGROUND_DESKTOPS` | `16` | 这台电脑同时最多开几个后台桌面（`1`–`64`）。 |
+| `JE_AUTOCONTROL_PROGRAM_PROBES` | `~/.je_auto_control/program_probes` | `AC_background_desktop_state` 可以使用的程序探针所在的文件夹（Windows）。 |
+| `JE_AUTOCONTROL_AGENT_WORKERS` | `4` | 受管任务服务同时执行几个任务（`1`–`32`）。 |
 
 ### 多台电脑共用的设置
 

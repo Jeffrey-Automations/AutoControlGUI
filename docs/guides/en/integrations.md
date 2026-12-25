@@ -15,7 +15,7 @@ How to let an AI agent, another program or another computer use AutoControl.
 
 ## Connect an AI agent
 
-`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 836 tools for looking at the screen,
+`je_auto_control_mcp` is an [MCP](https://modelcontextprotocol.io) server with 843 tools for looking at the screen,
 finding things, clicking, typing and running flows. Claude Desktop, Claude Code, Codex and other MCP clients start it
 themselves:
 
@@ -104,6 +104,29 @@ filmed, and the run is checked against the film, the controls and pictures of an
 `"via": "api"` uses an API key instead. Once a run is good, record it and repeat it without a model.
 [The background desktop chapter](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) explains that and
 which programs can be pictured.
+
+A program you can change can say how it is, so a script waits for that and not for a picture. Call
+`publish_state({"saved": True})` in the program, then wait for it:
+
+```json
+["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}}]
+```
+
+The same program can listen too. It says with a `ControlSpec` which fields may be written and in what range, and reads
+the commands that fit with `read_control`; its memory is never touched. Each command has a `revision`, and a program that
+publishes the last one it applied has answered it:
+
+```json
+["AC_background_desktop_control", {"session": "notes-test", "fields": {"zoom": 150}}]
+```
+
+Several programs can run this way at once, each as a managed task on a hidden desktop of its own:
+see [Programs on hidden desktops](../../AGENT_TASKS.md#programs-on-hidden-desktops-background_desktop).
+If the program publishes its state, a task can run named steps and is done when the program says so:
+see [Steps](../../AGENT_TASKS.md#steps-in-a-program-that-publishes-its-state).
+
+A program you cannot change can still be read on Windows, if you know where it keeps a value: describe the place in a
+[program probe](../../source/Eng/doc/background_desktop/background_desktop_doc.rst) and give its name as `probe`.
 
 ## Control AutoControl from another program
 

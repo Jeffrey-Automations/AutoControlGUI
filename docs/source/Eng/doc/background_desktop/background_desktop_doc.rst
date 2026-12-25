@@ -43,8 +43,15 @@ desktop, where its pictures exist, and its windows are kept out of the way:
   empty window region while it moves: it is never drawn on a screen. A
   window-event hook moves any of its windows that is created on, or moves onto,
   a screen, and a sweep five times a second catches one no event announced.
+  The window is listed once it has its real size and place. A virtual
+  environment's ``python.exe`` is a launcher that does not pass on how its
+  child is to start, so the base interpreter is started in its place and told
+  the environment, as ``multiprocessing`` does.
 * If one of its windows takes the foreground, the foreground is handed straight
-  back to the window the user had, and checked again for two seconds.
+  back to the window the user had, and checked again for two seconds. Several
+  off-screen sessions, of one process or of several, tell each other's programs
+  from the user's: two programs that asked for the foreground eight times a
+  second, one per session, held it for at most 45 ms.
 * Its windows are taken off the taskbar.
 * While the session is open, the display is kept from turning off. Windows
   composes nothing while the display is off, and GPU-drawn windows then
@@ -413,7 +420,9 @@ desktop of its own, and the user's desktop is never touched:
    steps meet a ``trajectory`` rubric (see ``evaluate_trajectory``); the last
    picture, or the picture after every step, matches its golden in the
    baseline folder; and, when ``program_exits`` is given, the program has
-   exited by the end (``true``) or still runs (``false``);
+   exited by the end (``true``) or still runs (``false``); and, when ``state``
+   is given (``{"saved": true}``), the state the program publishes holds those
+   values (see "Reading a program's own state"), waited for up to ten seconds;
 5. the run's folder gets ``steps.mp4`` (each step's picture with its caption,
    green or red by its outcome), ``trajectory.jsonl``, ``step-NN.png``,
    ``final.png``, a ``diff-*.png`` for each picture that differs, and
@@ -577,7 +586,7 @@ From Python
 
     with ac.BackgroundDesktop(mode="offscreen") as desk:
         desk.launch(["my_qt_app.exe"])
-        window = desk.windows()[0]["window"]          # wait until it appears
+        window = desk.wait_window("My App")["window"]["window"]
         picture = desk.capture(window)                 # picture.image is a Pillow image
         controls = desk.controls(window)
         field = next(c for c in controls if c["role"] == "edit")
@@ -587,9 +596,9 @@ From Python
 
 The session functions keep a desktop open between calls, named by its
 ``session``: ``open_background_desktop(name=None, mode="hidden")``,
-``background_launch``, ``background_windows``, ``background_capture``,
+``background_launch``, ``background_wait``, ``background_state``, ``background_windows``, ``background_capture``,
 ``background_click``, ``background_type``, ``background_press_key``,
-``background_set_text``, ``background_invoke``, ``background_controls``,
+``background_paste``, ``background_copy``, ``background_set_text``, ``background_invoke``, ``background_controls``,
 ``list_background_desktops`` and ``close_background_desktop``. A desktop still
 open when the interpreter ends is closed then.
 
@@ -597,6 +606,287 @@ A ``window`` argument is a handle from the window list, text its title
 contains, or omitted for the frontmost titled window. Only a window of that
 session (its desktop, or off-screen its programs) is ever chosen, so no input
 reaches the user's own windows.
+
+Waiting for a window
+--------------------
+
+How long a program takes to show its window depends on what else the machine is
+doing, so wait for the window rather than for some seconds. ``background_wait``
+(``AC_background_desktop_wait``, ``BackgroundDesktop.wait_window``) looks every
+``poll`` seconds until:
+
+* a window shows and its program answers messages, so what is sent next is
+  handled (``window`` is a handle, text its title contains, or omitted for any);
+* with ``gone``, no such window shows any more;
+* with ``control_text``, a control of the window has that text in its name or
+  value, or with ``gone`` none has.
+
+It returns ``waited``, ``window`` and ``control``. After ``timeout`` seconds (10
+unless given) it raises ``BackgroundDesktopTimeout``, which says what was
+showing and whether the launched programs still run or how they ended.
+
+Reading a program's own state
+-----------------------------
+
+A picture and the controls say what a program shows. A program you can change can also say how it is, in a few named
+fields, and that is the surest thing to wait for:
+
+.. code-block:: python
+
+    from je_auto_control import publish_state
+
+    publish_state({"screen": "editor", "saved": True}, schema="my-editor", version=1)
+
+Every program launched on a background desktop finds a small shared page in its environment, and this call writes to
+it. Started any other way there is no page: the call does nothing and returns ``False``, so it can stay in the program.
+A program without AutoControl copies one file: ``je_auto_control/utils/state_page/publisher.py`` for Python (standard
+library only), or ``ac_state_page.h`` beside it for C and C++:
+
+.. code-block:: c
+
+    static ac_state_page page;
+    ac_state_open(&page, "my-game", 1);
+    ac_state_publish(&page, "{\"screen\":\"map\",\"saved\":false}");
+
+``background_state`` (``AC_background_desktop_state``, ``BackgroundDesktop.state``) returns ``schema``, ``version``,
+``revision``, ``program`` (the process that wrote it) and ``fields``. With ``expect`` it waits until those fields hold
+exactly those values, type included, and raises ``BackgroundDesktopTimeout`` after ``timeout`` seconds:
+
+.. code-block:: json
+
+    ["AC_background_desktop_state", {"session": "notes-test", "expect": {"saved": true}, "timeout": 20}]
+
+* A state is always one whole state: a sequence number and a checksum show the reader one that is still being written,
+  and it looks again. ``revision`` grows by one with every change, so two equal revisions are the same state.
+* A state counts only while the process that wrote it runs. After that, reading raises ``StatePageError``.
+* Name the program with ``program`` (the ``pid`` its launch returned) when several on one desktop publish.
+* At most 64 fields, each text, a whole number, true, false or null, within 64 KiB together. Publish no passwords or
+  tokens: any program of the same user can read the page.
+* The page is a file in a temporary folder only that user can open. Closing the session deletes it.
+
+Writing a program's commands
+----------------------------
+
+A program that reads a *control page* can be driven without the keyboard, by consent. The state page is the
+program speaking; the control page is the program listening. The program opens the page, says which fields may
+be written and in what range, and reads only the ones that fit — the host never changes the program's memory,
+it writes to a page the program chose to read:
+
+.. code-block:: python
+
+    from je_auto_control import ControlSubscriber, ControlSpec
+
+    control = ControlSubscriber(ControlSpec({"speed": {"type": "int", "min": 0, "max": 10},
+                                             "mode": {"type": "text", "choices": ["slow", "fast"]},
+                                             "paused": {"type": "bool"}}))
+    command = control.read()            # None until the host writes, then the latest whole command
+    if command is not None and command.revision != applied:
+        apply(command.fields)           # only fields the spec allows are here; the program has the last word
+        applied = command.revision
+    publish_state({"applied": applied, "speed": speed})     # the answer, on the state page
+
+Started any other way there is no page and ``read`` returns ``None`` for ever, so the loop can stay in the
+program. A program without AutoControl copies one file: ``je_auto_control/utils/state_page/subscriber.py`` for
+Python (standard library only), or ``ac_control_page.h`` beside it for C and C++:
+
+.. code-block:: c
+
+    static ac_control_page control;
+    static char text[AC_CONTROL_TEXT];
+    ac_control_command command;
+    int64_t speed;
+    ac_control_open(&control);
+    if (ac_control_read(&control, &command, text, sizeof text) && command.revision != applied) {
+        if (ac_control_int(text, "speed", 0, 10, &speed))   /* 0 for a value outside 0 to 10 */
+            set_speed(speed);
+        applied = command.revision;
+    }
+
+``background_control`` (``AC_background_desktop_control``, ``BackgroundDesktop.control``) writes a command as one
+delivery and returns its ``revision``. A program that publishes the last revision it applied has answered that very
+command, so the two pages together are a conversation:
+
+.. code-block:: python
+
+    told = ac.background_control("game-test", {"speed": 7, "paused": False})
+    state = ac.background_state("game-test", expect={"applied": told["revision"]}, timeout=20)
+    assert state["fields"]["speed"] == 7
+
+.. code-block:: json
+
+    ["AC_background_desktop_control", {"session": "game-test", "fields": {"speed": 7, "paused": false}}]
+
+A managed task can do the same in one step: see ``write`` in ``docs/AGENT_TASKS.md``.
+
+* The host sends the named values in force together; the program keeps only the fields it declared writable,
+  within the ranges it declared, and drops the rest (``command.rejected`` says why each was dropped).
+* A bound the spec could not hold a value to (``max`` on text, a ``min`` that is no whole number) raises
+  ``ValueError`` when the program makes its ``ControlSpec``.
+* Every write is a new delivery: ``revision`` grows whether or not the fields changed, so the program can
+  tell a fresh command from one it has already applied.
+* Name the program with ``program`` (the ``pid`` its launch returned) when several run on one desktop; give
+  ``schema`` and ``version`` to name the contract the program checks.
+* At most 64 fields, each text, a whole number, true, false or null, within 64 KiB together. The page is a
+  file in a temporary folder only that user can open, deleted when the session closes.
+* A program that never reads its page is unaffected; this writes a shared page, never the program's memory.
+
+Reading a program that says nothing
+-----------------------------------
+
+A program you cannot change publishes no state. When you know where it keeps a value, from its map file or its debug
+symbols for example, a *program probe* can read it on Windows. A probe is a JSON file that says for exactly one build of
+one program where a few named fields are:
+
+.. code-block:: json
+
+    {
+      "program_probe": 1,
+      "version": 1,
+      "executable": {
+        "name": "editor.exe",
+        "sha256": "5f0c6a1e9b7d4c3288e1f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6"
+      },
+      "fields": {
+        "document": {"offset": "0x3000", "type": "u32"},
+        "title": {"offset": "0x3008", "pointers": [16, 8], "type": "utf8", "size": 64}
+      }
+    }
+
+``offset`` counts from the start of the program's executable in memory. With ``pointers`` a pointer is read there, the
+first number is added to it, and so on; the last sum is where the value is. The types are ``bool``, ``i8`` to ``i64``,
+``u8`` to ``u64``, ``utf8`` and ``utf16``; a text also has a ``size`` in bytes and ends at its first zero. A pointer that
+is zero makes the field ``null``. ``certutil -hashfile editor.exe SHA256`` prints the hash.
+
+Save it as ``editor.json`` in ``~/.je_auto_control/program_probes`` (``JE_AUTOCONTROL_PROGRAM_PROBES`` names another
+folder), launch the program with ``unmodified`` and give the probe's name to the command that reads a state:
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["editor.exe"], "unmodified": true}],
+      ["AC_background_desktop_state", {"session": "notes-test", "probe": "editor", "expect": {"document": 7}}]
+    ]
+
+In Python, ``background_state(session, probe="editor")`` does the same, and ``load_program_probe(path)`` reads a probe from
+anywhere.
+
+* **Only programs this session launched are read**, and only when their executable has the probe's name and SHA-256.
+  After an update the program is refused until the probe is made for the new build. The program that is read may be one
+  the launched program started; name one with ``program`` when several fit.
+* **Nothing is written, and nothing is searched for.** Commands choose a probe by its file name only, never by a path or
+  an address, so who may add files to the folder decides what can be read. Do not describe passwords or tokens.
+* ``unmodified`` launches the program without the libraries that take pictures from inside it. A program launched
+  otherwise, or started by one that was, is refused. A window drawn with the GPU then has no picture on a hidden desktop.
+* **The fields can be from different moments**: the program goes on while they are read, so one can be new and the next
+  still old. Put every field you go on to use into ``expect``, not only the last one to change. ``revision`` is ``null``
+  for the same reason, and a managed task never takes the fields as proof that it is done. ``publish_state`` has neither
+  problem.
+* At most 32 fields, eight pointers each, 1024 bytes for a text. A ``u64`` is read up to 2\ :sup:`63` - 1. Values in the
+  program's DLLs and floating-point numbers cannot be described.
+
+Pasting and copying
+-------------------
+
+Windows has one clipboard for all desktops, so a program that copies on a hidden desktop replaces what you copied.
+Text rarely needs it: ``background_set_text`` and ``background_type`` use no clipboard. For a program that only takes
+a paste, or whose text can only be copied, two calls borrow the clipboard and give yours back:
+
+.. code-block:: json
+
+    [
+      ["AC_background_desktop_paste", {"session": "notes-test", "text": "line one\nline two"}],
+      ["AC_background_desktop_copy", {"session": "notes-test"}]
+    ]
+
+``background_paste`` (``AC_background_desktop_paste``, ``BackgroundDesktop.paste_text``) presses ``ctrl+v``, or the
+``key`` it is given. ``background_copy`` (``AC_background_desktop_copy``, ``BackgroundDesktop.copy_text``) presses
+``ctrl+c`` and returns the ``text`` the program copied.
+
+* One session on the computer has its turn at a time; the others wait. A turn takes about a third of a second, or a
+  second longer with a program that does not say it is the one reading (``read_by`` is then ``unknown``).
+* Your copy comes back when the program has read the text, not after a guessed delay. If you paste during a turn you
+  get the text meant for the program.
+* What you copy during a turn stays on the clipboard, and the result says ``newer copy kept``.
+* Text, HTML, pictures, copied files and other formats that are plain data come back, up to 256 MB. Where something
+  could not be put back (a program's private handles, files offered without a path), the call raises
+  ``BackgroundDesktopClipboard`` before touching anything. ``not_restored`` names formats their program did not hand
+  over. Cells you *cut* in Excel become a copy, since only Excel knows they were cut.
+* A program that pastes or copies nothing within ``timeout`` seconds (5 unless given) raises
+  ``BackgroundDesktopTimeout``.
+* ``ctrl+c`` sent as a key, or a program that copies by itself, still replaces your copy. The result of the action then
+  says ``clipboard_replaced``.
+* On Linux each session has a clipboard of its own, and these calls need ``xclip`` or ``xsel``.
+
+Several desktops at once
+------------------------
+
+Each session has its own desktop, its own thread and its own programs, so an
+action file can drive several at once: give each ``AC_parallel`` branch a
+session. Up to eight are open at a time in one process, and up to sixteen on the
+computer (``JE_AUTOCONTROL_BACKGROUND_DESKTOPS`` changes that).
+
+What one session does never holds up another: opening one leaves calls on the
+others free, and a program that stops answering costs only its own session. A
+call waits at most 30 seconds and then raises ``BackgroundDesktopTimeout`` (a
+``BackgroundDesktopError`` and a ``TimeoutError``). It then does nothing more,
+even if the program answers later, and until it returns every other call on that
+session is refused at once. Closing the session ends the program and works in
+that state too. Stopping a run ends its wait for a call within a tenth of a
+second or so.
+
+Capturing is bounded by the machine, not by the number of sessions: measured
+with one 1000x700 window each, one session gave about 51 pictures a second and
+eight about 92 in total.
+
+``background_glance(session)`` says how one session is without waiting behind
+its other calls: ``status`` is ``ready``, ``busy`` or ``stuck`` (a program there
+does not answer), and for a ready one it adds the front window's title and a
+small picture of it.
+
+A batch over a data file
+------------------------
+
+``run_background_batch`` runs one action list for every row of a data list, each
+row on a hidden desktop of its own, a few at a time:
+
+.. code-block:: python
+
+    from je_auto_control import run_background_batch
+
+    fill_form = [
+        ["AC_background_desktop_launch", {"session": "${session}", "argv": ["editor.exe"]}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "Editor"}],
+        ["AC_background_desktop_type", {"session": "${session}", "text": "${row.name}"}],
+        ["AC_background_desktop_key", {"session": "${session}", "key": "ctrl+s"}],
+        ["AC_background_desktop_wait", {"session": "${session}", "window": "saved"}],
+    ]
+    report = run_background_batch(fill_form, "people.csv", max_parallel=4, record_path="people.jsonl")
+    for entry in report.failures:
+        print(entry.row, entry.error)
+
+The actions read the row as ``${row.column}`` and ``${row_number}`` (counted from
+0) and name the row's desktop as ``${session}``. Both the actions and the rows
+may be given as a list or as a file: an action file, and a ``.csv``, ``.json`` or
+``.xlsx`` file; any data source of ``load_rows`` works too. Every row starts from
+the variables the caller had and keeps what it sets to itself. Its desktop is
+closed after it, with every program launched there. When as many desktops as may
+be open are taken, a row waits for a place, ten minutes at most.
+
+A row that fails stops no other; the report says which failed and why. Test in
+the actions what must be true (wait for a window, for the program's state), since
+a row passes when all its actions ran without an error.
+
+``record_path`` names a new file that keeps, line by line, when each row started
+and how it ended. Run the same rows again with ``only_failed=True`` and that file
+to leave out the rows that passed. The others are run: those that failed, those
+the batch never came to, and those that were running when it was stopped. What
+such a row had done by then is not known, so make the actions safe to repeat, or
+look first. The file holds no data of the rows, but an error's text may quote
+some. It is refused for rows that changed meanwhile.
+
+Measured with a small form that saves a name to a file: a hundred rows, four at a
+time, took 37 seconds. Three were made to fail, were listed with their reasons,
+and were the only ones the second run touched.
 
 Action files
 ------------
@@ -606,24 +896,39 @@ Action files
     [
       ["AC_background_desktop_open", {"name": "notes-test", "mode": "offscreen"}],
       ["AC_background_desktop_launch", {"session": "notes-test", "argv": ["notepad.exe"]}],
+      ["AC_background_desktop_wait", {"session": "notes-test", "window": "Notepad"}],
       ["AC_background_desktop_type", {"session": "notes-test", "text": "typed unseen"}],
       ["AC_background_desktop_capture", {"session": "notes-test", "file_path": "notes.png"}],
       ["AC_background_desktop_close", {"session": "notes-test"}]
     ]
 
 The commands are ``AC_background_desktop_open``, ``_close``, ``_list``,
-``_launch``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``,
-``_set_text``, ``_invoke`` and ``_controls``, and ``AC_background_regression``
+``_launch``, ``_wait``, ``_state``, ``_windows``, ``_capture``, ``_click``, ``_type``, ``_key``, ``_paste``,
+``_copy``, ``_set_text``, ``_invoke``, ``_controls``, ``_glance`` and ``_batch``, and ``AC_background_regression``
 runs a whole regression (see above). The Script Builder lists them under
 **Background Desktop**.
+
+Managed tasks
+-------------
+
+A managed agent task can have a hidden desktop of its own: its target profile
+(``"kind": "background_desktop"``) names the program, and the task gets the
+window commands above for that program alone. Tasks on different profiles run
+side by side, each in a process of its own, so a program that hangs stops
+nobody else. ``docs/AGENT_TASKS.md`` section 7 has the profile and its limits.
+
+If the program publishes its state, the profile can name steps instead: what
+state each needs, what it sends and what state it leads to. A task gives a
+step's name; nothing is sent once the state has changed, and the state the
+program publishes afterwards proves that the task is done.
 
 MCP
 ---
 
-The same twelve operations are MCP tools named ``ac_background_desktop_*``.
+The same eighteen operations are MCP tools named ``ac_background_desktop_*``.
 ``ac_background_desktop_capture`` returns the picture as an image block and its
 facts as text, with a hint when the picture is blank. Launching, clicking,
-typing, pressing keys, setting text, invoking and closing are marked
+typing, pressing keys, pasting, copying, setting text, invoking, closing and running a batch are marked
 destructive, so a client that confirms such calls asks first.
 ``ac_background_regression`` runs a whole regression and returns its report and
 the run's last picture; it is marked destructive too.
@@ -631,12 +936,25 @@ the run's last picture; it is marked destructive too.
 GUI
 ---
 
-The **Background Desktop** tab (Automation Engines) holds one desktop, opened
-in the mode chosen in the tab. Its Actions menu opens and closes it, launches
+The **Background Desktop** tab (Automation Engines) shows every open desktop of
+this process with a small picture, whether it is ready, working or not answering,
+and how many programs run there, those of scripts and batches included. The
+pictures are taken in turn, about four a second in all, and only while the tab is
+on show; with eight desktops open, one of them hanging, the window stayed as
+quick as with none. Managed tasks keep their desktops in processes of their own,
+so those are not listed.
+
+The commands act on the desktop chosen there. The Actions menu opens another in
+the mode chosen in the tab, closes the chosen one, launches
 the command line typed in the tab (with the Chromium switches when that box is
-checked), refreshes the window list, captures the selected window, reads its
-controls, types the text or presses the key typed in the tab, and sets the text
+checked) and waits for its first window, refreshes the window list, captures the selected window, reads its
+controls or the state its program publishes (or the fields the probe named in the tab finds, for a program launched
+with *Load nothing into the program* checked), types or pastes the text or presses the key typed in the tab,
+puts what the program copies into the tab's text field, and sets the text
 of, or invokes, the control selected in the list. Clicking the picture clicks
 the window at that spot. **Run a regression from a spec file** runs one on a
 desktop of its own, then shows its verdict, the folder with the film and the
-report, and its last picture. Closing the tab closes its desktop.
+report, and its last picture. **Run a batch over a data file** asks for the action
+file, the data file, how many desktops at once and the record, and runs it while
+the tab stays in use; **Stop the batch** ends it. Closing the tab stops its batch
+and closes the desktops opened there.

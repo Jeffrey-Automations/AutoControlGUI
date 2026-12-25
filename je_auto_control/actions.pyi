@@ -726,6 +726,16 @@ def AC_audit_log_verify() -> Dict[str, Any]:
 def AC_auto_threshold(template: str, region: Any = ..., method: str = ...) -> Dict[str, Any]:
     """Adapter: the accept threshold a frame suggests for a template (+ separability)."""
 
+def AC_background_desktop_batch(
+    actions: Any,
+    rows: Any,
+    max_parallel: Any = ...,
+    mode: str = ...,
+    record_path: str | None = ...,
+    only_failed: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_batch``: run ``actions`` for every row, each on a desktop of its own."""
+
 def AC_background_desktop_capture(
     session: str,
     window: Any = ...,
@@ -747,6 +757,15 @@ def AC_background_desktop_click(
 def AC_background_desktop_close(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_close``: close it, killing what was launched there."""
 
+def AC_background_desktop_control(
+    session: str,
+    fields: Any,
+    program: Any = ...,
+    schema: Any = ...,
+    version: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_control``: write a command to a program launched there that reads its control"""
+
 def AC_background_desktop_controls(
     session: str,
     window: Any = ...,
@@ -754,6 +773,12 @@ def AC_background_desktop_controls(
     max_nodes: Any = ...,
 ) -> Dict[str, Any]:
     """``AC_background_desktop_controls``: a window's controls through UI Automation."""
+
+def AC_background_desktop_copy(session: str, window: Any = ..., key: str = ..., timeout: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_copy``: the text a window's program copies; the user keeps their clipboard."""
+
+def AC_background_desktop_glance(session: str, width: Any = ...) -> Dict[str, Any]:
+    """``AC_background_desktop_glance``: what a desktop is doing, with a small picture; never waits its turn."""
 
 def AC_background_desktop_invoke(session: str, x: Any, y: Any, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_invoke``: press, flip or choose the control at (x, y) through UI Automation."""
@@ -767,8 +792,9 @@ def AC_background_desktop_launch(
     working_directory: str | None = ...,
     chromium: Any = ...,
     electron: Any = ...,
+    unmodified: Any = ...,
 ) -> Dict[str, Any]:
-    """``AC_background_desktop_launch``: start a program there (argv list, no shell)."""
+    """``AC_background_desktop_launch``: start a program there (argv list, no shell); ``unmodified`` loads no"""
 
 def AC_background_desktop_list() -> Dict[str, Any]:
     """``AC_background_desktop_list``: the open background desktops."""
@@ -776,11 +802,40 @@ def AC_background_desktop_list() -> Dict[str, Any]:
 def AC_background_desktop_open(name: str | None = ..., mode: str = ..., wake_display: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_open``: open a background desktop (``hidden`` or ``offscreen``); returns its"""
 
+def AC_background_desktop_paste(
+    session: str,
+    text: str,
+    window: Any = ...,
+    key: str = ...,
+    timeout: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_paste``: paste text into a window's focused control; the user keeps their clipboard."""
+
 def AC_background_desktop_set_text(session: str, x: Any, y: Any, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_set_text``: set a control's text at (x, y) through UI Automation."""
 
+def AC_background_desktop_state(
+    session: str,
+    expect: Any = ...,
+    timeout: Any = ...,
+    poll: Any = ...,
+    program: Any = ...,
+    probe: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_state``: the state a program launched there publishes about itself; ``expect``"""
+
 def AC_background_desktop_type(session: str, text: str, window: Any = ...) -> Dict[str, Any]:
     """``AC_background_desktop_type``: type text into a window's focused control."""
+
+def AC_background_desktop_wait(
+    session: str,
+    window: Any = ...,
+    gone: Any = ...,
+    control_text: str | None = ...,
+    timeout: Any = ...,
+    poll: Any = ...,
+) -> Dict[str, Any]:
+    """``AC_background_desktop_wait``: wait until a window shows (``gone``: no longer shows), or one of its"""
 
 def AC_background_desktop_windows(session: str) -> Dict[str, Any]:
     """``AC_background_desktop_windows``: its visible windows, front to back."""

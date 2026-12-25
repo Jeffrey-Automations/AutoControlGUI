@@ -124,7 +124,7 @@ def test_m5_batch_form_and_transfer_end_to_end_without_desktop_interference(tmp_
     assert transfer_outcome.verified is True
     assert transfer_outcome.observation is not None
     assert dict(transfer_outcome.observation.fields) == {"code": "abc", "status": "READY"}
-    assert transfer_outcome.noninterference.status == "passed"
+    assert transfer_outcome.noninterference.status == "undisturbed"
     assert verify_rooted_documents(tmp_path, ("src.json", "dst.json")) == ["src.json", "dst.json"]
 
 
@@ -169,7 +169,9 @@ def test_m5_fault_cancel_during_commit_and_lost_reply_idempotent_recovery(tmp_pa
     assert outcome.verified is True
 
 
-def test_m5_fault_desktop_disturbance_fails_verification(tmp_path):
+@pytest.mark.parametrize("ours, verified, reason", [((777,), False, "desktop_interference"), ((), True, "verified")])
+def test_m5_only_a_disturbance_of_ours_fails_verification(tmp_path, monkeypatch, ours, verified, reason):
+    monkeypatch.setattr(BackgroundDocumentAdapter, "owned_pids", lambda _self: ours)
     doc_path = tmp_path / "disturbed.json"
     doc_path.write_text(json.dumps({"_revision": 0, "status": "ready"}), encoding="utf-8")
     samples = iter([
@@ -178,7 +180,7 @@ def test_m5_fault_desktop_disturbance_fails_verification(tmp_path):
         DesktopSample(10, 500, 100, 200, 1),  # perform before
         DesktopSample(10, 500, 100, 200, 1),  # perform after
         DesktopSample(10, 500, 100, 200, 1),  # verify observe before
-        DesktopSample(99, 777, 100, 200, 2),  # verify observe after -> disturbed!
+        DesktopSample(99, 777, 100, 200, 2),  # verify observe after: another program came to the front
     ])
     session = BackgroundOperationSession(monitor=DesktopNoninterferenceMonitor(probe=lambda: next(samples)))
     session.register(BackgroundDocumentAdapter("disturbed", tmp_path, "disturbed.json"))
@@ -189,4 +191,4 @@ def test_m5_fault_desktop_disturbance_fails_verification(tmp_path):
         expected=obs.ref,
     )
     outcome = session.verify(receipt, CompletionQuery("disturbed", {"status": "done"}, min_revision=1))
-    assert outcome.verified is False and outcome.reason == "desktop_interference"
+    assert (outcome.verified, outcome.reason) == (verified, reason)

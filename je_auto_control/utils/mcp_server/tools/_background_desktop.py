@@ -14,6 +14,10 @@ _WINDOW = {"type": ["integer", "string"],
                           "or omitted for the frontmost titled window."}
 
 
+_CLIPBOARD_TIMEOUT = {"type": "number", "minimum": 0, "maximum": 60,
+                      "description": "Seconds the program has to do it; 5 unless given."}
+
+
 def _commands() -> Any:
     from je_auto_control.utils.background_desktop import commands
     return commands
@@ -34,15 +38,47 @@ def list_desktops() -> Dict[str, Any]:
     return _commands().ac_list()
 
 
+def glance(session: str, width: int = 240) -> List[MCPContent]:
+    """What a desktop is doing, as text, with a small picture of its front window when it could be looked at."""
+    result = _commands().ac_glance(session, width)
+    image = result.pop("png_base64")
+    facts = MCPContent.text_block(", ".join(f"{key}={value}" for key, value in result.items()))
+    return [facts] if image is None else [MCPContent.image_block(image), facts]
+
+
+def batch(actions: Any, rows: Any, max_parallel: int = 4, mode: str = "hidden",
+          record_path: Any = None, only_failed: bool = False) -> Dict[str, Any]:
+    """Run an action list for every row of a data list, each on a desktop of its own."""
+    return _commands().ac_batch(actions, rows, max_parallel, mode, record_path, only_failed)
+
+
 def launch(session: str, argv: List[str], working_directory: Any = None, chromium: bool = False,
-           electron: bool = False) -> Dict[str, Any]:
+           electron: bool = False, unmodified: bool = False) -> Dict[str, Any]:
     """Start a program on a background desktop."""
-    return _commands().ac_launch(session, argv, working_directory, chromium, electron)
+    return _commands().ac_launch(session, argv, working_directory, chromium, electron, unmodified)
 
 
 def windows(session: str) -> Dict[str, Any]:
     """The visible windows of a background desktop."""
     return _commands().ac_windows(session)
+
+
+def wait(session: str, window: Any = None, gone: bool = False, control_text: Any = None,
+         timeout: float = 10.0) -> Dict[str, Any]:
+    """Wait for a window, or for text in one of its controls."""
+    return _commands().ac_wait(session, window, gone, control_text, timeout)
+
+
+def state(session: str, expect: Any = None, timeout: float = 10.0, program: Any = None,
+          probe: Any = None) -> Dict[str, Any]:
+    """The state a launched program publishes about itself, or a probe finds in it."""
+    return _commands().ac_state(session, expect, timeout, 0.1, program, probe)
+
+
+def control(session: str, fields: Any, program: Any = None, schema: str = "control",
+            version: int = 1) -> Dict[str, Any]:
+    """Write a command to a launched program that reads its control page."""
+    return _commands().ac_control(session, fields, program, schema, version)
 
 
 def capture(session: str, window: Any = None) -> List[MCPContent]:
@@ -92,6 +128,16 @@ def press_key(session: str, key: str, window: Any = None) -> Dict[str, Any]:
     return _commands().ac_key(session, key, window)
 
 
+def paste(session: str, text: str, window: Any = None, key: str = "ctrl+v", timeout: float = 5.0) -> Dict[str, Any]:
+    """Paste text into a background desktop's window; the user's own clipboard is given back."""
+    return _commands().ac_paste(session, text, window, key, timeout)
+
+
+def copy(session: str, window: Any = None, key: str = "ctrl+c", timeout: float = 5.0) -> Dict[str, Any]:
+    """The text a background desktop's window copies; the user's own clipboard is given back."""
+    return _commands().ac_copy(session, window, key, timeout)
+
+
 def set_text(session: str, x: int, y: int, text: str, window: Any = None) -> Dict[str, Any]:
     """Set a control's text through UI Automation."""
     return _commands().ac_set_text(session, x, y, text, window)
@@ -129,14 +175,14 @@ _REGRESSION_DESCRIPTION = (
     "and menus composed into one picture, input going to the window shown at a point; a program that closes "
     "leaves the run going), then check the run: the agent said the goal was met (a model's stop must carry "
     "success: true), the film plays back and is not blank, the controls hold the expected text, the steps "
-    "meet a rubric, the pictures match a baseline folder, and, with program_exits, the program has exited "
-    "(true) or still runs (false). Writes steps.mp4 (each step captioned), "
-    "trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, closes the desktop, and "
-    "returns the report and the last picture. spec is the JSON object (name, mode, launch {argv}, window, "
-    "agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, model, max_steps, "
-    "executable, timeout_s} or replay, record {fps, "
+    "meet a rubric, the pictures match a baseline folder, with program_exits the program has exited (true) or "
+    "still runs (false), and with state the state the program publishes holds those values. Writes steps.mp4 "
+    "(each step captioned), trajectory.jsonl, report.json and step-NN.png / final.png into the run's folder, "
+    "closes the desktop, and returns the report and the last picture. spec is the JSON object (name, mode, "
+    "launch {argv}, window, agent {goal, backend: scripted|anthropic|openai|google, via: cli|api, decisions, "
+    "model, max_steps, executable, timeout_s} or replay, record {fps, "
     "min_frames, max_blank_ratio, min_motion}, checks {controls_contain, trajectory, baseline, compare: "
-    "final|steps, tolerance_pct, masks, program_exits}) or the path of a JSON file holding one. "
+    "final|steps, tolerance_pct, masks, program_exits, state}) or the path of a JSON file holding one. "
     "update_baseline=true records this run as the baseline instead of comparing with it.")
 
 
@@ -172,16 +218,49 @@ def background_desktop_tools() -> List[MCPTool]:
             input_schema=schema({}), handler=list_desktops, annotations=READ_ONLY,
         ),
         MCPTool(
+            name="ac_background_desktop_glance",
+            description=("A cheap look at a background desktop: whether it is ready, busy with a call or stuck (a "
+                         "program there does not answer), how many programs run and windows show, the front "
+                         "window's title, and a small picture of it (width: 16 to 1280 pixels, 240 by default). "
+                         "It never waits behind another call; a desktop that is not ready is reported without a "
+                         "picture. ac_background_desktop_capture gives the picture at full size."),
+            input_schema=schema({"session": _SESSION, "width": {"type": "integer", "minimum": 16, "maximum": 1280}},
+                                required=["session"]),
+            handler=glance, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_batch",
+            description=("Run one AC_* action list for every row of a data list, each row on a background desktop of "
+                         "its own, max_parallel at a time (1 to 8). The actions read ${row.column} and "
+                         "${row_number}, and pass ${session} to the AC_background_desktop_* commands; a row's "
+                         "desktop is closed after it with everything launched there. rows is a list of objects, a "
+                         "data source ({kind: csv|json|sqlite|excel|inline, ...}) or the path of a .csv, .json or "
+                         ".xlsx file. Returns {total, passed, failed, results: [{row, passed, seconds, error}]}; "
+                         "one failing row stops no other. record_path names a new file that keeps the outcomes; "
+                         "only_failed=true with that file runs again only the rows that have not passed."),
+            input_schema=schema({"actions": {"type": ["array", "string"],
+                                             "description": "An action list, or the path of an action file."},
+                                 "rows": {"type": ["array", "object", "string"],
+                                          "description": "A list of objects, a data source, or a file's path."},
+                                 "max_parallel": {"type": "integer", "minimum": 1, "maximum": 8},
+                                 "mode": {"type": "string", "enum": ["hidden", "offscreen"]},
+                                 "record_path": {"type": "string", "format": "path"},
+                                 "only_failed": {"type": "boolean"}}, required=["actions", "rows"]),
+            handler=batch, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
             name="ac_background_desktop_launch",
             description=("Start a program on a background desktop from an argv list (no shell); its windows "
                          "open there. Returns {pid}. chromium=true for Chrome, Edge or another Chromium "
                          "browser: it is then driven through DevTools, never takes the focus, and shows its "
                          "pages on a hidden desktop too (no offscreen mode needed). electron=true for an app "
                          "built on Electron (VS Code, Discord ...): driven through DevTools the same way; use "
-                         "the hidden mode for it."),
+                         "the hidden mode for it. unmodified=true loads no library into the program: needed to "
+                         "read it with a probe, but what it draws with the GPU then has no picture when hidden."),
             input_schema=schema({"session": _SESSION, "argv": {"type": "array", "items": {"type": "string"}},
                                  "working_directory": {"type": "string", "format": "path"},
-                                 "chromium": {"type": "boolean"}, "electron": {"type": "boolean"}},
+                                 "chromium": {"type": "boolean"}, "electron": {"type": "boolean"},
+                                 "unmodified": {"type": "boolean"}},
                                 required=["session", "argv"]),
             handler=launch, annotations=DESTRUCTIVE,
         ),
@@ -191,6 +270,58 @@ def background_desktop_tools() -> List[MCPTool]:
                          "title, class, pid and rect."),
             input_schema=schema({"session": _SESSION}, required=["session"]),
             handler=windows, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_wait",
+            description=("Wait until a window of a background desktop shows and its program answers, instead of "
+                         "guessing how long it takes: use it after launching, and after anything that opens or "
+                         "closes a window. gone=true waits until it no longer shows; control_text waits for a "
+                         "control of the window whose name or value contains that text (with gone=true, until "
+                         "none does). Returns {waited, window, control}, or an error after timeout seconds that "
+                         "says what was showing and whether the program still runs."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW, "gone": {"type": "boolean"},
+                                 "control_text": {"type": "string"},
+                                 "timeout": {"type": "number", "minimum": 0, "maximum": 600}},
+                                required=["session"]),
+            handler=wait, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_state",
+            description=("What a program launched on a background desktop says about itself: named fields and a "
+                         "revision that grows with every change. Only programs that publish a state have one "
+                         "(je_auto_control.publish_state or ac_state_page.h). expect waits until those fields hold "
+                         "exactly those values; an empty object waits for the first state. For a program that "
+                         "publishes none, probe names a description of where it keeps its fields, which whoever "
+                         "manages the computer has put into the probe folder (Windows; launch with "
+                         "unmodified=true). Its revision is null: good for waiting, no proof of being done."),
+            input_schema=schema({"session": _SESSION,
+                                 "expect": {"type": "object", "description": "Fields and the values to wait for."},
+                                 "timeout": {"type": "number", "minimum": 0, "maximum": 600},
+                                 "program": {"type": "integer", "description": "The pid ac_background_desktop_launch "
+                                             "returned, when several programs here publish."},
+                                 "probe": {"type": "string", "description": "A probe's name, not a path."}},
+                                required=["session"]),
+            handler=state, annotations=READ_ONLY,
+        ),
+        MCPTool(
+            name="ac_background_desktop_control",
+            description=("Write a command to a program launched here that reads its control page "
+                         "(je_auto_control.read_control). fields is the named values in force, e.g. "
+                         "{\"speed\": 5, \"paused\": true}: 1 to 64 text, whole-number, true/false or null "
+                         "values. The program keeps only the fields it declared writable, within the ranges "
+                         "it declared, and decides what to do; its own memory is never touched, and a program "
+                         "that does not read its page is unaffected. Returns revision: a program that publishes the "
+                         "last one it applied confirms this very command (wait for it with "
+                         "ac_background_desktop_state and expect). program names one of several here; schema "
+                         "and version name the contract the program checks."),
+            input_schema=schema({"session": _SESSION,
+                                 "fields": {"type": "object", "description": "The named values to put in force."},
+                                 "program": {"type": "integer", "description": "The pid ac_background_desktop_launch "
+                                             "returned, when several run here."},
+                                 "schema": {"type": "string", "description": "The contract name the program checks."},
+                                 "version": {"type": "integer", "minimum": 0}},
+                                required=["session", "fields"]),
+            handler=control, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_capture",
@@ -228,6 +359,30 @@ def background_desktop_tools() -> List[MCPTool]:
             input_schema=schema({"session": _SESSION, "key": {"type": "string"}, "window": _WINDOW},
                                 required=["session", "key"]),
             handler=press_key, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_paste",
+            description=("Paste text into the focused control of a background desktop's window, for a program that "
+                         "takes no typed or set text. The user's own clipboard is put back once the program has "
+                         "read the text, or the call is refused, touching nothing, when it could not be."),
+            input_schema=schema({"session": _SESSION, "text": {"type": "string"}, "window": _WINDOW,
+                                 "key": {"type": "string", "description": "What makes the program paste; "
+                                                                          "ctrl+v unless given."},
+                                 "timeout": _CLIPBOARD_TIMEOUT},
+                                required=["session", "text"]),
+            handler=paste, annotations=DESTRUCTIVE,
+        ),
+        MCPTool(
+            name="ac_background_desktop_copy",
+            description=("Press the copy key in a background desktop's window and return the text its program "
+                         "copied. The user's own clipboard is put back afterwards; ctrl+c sent through "
+                         "ac_background_desktop_key replaces it instead."),
+            input_schema=schema({"session": _SESSION, "window": _WINDOW,
+                                 "key": {"type": "string", "description": "What makes the program copy; "
+                                                                          "ctrl+c unless given."},
+                                 "timeout": _CLIPBOARD_TIMEOUT},
+                                required=["session"]),
+            handler=copy, annotations=DESTRUCTIVE,
         ),
         MCPTool(
             name="ac_background_desktop_set_text",

@@ -1,8 +1,10 @@
 """Headless verification of background operations contract, document adapter, noninterference, and resource probe."""
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
+import threading
 
 import pytest
 
@@ -35,12 +37,12 @@ def test_document_adapter_observe_perform_and_independent_verify(tmp_path):
     initial = session.observe(StateQuery("doc-1", ("status", "count")))
     assert initial.ref.revision == 0
     assert dict(initial.fields) == {"status": "ready", "count": 1}
-    assert initial.noninterference.status == "passed"
+    assert initial.noninterference.status == "undisturbed"
 
     cmd = BackgroundCommand("doc-1", "op-1", "set_fields", {"fields": {"status": "done", "count": 2}})
     receipt = session.perform(cmd, expected=initial.ref)
     assert receipt.status == "confirmed" and receipt.revision == 1
-    assert receipt.noninterference.status == "passed"
+    assert receipt.noninterference.status == "undisturbed"
 
     outcome = session.verify(receipt, CompletionQuery("doc-1", {"status": "done", "count": 2}, min_revision=1))
     assert outcome.verified is True and outcome.reason == "verified"
@@ -140,15 +142,52 @@ def test_read_only_adapter_refuses_mutation_without_fallback():
 
 @pytest.mark.parametrize("after_sample,owned_pids,expected_detail", [
     (DesktopSample(2002, 9000, 400, 300, 777), (), "foreground_changed"),
-    (DesktopSample(1001, 5555, 400, 300, 777), (5555,), "owned_process_in_foreground"),
     (DesktopSample(1001, 9000, 401, 300, 777), (), "cursor_moved"),
     (DesktopSample(1001, 9000, 400, 300, 778), (), "input_tick_advanced"),
+    (DesktopSample(2002, 9001, 900, 10, 999), (5555,), "foreground_changed"),
 ])
-def test_noninterference_monitor_detects_every_desktop_disturbance(after_sample, owned_pids, expected_detail):
+def test_what_the_user_does_meanwhile_is_theirs(after_sample, owned_pids, expected_detail):
     before = DesktopSample(1001, 9000, 400, 300, 777)
     monitor = DesktopNoninterferenceMonitor(probe=lambda: before)
     evidence = monitor.evaluate(before, after_sample, owned_pids=owned_pids)
-    assert evidence.status == "failed" and evidence.detail == expected_detail
+    assert evidence.status == "user_active" and evidence.detail == expected_detail
+    assert evidence.disturbed is False
+
+
+def test_a_program_of_ours_in_front_or_real_input_sent_is_a_disturbance():
+    before = DesktopSample(1001, 9000, 400, 300, 777)
+    monitor = DesktopNoninterferenceMonitor(probe=lambda: before)
+    stolen = monitor.evaluate(before, DesktopSample(1001, 5555, 400, 300, 777), owned_pids=(5555,))
+    assert (stolen.status, stolen.detail, stolen.disturbed) == ("disturbed", "owned_process_in_foreground", True)
+    sent = monitor.evaluate(before, before, sent_input=True)
+    assert (sent.status, sent.detail, sent.disturbed) == ("disturbed", "real_input_sent", True)
+
+
+def test_a_watch_asks_about_programs_started_while_it_runs():
+    ours, seen = DesktopSample(7, 5555, 400, 300, 777), threading.Event()
+    samples = iter([DesktopSample(1001, 9000, 400, 300, 777), ours])
+
+    def probe():
+        reading = next(samples, None)
+        if reading is None:
+            seen.set()
+        return reading or DesktopSample(1001, 9000, 400, 300, 777)
+
+    with DesktopNoninterferenceMonitor(probe=probe).watch(interval_s=0.001, owns=lambda pid: pid == 5555) as watch:
+        assert seen.wait(10)
+    assert watch.evidence.status == "disturbed"
+
+
+def test_a_disturbance_while_the_command_ran_fails_the_check_after_it(tmp_path):
+    (tmp_path / "doc.json").write_text(json.dumps({"_revision": 0, "status": "ready"}), encoding="utf-8")
+    session = BackgroundOperationSession(monitor=_undisturbed_monitor())
+    session.register(BackgroundDocumentAdapter("doc", tmp_path, "doc.json"))
+    observed = session.observe(StateQuery("doc", ("status",)))
+    receipt = session.perform(BackgroundCommand("doc", "op", "set_fields", {"fields": {"status": "done"}}),
+                              expected=observed.ref)
+    stolen = replace(receipt, noninterference=replace(receipt.noninterference, status="disturbed"))
+    assert session.verify(receipt, CompletionQuery("doc", {"status": "done"})).reason == "verified"
+    assert session.verify(stolen, CompletionQuery("doc", {"status": "done"})).reason == "desktop_interference"
 
 
 def test_disabled_monitor_reports_honest_not_verified():
